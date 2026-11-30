@@ -3,9 +3,9 @@
   ansible.builtin.debug:
     msg: >-
       {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }} is not a supported OS. The
-      collection is tested on Ubuntu 20.04 to 24.04 and RHEL, Rocky, and Oracle Linux 8 and 9.
+      collection is tested on Ubuntu 20.04, 22.04, and 24.04 and on RHEL, Rocky, and Oracle Linux 8 and 9.
   when: >-
-    ansible_facts['distribution_major_version']
+    ansible_facts['distribution_version' if ansible_facts['distribution'] == 'Ubuntu' else 'distribution_major_version']
     not in host_prepare_supported_os[ansible_facts['distribution']] | default([])
 
 # Each role lists its old variable names in vars/deprecated.yml. fileglob cannot match a directory wildcard, so find

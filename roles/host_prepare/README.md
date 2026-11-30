@@ -12,7 +12,7 @@ Prepares a host for any stack in the collection. Run it first in every play:
 
 ## Preflight checks
 
-- Warns when the OS is not Ubuntu 20.04–24.04 or RHEL, Rocky, or Oracle Linux 8–9.
+- Warns when the OS is not Ubuntu 20.04, 22.04, or 24.04, or RHEL, Rocky, or Oracle Linux 8 or 9.
 - Warns when the inventory sets an old variable name. Every role lists its old names in `vars/deprecated.yml`.
 - Stops when the host has data from an earlier install in a directory that the data directory setting no longer
   points to, because the stack would start with empty data. The message names the `observability_data_dir` value
@@ -26,12 +26,17 @@ Run only the checks with `tasks_from: preflight`.
 | --- | --- | --- |
 | `observability_data_dir` | `/var/lib/observability` | Data root. Each stack uses a subdirectory, such as `graylog` or `victorialogs`. An empty or null value counts as unset. |
 | `observability_config_dir` | `/etc/observability` | Config root, including the TLS directory. Leave it out to use the default: an empty value is not replaced. |
-| `host_prepare_sysctl` | `fs.file-max` and `vm.max_map_count` | Kernel settings, written to `/etc/sysctl.d/90-observability.conf`. |
+| `host_prepare_sysctl` | `{fs.file-max: 1618107, vm.max_map_count: 262144}` | Kernel settings as a mapping of key to value, written to `/etc/sysctl.d/90-observability.conf`. Setting it replaces the whole mapping, so repeat the defaults that you keep. |
 | `host_prepare_limits` | `nofile` 260000 and `nproc` 32766 for `*` | Entries for `/etc/security/limits.conf`. PAM applies a `*` entry to every session except root's on some systems, such as Ubuntu 24.04; add an entry with the `root` domain when root needs the limits. |
 | `host_prepare_exporters_user` | `monitoring_exporters` | System user for the exporters. |
 | `host_prepare_exporters_group` | the value of `host_prepare_exporters_user` | System group for the exporters. With a custom user and no group set, the group has the user's name. The role adds the user to it as a supplementary group, so an existing user keeps its primary group. |
-| `host_prepare_ntp_servers` | `[]` | NTP servers for chrony, as a list or a comma-separated string. Empty leaves time settings alone. |
+| `host_prepare_ntp_servers` | `[]` | NTP servers for chrony, as a list or a comma-separated string. A nonempty list makes the role own the whole chrony config file: it replaces local directives that the template does not have, and keeps a backup. Empty leaves chrony and its config alone. |
 | `host_prepare_system_info` | `true` | Print OS, hardware, and network facts. |
+
+The `common` role of the Graylog playbook wrote the same kernel settings to `/etc/sysctl.conf`. On Ubuntu,
+`/etc/sysctl.d/99-sysctl.conf` links to that file and is applied after `90-observability.conf` at boot, so a value that
+you change in `host_prepare_sysctl` must also be changed or removed in `/etc/sysctl.conf` on hosts that the Graylog
+playbook prepared.
 
 The chrony config has `makestep 1.0 3`, as the distribution configs do: in its first three updates after chrony
 starts, chrony steps the clock when it is off by more than one second, so log timestamps on the host can jump. The

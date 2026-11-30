@@ -2,7 +2,7 @@
 # Print the host's OS, hardware, and network facts at the start of a run.
 host_prepare_system_info: true
 
-# Kernel settings. OpenSearch needs vm.max_map_count of at least 262144.
+# Kernel settings. OpenSearch needs vm.max_map_count of at least 262144. A new value replaces the whole mapping.
 host_prepare_sysctl:
   fs.file-max: 1618107
   vm.max_map_count: 262144
@@ -16,7 +16,8 @@ host_prepare_limits:
 host_prepare_exporters_user: "{{ exporters_system_user | default('monitoring_exporters') }}"
 host_prepare_exporters_group: "{{ exporters_system_group | default(host_prepare_exporters_user) }}"
 
-# NTP servers for chrony. Empty leaves the time configuration alone. Accepts a list or a comma-separated string.
+# NTP servers for chrony. Accepts a list or a comma-separated string. A nonempty value makes the role write the whole
+# chrony config from its template, dropping local directives. Empty leaves chrony and its config alone.
 host_prepare_ntp_servers: "{{ ntp_server | default(chrony_ntp_servers | default([])) }}"
 
 # Directories that the stacks keep their data and config in. Each stack uses a subdirectory, such as

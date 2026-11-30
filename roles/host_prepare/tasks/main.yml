@@ -2,15 +2,6 @@
 - name: Run the preflight checks
   ansible.builtin.import_tasks: preflight.yml
 
-# Package tasks below use the generic package module, which does not refresh the apt cache.
-- name: Refresh the apt cache
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-    - host_prepare_ntp_server_list | length > 0 or host_prepare_tls_cert_source == 'selfsigned'
-
 - name: Print the system information
   ansible.builtin.import_tasks: system_info.yml
   when: host_prepare_system_info | bool
@@ -29,10 +20,21 @@
 - name: Read the base directories
   ansible.builtin.stat:
     path: "{{ item }}"
+    follow: true
   register: host_prepare_base_dirs
   loop:
     - "{{ host_prepare_data_dir }}"
     - "{{ host_prepare_config_dir }}"
+
+- name: Stop when a base directory path is not a directory
+  ansible.builtin.fail:
+    msg: >-
+      {{ item.item }} exists but is not a directory. Remove it, or set observability_data_dir and
+      observability_config_dir to directories.
+  loop: "{{ host_prepare_base_dirs.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists and not item.stat.isdir
 
 - name: Create the base directories
   ansible.builtin.file:

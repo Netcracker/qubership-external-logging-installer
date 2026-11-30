@@ -10,6 +10,13 @@
   check_mode: false
   when: ansible_facts['os_family'] != 'Debian'
 
+# The package module does not refresh the apt cache.
+- name: Refresh the apt cache for chrony
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts['os_family'] == 'Debian'
+
 - name: Install chrony
   ansible.builtin.package:
     name: chrony

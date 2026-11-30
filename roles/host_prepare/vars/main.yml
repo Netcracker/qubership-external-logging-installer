@@ -1,6 +1,7 @@
 ---
+# Ubuntu entries are full LTS versions, the others major versions.
 host_prepare_supported_os:
-  Ubuntu: ["20", "22", "24"]
+  Ubuntu: ["20.04", "22.04", "24.04"]
   RedHat: ["8", "9"]
   Rocky: ["8", "9"]
   OracleLinux: ["8", "9"]

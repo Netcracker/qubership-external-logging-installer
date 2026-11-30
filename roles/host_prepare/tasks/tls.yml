@@ -47,6 +47,14 @@
       failed_when: false
       check_mode: false
 
+    - name: Refresh the apt cache for the Python cryptography library
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+      when:
+        - host_prepare_cryptography.rc != 0
+        - ansible_facts['os_family'] == 'Debian'
+
     - name: Install the Python cryptography library
       ansible.builtin.package:
         name: python3-cryptography
@@ -122,6 +130,18 @@
     label: "{{ item.dest }}"
   no_log: true
   when: host_prepare_tls_cert_source == 'content'
+
+# Both files are checked before either is copied, so a missing one cannot leave a new certificate with the old key.
+- name: Check the certificate and key files on the controller
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.first_found', host_prepare_tls_cert_file, errors='ignore') | default('', true) | length > 0
+      - lookup('ansible.builtin.first_found', host_prepare_tls_key_file, errors='ignore') | default('', true) | length > 0
+    fail_msg: >-
+      observability_tls_cert_source is 'local_file', but the controller has no
+      {{ host_prepare_tls_cert_file }} or no {{ host_prepare_tls_key_file }}. The role changed neither installed file.
+    quiet: true
+  when: host_prepare_tls_cert_source == 'local_file'
 
 - name: Copy the certificate and key from the controller
   ansible.builtin.copy:
