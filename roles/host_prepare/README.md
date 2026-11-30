@@ -27,9 +27,9 @@ Run only the checks with `tasks_from: preflight`.
 | `observability_data_dir` | `/var/lib/observability` | Data root. Each stack uses a subdirectory, such as `graylog` or `victorialogs`. An empty or null value counts as unset. |
 | `observability_config_dir` | `/etc/observability` | Config root, including the TLS directory. Leave it out to use the default: an empty value is not replaced. |
 | `host_prepare_sysctl` | `fs.file-max` and `vm.max_map_count` | Kernel settings, written to `/etc/sysctl.d/90-observability.conf`. |
-| `host_prepare_limits` | `nofile` 260000 and `nproc` 32766 for all users | Entries for `/etc/security/limits.conf`. |
+| `host_prepare_limits` | `nofile` 260000 and `nproc` 32766 for `*` | Entries for `/etc/security/limits.conf`. PAM applies a `*` entry to every session except root's on some systems, such as Ubuntu 24.04; add an entry with the `root` domain when root needs the limits. |
 | `host_prepare_exporters_user` | `monitoring_exporters` | System user for the exporters. |
-| `host_prepare_exporters_group` | the value of `host_prepare_exporters_user` | System group for the exporters. With a custom user and no group set, the group has the user's name. |
+| `host_prepare_exporters_group` | the value of `host_prepare_exporters_user` | System group for the exporters. With a custom user and no group set, the group has the user's name. The role adds the user to it as a supplementary group, so an existing user keeps its primary group. |
 | `host_prepare_ntp_servers` | `[]` | NTP servers for chrony, as a list or a comma-separated string. Empty leaves time settings alone. |
 | `host_prepare_system_info` | `true` | Print OS, hardware, and network facts. |
 
@@ -59,12 +59,20 @@ there before the run and set the key's owner and mode yourself: the role does no
 | `selfsigned` | Creates a 4096-bit RSA key and a certificate for `host_prepare_tls_san`, valid for `host_prepare_tls_selfsigned_days`. Needs the Python `cryptography` library 3.3 or later; see below. |
 | `content` | Writes `host_prepare_tls_cert_content` and `host_prepare_tls_key_content`, both PEM text and both required. Keep them in a vault. |
 | `local_file` | Copies `host_prepare_tls_cert_file` and `host_prepare_tls_key_file`, both paths on the controller and both required. |
-| `existing` | Checks that both files are already on the host, and stops when one is missing. |
+| `existing` | Checks that both paths on the host resolve to regular files, and stops naming the one that does not. |
 
 `selfsigned` runs `community.crypto` modules on the host, which need the `cryptography` library 3.3 or later for the
 Python that runs them. When the library is missing, the role installs `python3-cryptography`, which is enough on
-Ubuntu 22.04 and later and on EL9. On Ubuntu 20.04, the package has version 2.8, and on EL8 it belongs to the platform
-Python 3.6, so install a newer library for the Ansible Python before the run, for example with `pip`. The role stops
-with the found version when it is too old.
+Ubuntu 22.04 and later and on EL9 when Ansible runs the system Python. On Ubuntu 20.04, the package has version 2.8,
+and on EL8 it belongs to the platform Python 3.6. An Ansible Python in a virtual environment or another prefix does
+not see the package at all. In those cases, install `cryptography>=3.3` for the Ansible Python before the run, for
+example with `pip`. The role stops and names that Python when the library is missing or too old.
 
-The old V names, such as `global_ssl_cert_source` and `global_data_dir`, still work.
+The role does not renew an expired self-signed certificate. To rotate it, delete the `.crt` file on the host and run
+the role again; it creates a new certificate for the existing key.
+
+The role creates the data, config, and TLS directories with owner `root` and mode `0755`. A directory that already
+exists keeps its owner and mode.
+
+The old names from the VictoriaLogs playbooks, such as `global_ssl_cert_source` and `global_data_dir`, still work.
+`vars/deprecated.yml` lists every old name and the new name it maps to.

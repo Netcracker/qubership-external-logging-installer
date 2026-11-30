@@ -25,8 +25,9 @@
 - name: Warn about old variable names
   ansible.builtin.debug:
     msg: >-
-      This host has variables with names that a later release removes. Rename them where they are set, such as
-      the inventory, an extra var, or a set_fact task:
+      This host has variables with names that a later release removes. Set the new names where the old ones are set,
+      such as the inventory, an extra var, or a set_fact task. Keep the old names with the same values while
+      playbooks/graylog.yml uses this inventory: its roles still read them. The names:
       {% for old in host_prepare_old_names -%}
       {%- set old_value = hostvars[inventory_hostname][old.key] | default('', true) -%}
       {%- set hint = old.value.under_ssl_dir | default(false) and old_value | string | length > 0 -%}

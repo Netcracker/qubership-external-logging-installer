@@ -15,6 +15,12 @@
       `local_file` needs host_prepare_tls_cert_file and host_prepare_tls_key_file.
     quiet: true
 
+# The owner and mode apply only to a directory that the role creates: an existing one keeps its own restrictions.
+- name: Read the TLS directory
+  ansible.builtin.stat:
+    path: "{{ host_prepare_tls_dir }}"
+  register: host_prepare_tls_dir_stat
+
 - name: Create the TLS directory
   ansible.builtin.file:
     path: "{{ host_prepare_tls_dir }}"
@@ -22,6 +28,7 @@
     owner: root
     group: root
     mode: "0755"
+  when: not host_prepare_tls_dir_stat.stat.exists
 
 - name: Create a self-signed certificate
   when: host_prepare_tls_cert_source == 'selfsigned'
@@ -63,8 +70,10 @@
             and host_prepare_cryptography_version is version('3.3', '>=')
         fail_msg: >-
           observability_tls_cert_source: selfsigned needs the cryptography library 3.3 or later for
-          {{ ansible_facts['python']['executable'] }}, which has '{{ host_prepare_cryptography_version }}'. Install
-          a newer one for that Python, for example with pip, or choose another certificate source.
+          {{ ansible_facts['python']['executable'] }}, which
+          {{ 'has ' ~ host_prepare_cryptography_version if host_prepare_cryptography_version | length > 0
+             else 'cannot import it, even after the python3-cryptography package install' }}. Install a newer one
+          for that Python, for example with pip, or choose another certificate source.
         quiet: true
       vars:
         host_prepare_cryptography_version: >-
@@ -133,6 +142,7 @@
 - name: Read the existing certificate and key
   ansible.builtin.stat:
     path: "{{ item }}"
+    follow: true
   register: host_prepare_tls_existing
   loop:
     - "{{ host_prepare_tls_cert_path }}"
@@ -142,11 +152,12 @@
 - name: Stop when the existing certificate or key is missing
   ansible.builtin.fail:
     msg: >-
-      observability_tls_cert_source is 'existing', but {{ item.item }} does not exist. Place the certificate and key
-      there before the run, or choose another source.
+      observability_tls_cert_source is 'existing', but {{ item.item }}
+      {{ 'is not a regular file' if item.stat.exists else 'does not exist or is a broken symlink' }}. Place the
+      certificate and key there before the run, or choose another source.
   loop: "{{ host_prepare_tls_existing.results | default([]) }}"
   loop_control:
     label: "{{ item.item | default('') }}"
   when:
     - host_prepare_tls_cert_source == 'existing'
-    - not item.stat.exists
+    - not (item.stat.exists and item.stat.isreg)

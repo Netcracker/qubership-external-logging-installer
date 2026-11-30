@@ -35,6 +35,11 @@ provisioner:
         exporters_system_user: molecule_exporters
         docker_registry_ca_cert_file: registry-ca.crt
         observability_tls_cert_source: selfsigned
+    host_vars:
+      # The new name as a YAML list on one platform, the old comma-separated string on the other. verify.yml expects
+      # the same servers from both.
+      host-prepare-rocky9:
+        host_prepare_ntp_servers: [192.0.2.10, 192.0.2.11]
 scenario:
   test_sequence:
     - dependency
