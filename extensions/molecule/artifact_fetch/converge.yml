@@ -29,6 +29,16 @@
           dest: /opt/artifact-test/bin/pattern_exporter
           member: fake_exporter*
 
+    - name: Install a hidden archive member
+      ansible.builtin.include_role:
+        name: artifact_fetch
+        tasks_from: binary
+      vars:
+        artifact_fetch_artifact:
+          url: tools/fake_exporter-1.0.linux-amd64.tar.gz
+          dest: /opt/artifact-test/bin/hidden_member
+          member: .fake_hidden
+
     - name: Install a plain binary from a full URL with a checksum
       ansible.builtin.include_role:
         name: artifact_fetch

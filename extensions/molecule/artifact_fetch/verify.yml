@@ -29,10 +29,16 @@
       register: exporter_output
       changed_when: false
 
-    - name: Check that the binary came from the archive
+    - name: Run the hidden archive member
+      ansible.builtin.command: /opt/artifact-test/bin/hidden_member
+      register: hidden_output
+      changed_when: false
+
+    - name: Check that the binaries came from the archive
       ansible.builtin.assert:
         that:
           - exporter_output.stdout == 'fake exporter 1.0'
+          - hidden_output.stdout == 'fake hidden'
         quiet: true
 
     # Converge and idempotence install into empty paths and then serve the same bytes, so only this case replaces an

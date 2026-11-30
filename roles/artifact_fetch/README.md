@@ -11,10 +11,10 @@ call it instead of downloading by themselves.
     tasks_from: binary
   vars:
     artifact_fetch_artifact:
-      url: "{{ node_exporter_tarball }}"
+      url: https://github.com/prometheus/node_exporter/releases/download/v1.8.2/node_exporter-1.8.2.linux-amd64.tar.gz
       dest: /usr/local/bin/node_exporter
-      owner: "{{ exporters_system_user }}"
-      group: "{{ exporters_system_group }}"
+      owner: monitoring_exporters
+      group: monitoring_exporters
 
 - name: Restart node_exporter when its binary changed
   ansible.builtin.systemd_service:
@@ -32,6 +32,9 @@ call it instead of downloading by themselves.
 | `checksum` | none | Checksum of the download, such as `sha256:<hex>`, as `get_url` takes it. The role checks it for every URL, from any origin. |
 | `owner`, `group` | `root` | Owner and group of the installed binary. |
 | `mode` | `0755` | Mode of the installed binary. |
+
+The role unpacks archives with `ansible.builtin.unarchive` on the managed host, which needs `tar` and `gzip` for
+`.tar.gz`, `.tgz`, and `.tar` files, and `unzip` and `zipinfo` for `.zip` files. A plain binary needs no extra tool.
 
 Every run downloads into a new directory under the temporary directory and removes it at the end, even when a task
 fails. If the host becomes unreachable during the run, Ansible cannot remove the directory, but no later run reads it.
@@ -64,7 +67,12 @@ Task names and role messages show the URL without user information or a query st
 prints the module's own result, which includes the full URL, so put credentials in
 `observability_artifacts_username` and `observability_artifacts_password`, not in the URL.
 
-The old `raw_artifacts_registry*` names still work; `vars/deprecated.yml` lists them.
+The role does not read `~/.netrc`, not even for the base URL, so that its credentials cannot reach another origin.
+An inventory that relied on `.netrc` for the artifact server sets `observability_artifacts_username` and
+`observability_artifacts_password` instead; the role still sends them only to that server.
+
+The old `raw_artifacts_registry*` names still work; `vars/deprecated.yml` lists them. A URL or credential left
+empty in the inventory, which YAML reads as null, counts as unset.
 
 `observability_artifacts_validate_certs` defaults to `true`, while the old `raw_artifacts_registry_validate_certs`
 defaulted to `false` in the `common` role. An inventory that relied on that default for a server with a self-signed

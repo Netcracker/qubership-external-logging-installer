@@ -1,14 +1,15 @@
 ---
 # Base URL for artifact paths that are not full URLs, for example a mirror of GitHub releases.
 # Full http:// or https:// URLs are used as they are. A value without a scheme counts as https://.
-artifact_fetch_base_url: "{{ observability_artifacts_url | default(raw_artifacts_registry | default('')) }}"
+# A null value, such as a key left empty in the inventory, counts as unset.
+artifact_fetch_base_url: "{{ observability_artifacts_url | default(raw_artifacts_registry | default('', true), true) }}"
 
 # Credentials for the artifact server. The role sends them only when both are set, and only to the origin of the
 # base URL.
 artifact_fetch_username: >-
-  {{ observability_artifacts_username | default(raw_artifacts_registry_username | default('')) }}
+  {{ observability_artifacts_username | default(raw_artifacts_registry_username | default('', true), true) }}
 artifact_fetch_password: >-
-  {{ observability_artifacts_password | default(raw_artifacts_registry_password | default('')) }}
+  {{ observability_artifacts_password | default(raw_artifacts_registry_password | default('', true), true) }}
 
 # Check the certificate of the base URL's server. Downloads from other origins always check it.
 artifact_fetch_validate_certs: >-
