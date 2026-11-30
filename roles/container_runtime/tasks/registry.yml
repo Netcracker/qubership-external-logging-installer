@@ -26,12 +26,13 @@
     - container_runtime_registry_password | length > 0
   no_log: true
   block:
+    # validate_certs of docker_login covers the Docker API connection, not the registry. The daemon checks the
+    # registry certificate itself, with the same trust as for pulls.
     - name: Log in to the image registry with Docker
       community.docker.docker_login:
         registry_url: "{{ container_runtime_registry }}"
         username: "{{ container_runtime_registry_username }}"
         password: "{{ container_runtime_registry_password }}"
-        validate_certs: "{{ container_runtime_registry_validate_certs | bool }}"
         reauthorize: true
       when: container_runtime_engine == 'docker'
 

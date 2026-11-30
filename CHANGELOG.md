@@ -24,7 +24,7 @@ All notable changes to this project are documented in this file. The format foll
     TLS certificate, and stops when the host has data that the new `/var/lib/observability` default would leave
     behind.
   - `keepalived` holds a virtual IP with VRRP, over multicast or unicast, and takes a health check from each stack.
-- The collection depends on `containers.podman`.
+- The collection depends on `containers.podman` 1.14.0 or later.
 
 ### Changed
 

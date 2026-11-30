@@ -15,14 +15,14 @@ Run the role once per play, before any role that starts containers:
 | Variable | Default | Description |
 | --- | --- | --- |
 | `observability_container_runtime` | `docker` | `docker` or `podman`. The role reads it as `container_runtime_engine`. |
-| `container_runtime_install` | `false` | Install the engine from distribution packages. Docker is packaged only on Ubuntu and Debian. |
+| `container_runtime_install` | `false` | Install the engine from distribution packages: Docker on Ubuntu and Debian, Podman on Ubuntu 22.04 and later and on RHEL-like hosts. See [Installing the engine](#installing-the-engine). |
 | `container_runtime_docker_configure` | `true` | Write `/etc/docker/daemon.json`. Turn it off when another tool manages the daemon. |
 | `container_runtime_docker_log_max_size` | `50m` | Size at which Docker rotates a container's json-file log. |
 | `container_runtime_docker_log_max_file` | `6` | Number of rotated log files that Docker keeps per container. |
 | `container_runtime_docker_daemon_options` | `{}` | Extra `daemon.json` keys, merged over the role's keys. |
 | `observability_image_registry` | `""` | Registry for images. Read as `container_runtime_registry`. |
-| `container_runtime_registry_validate_certs` | `false` | When `false`, the registry is marked insecure in `daemon.json` or `registries.conf.d`, and the login skips the certificate check. |
-| `container_runtime_registry_ca_file` | `""` | Path on the host to the registry CA. The role copies it to `certs.d/<registry>/ca.crt`. |
+| `container_runtime_registry_validate_certs` | `false` | When `false`, the registry is marked insecure in `daemon.json` or `registries.conf.d`. The Podman login also skips the certificate check. |
+| `container_runtime_registry_ca_file` | `""` | Path on the host to the registry CA. The role copies it to `certs.d/<registry>/ca.crt`. Empty skips the copy; it does not remove a CA that an earlier run installed. Delete that file on the host to stop trusting the CA. |
 | `container_runtime_registry_username`, `container_runtime_registry_password` | `""` | Registry login. The role logs in only when both are set. |
 | `container_runtime_container_timeout` | `300` | Seconds that a container operation, such as a pull, may take. |
 | `container_runtime_networks` | `[]` | Networks to create, in the format that `network` takes. |
@@ -30,9 +30,26 @@ Run the role once per play, before any role that starts containers:
 The role owns the whole `daemon.json` file and restarts Docker only when the file changes. Its own keys are `icc: false`,
 `live-restore: true`, json-file log rotation, and `insecure-registries` when the registry is not validated.
 
-With `container_runtime_docker_configure: false`, the role cannot mark a registry insecure for Docker pulls. The tool
-that manages the daemon must then list the registry under `insecure-registries` in `daemon.json`, or the pulls fail
-on its certificate. The role's login task follows `container_runtime_registry_validate_certs` on its own.
+With `container_runtime_docker_configure: false`, the role cannot mark a registry insecure for Docker. The tool that
+manages the daemon must then list the registry under `insecure-registries` in `daemon.json`, or the login and the
+pulls fail on its certificate. The Docker daemon checks the registry certificate for both with the same trust. The
+Docker login task keeps the TLS settings of the Docker API connection, such as `DOCKER_TLS_VERIFY`.
+
+### Installing the engine
+
+With `container_runtime_install: false`, the engine must be installed and running before the role runs. With
+Podman, the host also needs the `podman-restart` systemd unit, which the Podman packages ship: the role enables it so
+that containers start again after a reboot, and stops when it cannot.
+
+The role installs the engine only where the distribution packages it:
+
+- Docker: Ubuntu and Debian (`docker.io`). On RHEL-like hosts, install `docker-ce` from the Docker repository,
+  start it, and keep `container_runtime_install: false`.
+- Podman: Ubuntu 22.04 and later, and RHEL-like hosts. Ubuntu 20.04 has no `podman` package in its own
+  repositories, so the role stops there; install Podman from another package source first.
+
+On EL8, the `dnf` module of ansible-core 2.19 cannot run, because it needs the platform Python 3.6. The role skips
+the installation when `rpm -q` finds the packages, so install them before the run on EL8.
 
 The old variable names, such as `docker_registry` and `configure_docker`, still work. `vars/deprecated.yml` lists them.
 
@@ -76,23 +93,24 @@ are required.
 
 | Key | Default | Podman mapping |
 | --- | --- | --- |
-| `name`, `image`, `state`, `env`, `command`, `user`, `read_only`, `privileged`, `etc_hosts` | `state: started` | Same name |
+| `name`, `image`, `state`, `env`, `user`, `read_only`, `privileged`, `etc_hosts` | `state: started` | Same name |
+| `command` | none | Same name. Podman splits a string at whitespace and keeps quote characters, so pass a list when an argument contains spaces |
 | `restart_policy` | `container_runtime_default_restart_policy` (`always`) | Same name |
 | `security_opts` | `container_runtime_default_security_opts` (`[no-new-privileges]`) | `security_opt` |
 | `networks` | none | Names go to `network`, all aliases to `network_aliases`. On Podman, every alias applies to every listed network. `links` are ignored: containers on one network resolve each other by name. |
 | `network_mode` | none | `network: [<mode>]` |
 | `ports` | none | `publish` |
 | `volumes` | none | `volume` |
-| `entrypoint` | none | A list is passed as a JSON array, so each argument stays whole |
+| `entrypoint` | none | A list is passed as a JSON array, so each argument stays whole. Podman does not compare the entrypoint of an existing container, so pass `recreate: true` when only the entrypoint changes |
 | `tmpfs` | none | `["/tmp:size=64m"]` becomes `{"/tmp": "size=64m"}` |
 | `ulimits` | none | `"nofile:1024:2048"` becomes `"nofile=1024:2048"` |
 | `capabilities` | none | `cap_add` |
 | `labels` | none | `label` |
 | `healthcheck` | none | `[CMD-SHELL, <cmd>]` and a string become `healthcheck: <cmd>`. `[CMD, <args>]` becomes the shell-quoted arguments. `[NONE]` becomes `no_healthcheck: true`. `interval`, `timeout`, `retries`, and `start_period` become `healthcheck_*` |
 | `pull` | module default | Docker only |
-| `restart` | `false` | `force_restart` |
+| `restart` | `false` | A separate restart after the container task, when that task did not already create or recreate the container |
 | `recreate` | `false` | Same name |
-| `wait` | `true` | After the start, wait until one check sees the container running. It does not check that the container stays up |
+| `wait` | `true` | After the start, wait until one check sees the container running. It does not check that the container stays up. Check mode skips the wait |
 | `wait_retries` | `5` | Number of 2-second checks for `wait` |
 
 Pass `restart: true` when a file that the container reads has changed. A container whose definition is unchanged is

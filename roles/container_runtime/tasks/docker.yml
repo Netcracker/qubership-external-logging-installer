@@ -55,5 +55,6 @@
   ansible.builtin.fail:
     msg: >-
       Cannot reach the Docker daemon: {{ container_runtime_docker_info.stderr | default('docker is not installed') }}.
-      Install and start Docker, or set container_runtime_install to true.
+      Install and start Docker. On Ubuntu and Debian, container_runtime_install: true can install it; on RHEL-like
+      hosts, install docker-ce from the Docker repository and keep container_runtime_install false.
   when: container_runtime_docker_info.rc | default(1) != 0

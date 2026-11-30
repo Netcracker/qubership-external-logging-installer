@@ -102,7 +102,8 @@
     healthcheck_timeout: "{{ container_runtime_container.healthcheck.timeout | default(omit) }}"
     healthcheck_retries: "{{ container_runtime_container.healthcheck.retries | default(omit) }}"
     healthcheck_start_period: "{{ container_runtime_container.healthcheck.start_period | default(omit) }}"
-    force_restart: "{{ container_runtime_container.restart | default(false) | bool }}"
+    # With force_restart, podman_container restarts an existing container without applying a changed definition, so
+    # the restart runs as a separate task below.
     recreate: "{{ container_runtime_container.recreate | default(false) | bool }}"
   vars:
     # docker_container takes `test` as a string, which means CMD-SHELL, or as a list that starts with CMD, CMD-SHELL,
@@ -115,11 +116,27 @@
   register: container_runtime_podman_result
   when: container_runtime_engine == 'podman'
 
+# A container that the task above created or recreated already runs the new files.
+- name: Restart the container with Podman {{ container_runtime_container.name }}
+  containers.podman.podman_container:
+    name: "{{ container_runtime_container.name }}"
+    state: started
+    force_restart: true
+  register: container_runtime_podman_restart_result
+  when:
+    - container_runtime_engine == 'podman'
+    - container_runtime_container.restart | default(false) | bool
+    - container_runtime_container.state | default('started') == 'started'
+    - container_runtime_podman_result is not changed
+
 # Each engine task registers its own result: a skipped task would overwrite a shared one.
 - name: Keep the result of the selected engine
   ansible.builtin.set_fact:
     container_runtime_container_result: >-
-      {{ container_runtime_docker_result if container_runtime_engine == 'docker' else container_runtime_podman_result }}
+      {{ container_runtime_docker_result if container_runtime_engine == 'docker'
+         else container_runtime_podman_restart_result
+         if container_runtime_podman_restart_result is changed
+         else container_runtime_podman_result }}
 
 # A container whose process exits right away still counts as started, so check that it is running. The check returns
 # at the first sample that sees the container running; it does not prove that the process stays up.
@@ -135,3 +152,5 @@
   when:
     - container_runtime_container.state | default('started') == 'started'
     - container_runtime_container.wait | default(true) | bool
+    # Check mode creates no container, and the inspect command does not run in it.
+    - not ansible_check_mode

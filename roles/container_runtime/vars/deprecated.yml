@@ -6,7 +6,8 @@ container_runtime_deprecated_variables:
   docker_additional_options: { new: container_runtime_docker_daemon_options, source: "M" }
   docker_registry: { new: observability_image_registry, source: "Q, L, M" }
   docker_registry_validate_certs: { new: container_runtime_registry_validate_certs, source: "Q, L, M" }
-  docker_registry_ca_cert_file: { new: container_runtime_registry_ca_file, source: "Q, L, M" }
+  # The old value is a filename under ssl_data_host_path; the new one is the full path on the host.
+  docker_registry_ca_cert_file: { new: container_runtime_registry_ca_file, source: "Q, L, M", under_ssl_dir: true }
   docker_registry_username: { new: container_runtime_registry_username, source: "Q, L, M" }
   docker_registry_password: { new: container_runtime_registry_password, source: "Q, L, M" }
   docker_container_timeout: { new: container_runtime_container_timeout, source: "Q, L, V, M" }
