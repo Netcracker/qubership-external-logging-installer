@@ -88,9 +88,9 @@
     # The failover above changes only the flag file that the script reads. Change the script itself and check that the
     # role restarts keepalived for it alone.
     - name: Read the keepalived process before the script change
-      ansible.builtin.command: systemctl show --property MainPID --value keepalived
+      ansible.builtin.systemd_service:
+        name: keepalived
       register: keepalived_pid_before
-      changed_when: false
 
     - name: Read the keepalived config before the script change
       ansible.builtin.stat:
@@ -114,9 +114,9 @@
       ansible.builtin.meta: flush_handlers
 
     - name: Read the keepalived process after the script change
-      ansible.builtin.command: systemctl show --property MainPID --value keepalived
+      ansible.builtin.systemd_service:
+        name: keepalived
       register: keepalived_pid_after
-      changed_when: false
 
     - name: Read the keepalived config after the script change
       ansible.builtin.stat:
@@ -127,9 +127,9 @@
       ansible.builtin.assert:
         that:
           - keepalived_conf_after.stat.checksum == keepalived_conf_before.stat.checksum
-          - keepalived_pid_after.stdout | int > 0
-          - keepalived_pid_after.stdout != keepalived_pid_before.stdout
+          - keepalived_pid_after.status.MainPID | int > 0
+          - keepalived_pid_after.status.MainPID != keepalived_pid_before.status.MainPID
         fail_msg: >-
-          keepalived PID {{ keepalived_pid_before.stdout }} before and {{ keepalived_pid_after.stdout }} after the
-          script change.
+          keepalived PID {{ keepalived_pid_before.status.MainPID }} before and
+          {{ keepalived_pid_after.status.MainPID }} after the script change.
         quiet: true

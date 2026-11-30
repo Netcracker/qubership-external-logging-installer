@@ -44,7 +44,6 @@
       ansible.builtin.package:
         name: python3-cryptography
         state: present
-      register: host_prepare_cryptography_install
       when: host_prepare_cryptography.rc != 0
 
     - name: Check the installed Python cryptography library
@@ -54,7 +53,7 @@
       changed_when: false
       failed_when: false
       check_mode: false
-      when: host_prepare_cryptography_install is changed
+      when: host_prepare_cryptography.rc != 0
 
     - name: Stop when the Python cryptography library is too old
       ansible.builtin.assert:
@@ -69,7 +68,7 @@
         quiet: true
       vars:
         host_prepare_cryptography_version: >-
-          {{ (host_prepare_cryptography_installed if host_prepare_cryptography_install is changed
+          {{ (host_prepare_cryptography_installed if host_prepare_cryptography.rc != 0
               else host_prepare_cryptography).stdout | default('') | trim }}
       # In check mode the install does not run, so a missing library cannot be checked yet.
       when: not (ansible_check_mode and host_prepare_cryptography.rc != 0)
