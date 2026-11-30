@@ -5,4 +5,5 @@ artifact_fetch_deprecated_variables:
   raw_artifacts_registry_username: { new: observability_artifacts_username, source: "Q, L, M" }
   raw_artifacts_registry_password: { new: observability_artifacts_password, source: "Q, L, M" }
   raw_artifacts_registry_validate_certs: { new: observability_artifacts_validate_certs, source: "Q, L, M" }
-  raw_artifacts_registry_ca_cert_file: { new: observability_artifacts_ca_file, source: "Q, L, M" }
+  # The old value is a filename under ssl_data_host_path; the new one is the full path on the host.
+  raw_artifacts_registry_ca_cert_file: { new: observability_artifacts_ca_file, source: "Q, L, M", under_ssl_dir: true }

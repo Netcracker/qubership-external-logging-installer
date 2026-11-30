@@ -29,7 +29,7 @@ call it instead of downloading by themselves.
 | `dest` | required | Path of the installed binary. |
 | `member` | basename of `dest` | Filename pattern of the binary inside an archive. It must match exactly one file. |
 | `archive` | from the filename | Whether to unpack the download. `.tar.gz`, `.tgz`, `.tar`, and `.zip` count as archives. |
-| `checksum` | none | Checksum of the download, such as `sha256:<hex>`, as `get_url` takes it. |
+| `checksum` | none | Checksum of the download, such as `sha256:<hex>`, as `get_url` takes it. The role checks it for every URL, from any origin. |
 | `owner`, `group` | `root` | Owner and group of the installed binary. |
 | `mode` | `0755` | Mode of the installed binary. |
 
@@ -51,13 +51,14 @@ In check mode the role still downloads and unpacks into the staging directory, w
 | `observability_artifacts_url` | `""` | Base URL for `url` values that are paths, such as a mirror of GitHub releases. A value without a scheme counts as `https://`. |
 | `observability_artifacts_username`, `observability_artifacts_password` | `""` | Basic auth credentials. The role sends them only when both are set. |
 | `observability_artifacts_validate_certs` | `true` | Check the server certificate. |
-| `observability_artifacts_ca_file` | `""` | Path on the host to the CA of the server. It replaces the system trust store for the download. |
+| `observability_artifacts_ca_file` | `""` | Path on the host to the CA of the server. The role passes it as `SSL_CERT_FILE`; Python can still trust certificates from the system certificate directories. |
 | `artifact_fetch_timeout` | `60` | Seconds that one request may wait for the server, such as to connect or for the next data. A slow response that keeps sending data can take longer. |
 | `artifact_fetch_retries` | `5` | Number of retries after a failed download, 2 seconds apart. |
 
 The credentials, `observability_artifacts_validate_certs`, and `observability_artifacts_ca_file` apply only to URLs
 with the origin of `observability_artifacts_url`: the same scheme, host, and port. A download from another origin,
-such as a full GitHub URL, sends no credentials and checks the certificate against the system trust store.
+such as a full GitHub URL, sends no credentials and checks the certificate against the system trust store. A
+`checksum` applies to every download, whatever its origin.
 
 Task names and role messages show the URL without user information or a query string. A failed download still
 prints the module's own result, which includes the full URL, so put credentials in

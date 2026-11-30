@@ -35,6 +35,41 @@
           - exporter_output.stdout == 'fake exporter 1.0'
         quiet: true
 
+    # Converge and idempotence install into empty paths and then serve the same bytes, so only this case replaces an
+    # installed binary.
+    - name: Serve a new version of the plain binary
+      ansible.builtin.copy:
+        dest: /srv/artifacts/plain/fake_binary_v2
+        content: "{{ new_binary_content }}"
+        mode: "0644"
+      vars:
+        new_binary_content: &new_binary_content |
+          #!/bin/sh
+          echo fake binary 2
+
+    - name: Replace the installed plain binary
+      ansible.builtin.include_role:
+        name: artifact_fetch
+        tasks_from: binary
+      vars:
+        artifact_fetch_artifact:
+          url: http://127.0.0.1:8080/plain/fake_binary_v2
+          dest: /opt/artifact-test/bin/renamed_binary
+
+    - name: Read the replaced binary
+      ansible.builtin.slurp:
+        src: /opt/artifact-test/bin/renamed_binary
+      register: replaced_binary
+
+    - name: Check that the role replaced the binary and reported the change
+      ansible.builtin.assert:
+        that:
+          - artifact_fetch_result is changed
+          - replaced_binary.content | b64decode == new_binary_content
+        quiet: true
+      vars:
+        new_binary_content: *new_binary_content
+
     - name: Run the failure cases
       ansible.builtin.include_tasks: tasks/failure_case.yml
       loop:
@@ -65,7 +100,12 @@
             url: http://127.0.0.1:8080/plain/fake_binary
             dest: /opt/artifact-test/fail/fake_binary
             checksum: "sha256:{{ 'other content' | hash('sha256') }}"
-          expect: checksum
+          expect_msg: "The checksum for .* did not match"
+        - name: url missing
+          vars: {}
+          artifact:
+            dest: /opt/artifact-test/fail/no_url
+          expect_msg: "needs `url` and `dest`"
       loop_control:
         loop_var: failure_case
         label: "{{ failure_case.name }}"

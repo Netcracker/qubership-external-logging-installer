@@ -21,8 +21,13 @@
       ansible.builtin.assert:
         that:
           - ansible_failed_task.name != 'Report that the case did not fail'
-          - ansible_failed_result | to_json is search(failure_case.expect)
+          # `expect_msg` matches only the failure message, for words that other result fields also hold.
+          - >-
+            ansible_failed_result.msg | default('') is search(failure_case.expect_msg)
+            if failure_case.expect_msg is defined
+            else ansible_failed_result | to_json is search(failure_case.expect)
         fail_msg: >-
-          Case '{{ failure_case.name }}' failed in '{{ ansible_failed_task.name }}' without '{{ failure_case.expect }}':
+          Case '{{ failure_case.name }}' failed in '{{ ansible_failed_task.name }}' without
+          '{{ failure_case.expect_msg | default(failure_case.expect) }}':
           {{ ansible_failed_result | to_json }}
         quiet: true

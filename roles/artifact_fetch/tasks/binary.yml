@@ -4,16 +4,23 @@
 # installs the binary only when it differs from the installed one. The task "Install the binary" reports the change.
 # The staging tasks run in check mode too: they touch only the staging directory, and the install task can then report
 # whether the binary would change.
+# The message names no URL: the URL variables do not render while `url` is missing.
 - name: Check the artifact definition
   ansible.builtin.assert:
     that:
       - artifact_fetch_artifact is mapping
       - artifact_fetch_artifact.url | default('') | length > 0
       - artifact_fetch_artifact.dest | default('') | length > 0
+    fail_msg: artifact_fetch_artifact needs `url` and `dest`.
+    quiet: true
+
+- name: Check the artifact URL
+  ansible.builtin.assert:
+    that:
       - artifact_fetch_full_url is match('^https?://')
     fail_msg: >-
-      artifact_fetch_artifact needs `url` and `dest`. A `url` that is not a full http:// or https:// URL needs
-      observability_artifacts_url. Got url '{{ artifact_fetch_display_url }}'.
+      A `url` that is not a full http:// or https:// URL needs observability_artifacts_url. Got url
+      '{{ artifact_fetch_display_url }}'.
     quiet: true
 
 - name: Fetch and install the binary {{ artifact_fetch_artifact.dest | basename }}
