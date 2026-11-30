@@ -1,39 +1,39 @@
 ---
 # Runs the role with restart_case.vars on a running keepalived and checks that it restarted, and whether the config
 # changed. The module reads MainPID from `systemctl show`; a failed lookup leaves no PID and fails the task here.
-- name: Read the keepalived process before case '{{ restart_case.name }}'
+- name: Read the keepalived process before case {{ restart_case.name }}
   ansible.builtin.systemd_service:
     name: keepalived
   register: keepalived_pid_before
   failed_when: keepalived_pid_before.status.MainPID | default('0') | int == 0
 
-- name: Read the keepalived config before case '{{ restart_case.name }}'
+- name: Read the keepalived config before case {{ restart_case.name }}
   ansible.builtin.stat:
     path: /etc/keepalived/keepalived.conf
   register: keepalived_conf_before
 
-- name: Run the role for case '{{ restart_case.name }}'
+- name: Run the role for case {{ restart_case.name }}
   ansible.builtin.include_role:
     name: keepalived
   vars:
     keepalived_check_script: "{{ restart_case.vars.keepalived_check_script }}"
     keepalived_check_interval: "{{ restart_case.vars.keepalived_check_interval | default(1) }}"
 
-- name: Run the keepalived restart for case '{{ restart_case.name }}'
+- name: Run the keepalived restart for case {{ restart_case.name }}
   ansible.builtin.meta: flush_handlers
 
-- name: Read the keepalived process after case '{{ restart_case.name }}'
+- name: Read the keepalived process after case {{ restart_case.name }}
   ansible.builtin.systemd_service:
     name: keepalived
   register: keepalived_pid_after
   failed_when: keepalived_pid_after.status.MainPID | default('0') | int == 0
 
-- name: Read the keepalived config after case '{{ restart_case.name }}'
+- name: Read the keepalived config after case {{ restart_case.name }}
   ansible.builtin.stat:
     path: /etc/keepalived/keepalived.conf
   register: keepalived_conf_after
 
-- name: Check that case '{{ restart_case.name }}' restarted keepalived
+- name: Check that keepalived restarted for case {{ restart_case.name }}
   ansible.builtin.assert:
     that:
       - (keepalived_conf_after.stat.checksum != keepalived_conf_before.stat.checksum) == restart_case.config_changes
