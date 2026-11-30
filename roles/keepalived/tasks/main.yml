@@ -65,6 +65,8 @@
     setype: >-
       {{ 'keepalived_unconfined_script_exec_t'
          if ansible_facts['selinux']['status'] | default('disabled') == 'enabled' else omit }}
+  # The script can hold tokens for the probe, which a --diff run would print.
+  diff: false
   notify: Restart keepalived
   when: keepalived_check_script | length > 0
 

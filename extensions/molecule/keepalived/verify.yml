@@ -91,22 +91,22 @@
       ansible.builtin.setup:
         gather_subset: [min, selinux]
 
+    # Both cases use this script, so the config-only case changes nothing but the interval.
     - name: Run the restart cases
       ansible.builtin.include_tasks: tasks/restart_case.yml
+      vars:
+        changed_check_script: |
+          #!/bin/sh
+          # Changed by verify.yml.
+          [ ! -e /tmp/keepalived-check-fail ]
       loop:
         - name: script only
           vars:
-            keepalived_check_script: |
-              #!/bin/sh
-              # Changed by verify.yml.
-              [ ! -e /tmp/keepalived-check-fail ]
+            keepalived_check_script: "{{ changed_check_script }}"
           config_changes: false
         - name: config only
           vars:
-            keepalived_check_script: |
-              #!/bin/sh
-              # Changed by verify.yml.
-              [ ! -e /tmp/keepalived-check-fail ]
+            keepalived_check_script: "{{ changed_check_script }}"
             keepalived_check_interval: 2
           config_changes: true
       loop_control:

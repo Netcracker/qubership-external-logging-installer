@@ -57,8 +57,8 @@ Findings that shape the plan:
   An existing Q install keeps its data in `/var/lib/<component>`, so a `host_prepare` preflight check fails when those
   directories exist and neither `observability_data_dir` nor an old name such as `graylog_volume` is set.
 - **keepalived:** a rewrite, not a move. The role installs the package, restarts only when the config or the health
-  check script changes, and takes the prefix length and `virtual_router_id` as required settings. Each stack passes
-  its own POSIX `sh` health check.
+  check script changes, and requires `keepalived_vip_prefix` and `keepalived_virtual_router_id` in the inventory. Each
+  stack passes its own POSIX `sh` health check.
 - **Delivery:** staged releases in this repository, in the order listed under [Stages](#stages).
 
 ## Target layout

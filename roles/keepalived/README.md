@@ -13,7 +13,9 @@ VIP while that check fails.
 
 The lookup reads the script on the controller, so the caller keeps it next to its play. For the Graylog stack, copy
 `roles/graylog/files/keepalived_check.sh` from the collection to `files/` next to the play. The script checks
-Graylog's load balancer status through nginx; MongoDB and OpenSearch need checks of their own.
+Graylog's load balancer status through nginx; MongoDB and OpenSearch need checks of their own. It needs `curl` on the
+host and nginx listening for HTTPS on `127.0.0.1:443`, and it gives up after 5 seconds, within the default
+`keepalived_check_timeout`. How fast the VIP moves depends on `keepalived_check_interval` and `keepalived_check_fall`.
 
 | Variable | Default | Description |
 | --- | --- | --- |
