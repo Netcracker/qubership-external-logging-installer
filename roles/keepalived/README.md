@@ -20,7 +20,7 @@ VIP while that check fails.
 | `keepalived_auth_password` | required | VRRP password, 1 to 8 characters. Keep it in a vault. |
 | `keepalived_priority` | `100` | Election priority. Give each node a different value. |
 | `keepalived_unicast_peers` | `[]` | Addresses of the other nodes, for networks that drop multicast. Empty means multicast. |
-| `keepalived_check_script` | `""` | Content of a POSIX `sh` script that exits `0` while the node can serve. keepalived runs it as root. Empty means no check: the VIP moves only when a node or keepalived stops. |
+| `keepalived_check_script` | `""` | Content of a POSIX `sh` script that exits `0` while the node can serve. keepalived runs it as root. Empty turns off failover on application health; ordinary VRRP failover, such as when a node, keepalived, or the interface fails, still applies. |
 | `keepalived_check_interval`, `keepalived_check_timeout` | `5`, `10` | Seconds between checks, and seconds one check may take. |
 | `keepalived_check_fall`, `keepalived_check_rise` | `2`, `2` | Failures in a row before the node gives up the VIP, and successes before it takes part again. |
 
@@ -38,4 +38,6 @@ The role accepts a `keepalived_auth_password` of 1 to 8 characters. The earlier 
 keepalived used only its first 8 characters. Set `keepalived_auth_password` to those 8 characters: the nodes then keep
 the password they already use, and you can upgrade them one at a time.
 
-The earlier installer also skipped keepalived silently when the package was missing. The role now installs it.
+The earlier installer also skipped keepalived silently when the package was missing. The role now installs it. On
+EL8, the `dnf` module of ansible-core 2.19 cannot run, because it needs the platform Python 3.6. The role skips the
+installation when `rpm -q keepalived` finds the package, so install it before the run on EL8.

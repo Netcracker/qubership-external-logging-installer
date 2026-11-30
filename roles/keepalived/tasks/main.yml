@@ -27,11 +27,24 @@
     cache_valid_time: 3600
   when: ansible_facts['os_family'] == 'Debian'
 
+# On EL8, the dnf module needs the platform Python 3.6, which ansible-core 2.19 cannot run. Asking rpm first lets a
+# host with keepalived already installed pass.
+- name: Check for the keepalived package with rpm
+  ansible.builtin.command:
+    argv: [rpm, -q, keepalived]
+  register: keepalived_rpm_query
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: ansible_facts['os_family'] != 'Debian'
+
 - name: Install keepalived
   ansible.builtin.package:
     name: keepalived
     state: present
-  when: ansible_facts['os_family'] != 'Debian'
+  when:
+    - ansible_facts['os_family'] != 'Debian'
+    - keepalived_rpm_query.rc != 0
 
 - name: Create the keepalived config directory
   ansible.builtin.file:
