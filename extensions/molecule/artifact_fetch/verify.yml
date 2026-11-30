@@ -93,13 +93,13 @@
             url: tools/fake_exporter-1.0.linux-amd64.tar.gz
             dest: /opt/artifact-test/fail/fake_exporter
           expect: CERTIFICATE_VERIFY_FAILED
-        - name: archive member pattern matches two files
+        - name: archive member pattern matches several files
           vars: {}
           artifact:
             url: tools/fake_exporter-1.0.linux-amd64.tar.gz
             dest: /opt/artifact-test/fail/anything
             member: "*"
-          expect: holds 2 files
+          expect: holds 3 files
         - name: archive member pattern matches no file
           vars: {}
           artifact:
