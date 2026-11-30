@@ -91,6 +91,9 @@
         that:
           - host_prepare_deprecation_warning.msg is search('ntp_server to host_prepare_ntp_servers')
           - host_prepare_deprecation_warning.msg is search('exporters_system_user to host_prepare_exporters_user')
+          - >-
+            host_prepare_deprecation_warning.msg is search('docker_registry_ca_cert_file to
+            container_runtime_registry_ca_file with the full path on the host, /etc/logging/ssl/registry-ca[.]crt')
           - host_prepare_deprecation_warning.msg is not search('observability_tls_cert_source to')
         fail_msg: "{{ host_prepare_deprecation_warning | to_json }}"
         quiet: true

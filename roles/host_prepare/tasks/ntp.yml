@@ -1,8 +1,20 @@
 ---
+# On EL8, the dnf module needs the platform Python 3.6, which ansible-core 2.19 cannot run. Asking rpm first lets a
+# host with chrony already installed pass.
+- name: Check for the chrony package with rpm
+  ansible.builtin.command:
+    argv: [rpm, -q, chrony]
+  register: host_prepare_chrony_rpm_query
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: ansible_facts['os_family'] != 'Debian'
+
 - name: Install chrony
   ansible.builtin.package:
     name: chrony
     state: present
+  when: ansible_facts['os_family'] == 'Debian' or host_prepare_chrony_rpm_query.rc != 0
 
 - name: Write the chrony config
   ansible.builtin.template:

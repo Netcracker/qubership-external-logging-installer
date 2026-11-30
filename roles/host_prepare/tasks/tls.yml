@@ -26,10 +26,53 @@
 - name: Create a self-signed certificate
   when: host_prepare_tls_cert_source == 'selfsigned'
   block:
+    # community.crypto 3 needs cryptography 3.3 or later for the Python that runs the modules. The distribution
+    # package is too old on Ubuntu 20.04 and belongs to another Python on EL8, so the role installs it only when the
+    # library is missing and then checks the version.
+    - name: Check the Python cryptography library
+      ansible.builtin.command:
+        argv: &host_prepare_cryptography_probe
+          - "{{ ansible_facts['python']['executable'] }}"
+          - -c
+          - "import cryptography; print(cryptography.__version__)"
+      register: host_prepare_cryptography
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
     - name: Install the Python cryptography library
       ansible.builtin.package:
         name: python3-cryptography
         state: present
+      register: host_prepare_cryptography_install
+      when: host_prepare_cryptography.rc != 0
+
+    - name: Check the installed Python cryptography library
+      ansible.builtin.command:
+        argv: *host_prepare_cryptography_probe
+      register: host_prepare_cryptography_installed
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: host_prepare_cryptography_install is changed
+
+    - name: Stop when the Python cryptography library is too old
+      ansible.builtin.assert:
+        that:
+          - >-
+            host_prepare_cryptography_version | length > 0
+            and host_prepare_cryptography_version is version('3.3', '>=')
+        fail_msg: >-
+          observability_tls_cert_source: selfsigned needs the cryptography library 3.3 or later for
+          {{ ansible_facts['python']['executable'] }}, which has '{{ host_prepare_cryptography_version }}'. Install
+          a newer one for that Python, for example with pip, or choose another certificate source.
+        quiet: true
+      vars:
+        host_prepare_cryptography_version: >-
+          {{ (host_prepare_cryptography_installed if host_prepare_cryptography_install is changed
+              else host_prepare_cryptography).stdout | default('') | trim }}
+      # In check mode the install does not run, so a missing library cannot be checked yet.
+      when: not (ansible_check_mode and host_prepare_cryptography.rc != 0)
 
     - name: Create the private key
       community.crypto.openssl_privatekey:
@@ -84,6 +127,8 @@
     - { src: "{{ host_prepare_tls_key_file }}", dest: "{{ host_prepare_tls_key_path }}", mode: "0600" }
   loop_control:
     label: "{{ item.dest }}"
+  # A --diff run would print the private key.
+  diff: false
   when: host_prepare_tls_cert_source == 'local_file'
 
 - name: Read the existing certificate and key

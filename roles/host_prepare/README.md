@@ -24,19 +24,28 @@ Run only the checks with `tasks_from: preflight`.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `observability_data_dir` | `/var/lib/observability` | Data root. Each stack uses a subdirectory, such as `graylog` or `victorialogs`. |
-| `observability_config_dir` | `/etc/observability` | Config root, including the TLS directory. |
+| `observability_data_dir` | `/var/lib/observability` | Data root. Each stack uses a subdirectory, such as `graylog` or `victorialogs`. An empty or null value counts as unset. |
+| `observability_config_dir` | `/etc/observability` | Config root, including the TLS directory. Leave it out to use the default: an empty value is not replaced. |
 | `host_prepare_sysctl` | `fs.file-max` and `vm.max_map_count` | Kernel settings, written to `/etc/sysctl.d/90-observability.conf`. |
 | `host_prepare_limits` | `nofile` 260000 and `nproc` 32766 for all users | Entries for `/etc/security/limits.conf`. |
-| `host_prepare_exporters_user`, `host_prepare_exporters_group` | `monitoring_exporters` | System user and group for the exporters. |
+| `host_prepare_exporters_user` | `monitoring_exporters` | System user for the exporters. |
+| `host_prepare_exporters_group` | the value of `host_prepare_exporters_user` | System group for the exporters. With a custom user and no group set, the group has the user's name. |
 | `host_prepare_ntp_servers` | `[]` | NTP servers for chrony, as a list or a comma-separated string. Empty leaves time settings alone. |
 | `host_prepare_system_info` | `true` | Print OS, hardware, and network facts. |
+
+The chrony config has `makestep 1.0 3`, as the distribution configs do: in its first three updates after chrony
+starts, chrony steps the clock when it is off by more than one second, so log timestamps on the host can jump. The
+earlier `prepare_environment` config always corrected the clock gradually.
+
+On EL8, the `dnf` module of ansible-core 2.19 cannot run, because it needs the platform Python 3.6. The role skips
+the chrony installation when `rpm -q chrony` finds the package, so install it before the run on EL8.
 
 ## TLS certificate
 
 The role installs one certificate per host for the proxies of every stack:
-`<observability_config_dir>/tls/<host_prepare_tls_name>.crt` and `.key`, with the key in mode `0600`. Point the
-proxies at these two files, and with `existing`, place the files there before the run.
+`<observability_config_dir>/tls/<host_prepare_tls_name>.crt` and `.key`. Point the proxies at these two files. The
+`selfsigned`, `content`, and `local_file` sources write the key in mode `0600`. With `existing`, place both files
+there before the run and set the key's owner and mode yourself: the role does not change them.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -47,9 +56,15 @@ proxies at these two files, and with `existing`, place the files there before th
 | `observability_tls_cert_source` | What the role does |
 | --- | --- |
 | `none` (default) | Nothing. |
-| `selfsigned` | Creates a 4096-bit RSA key and a certificate for `host_prepare_tls_san`, valid for `host_prepare_tls_selfsigned_days`. |
+| `selfsigned` | Creates a 4096-bit RSA key and a certificate for `host_prepare_tls_san`, valid for `host_prepare_tls_selfsigned_days`. Needs the Python `cryptography` library 3.3 or later; see below. |
 | `content` | Writes `host_prepare_tls_cert_content` and `host_prepare_tls_key_content`, both PEM text and both required. Keep them in a vault. |
 | `local_file` | Copies `host_prepare_tls_cert_file` and `host_prepare_tls_key_file`, both paths on the controller and both required. |
 | `existing` | Checks that both files are already on the host, and stops when one is missing. |
+
+`selfsigned` runs `community.crypto` modules on the host, which need the `cryptography` library 3.3 or later for the
+Python that runs them. When the library is missing, the role installs `python3-cryptography`, which is enough on
+Ubuntu 22.04 and later and on EL9. On Ubuntu 20.04, the package has version 2.8, and on EL8 it belongs to the platform
+Python 3.6, so install a newer library for the Ansible Python before the run, for example with `pip`. The role stops
+with the found version when it is too old.
 
 The old V names, such as `global_ssl_cert_source` and `global_data_dir`, still work.

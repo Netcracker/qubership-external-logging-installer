@@ -33,6 +33,7 @@ provisioner:
         # Old names on purpose: the role must read them and warn about them.
         ntp_server: "192.0.2.10, 192.0.2.11"
         exporters_system_user: molecule_exporters
+        docker_registry_ca_cert_file: registry-ca.crt
         observability_tls_cert_source: selfsigned
 scenario:
   test_sequence:

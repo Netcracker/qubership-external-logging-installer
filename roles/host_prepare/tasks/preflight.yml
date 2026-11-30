@@ -28,7 +28,11 @@
       This host has variables with names that a later release removes. Rename them where they are set, such as
       the inventory, an extra var, or a set_fact task:
       {% for old in host_prepare_old_names -%}
-      {{ old.key }} to {{ old.value.new }}{{ '; ' if not loop.last }}
+      {%- set old_value = hostvars[inventory_hostname][old.key] | default('', true) -%}
+      {%- set hint = old.value.under_ssl_dir | default(false) and old_value | string | length > 0 -%}
+      {{ old.key }} to {{ old.value.new }}
+      {{- ' with the full path on the host, ' ~ host_prepare_ssl_dir ~ '/' ~ old_value if hint else '' }}
+      {{- '; ' if not loop.last }}
       {%- endfor %}.
   vars:
     host_prepare_deprecated: >-
@@ -36,6 +40,8 @@
          | map('from_yaml') | map('dict2items') | flatten | map(attribute='value') | combine }}
     host_prepare_old_names: >-
       {{ host_prepare_deprecated | dict2items | selectattr('key', 'in', hostvars[inventory_hostname]) | list }}
+    # Old CA settings hold a filename under ssl_data_host_path; the new ones take the full path on the host.
+    host_prepare_ssl_dir: "{{ hostvars[inventory_hostname]['ssl_data_host_path'] | default('/etc/logging/ssl') }}"
   register: host_prepare_deprecation_warning
   when: host_prepare_old_names | length > 0
 
