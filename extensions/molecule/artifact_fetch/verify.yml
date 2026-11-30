@@ -94,6 +94,12 @@
             dest: /opt/artifact-test/fail/anything
             member: "*"
           expect: holds 2 files
+        - name: archive member pattern matches no file
+          vars: {}
+          artifact:
+            url: tools/fake_exporter-1.0.linux-amd64.tar.gz
+            dest: /opt/artifact-test/fail/missing_exporter
+          expect_msg: "holds 0 files named 'missing_exporter'"
         - name: checksum mismatch
           vars: {}
           artifact:

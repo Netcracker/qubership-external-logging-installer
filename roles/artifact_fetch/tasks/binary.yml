@@ -82,6 +82,8 @@
         patterns: "{{ artifact_fetch_artifact.member | default(artifact_fetch_artifact.dest | basename) }}"
         file_type: file
         recurse: true
+        # A binary can be a dotfile, such as .agent.
+        hidden: true
       register: artifact_fetch_members
       when: artifact_fetch_is_archive
 
