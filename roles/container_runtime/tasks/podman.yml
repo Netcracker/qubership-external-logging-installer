@@ -8,7 +8,8 @@
 - name: Stop when Podman does not answer
   ansible.builtin.fail:
     msg: >-
-      Cannot run podman: {{ container_runtime_podman_info.stderr | default('podman is not installed') }}.
+      Cannot run podman: {{ container_runtime_podman_info.stderr | default('', true)
+      or container_runtime_podman_info.msg | default('podman is not installed', true) }}.
       Install Podman, or set container_runtime_install to true.
   when: container_runtime_podman_info.rc | default(1) != 0
 

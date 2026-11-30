@@ -17,9 +17,9 @@
         content: "{{ container_runtime_docker_daemon_config | to_nice_json(indent=2) }}\n"
         owner: root
         group: root
-        mode: "0644"
+        # Extra options can hold proxy credentials: keep them from other local accounts and from --diff output.
+        mode: "0600"
         backup: true
-      # Extra options can hold proxy credentials, which a --diff run would print.
       diff: false
       vars:
         container_runtime_docker_daemon_config: >-
@@ -56,7 +56,8 @@
 - name: Stop when Docker does not answer
   ansible.builtin.fail:
     msg: >-
-      Cannot reach the Docker daemon: {{ container_runtime_docker_info.stderr | default('docker is not installed') }}.
+      Cannot reach the Docker daemon: {{ container_runtime_docker_info.stderr | default('', true)
+      or container_runtime_docker_info.msg | default('docker is not installed', true) }}.
       Install and start Docker. On Ubuntu and Debian, container_runtime_install: true can install it; on RHEL-like
       hosts, install docker-ce from the Docker repository and keep container_runtime_install false.
   when: container_runtime_docker_info.rc | default(1) != 0

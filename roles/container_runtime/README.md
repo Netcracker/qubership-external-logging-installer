@@ -27,21 +27,32 @@ Run the role once per play, before any role that starts containers:
 | `container_runtime_container_timeout` | `300` | Seconds that a container operation, such as a pull, may take. |
 | `container_runtime_networks` | `[]` | Networks to create, in the format that `network` takes. |
 
-The role owns the whole `daemon.json` file and restarts Docker only when the file changes. Its own keys are `icc: false`,
-`live-restore: true`, json-file log rotation, and `insecure-registries` when the registry is not validated.
+The role owns the whole `daemon.json` file and restarts Docker only when the file changes. Its own keys are
+`icc: false`, `live-restore: true`, json-file log rotation, and `insecure-registries` when the registry is not
+validated. It writes the file with mode `0600`, because extra options such as `proxies` can hold credentials.
 
-With `container_runtime_docker_configure: false`, the role cannot mark a registry insecure for Docker. The tool that
-manages the daemon must then list the registry under `insecure-registries` in `daemon.json`, or the login and the
-pulls fail on its certificate. The Docker daemon checks the registry certificate for both with the same trust. The
-Docker login task keeps the TLS settings of the Docker API connection, such as `DOCKER_TLS_VERIFY`.
+The Docker daemon checks the registry certificate for the login and the pulls with the same trust. The Docker login
+task keeps the TLS settings of the Docker API connection, such as `DOCKER_TLS_VERIFY`. With
+`container_runtime_docker_configure: false`, the role cannot mark a registry insecure for Docker, so the tool that
+manages the daemon decides how the registry is trusted:
+
+- For verified HTTPS, the daemon must trust the registry CA: through the system trust store, a CA in
+  `/etc/docker/certs.d/<registry>/ca.crt` (which `container_runtime_registry_ca_file` installs), or a CA that the
+  tool installs. Keep `container_runtime_registry_validate_certs: true`.
+- For deliberate unverified access only, the tool lists the registry under `insecure-registries` in `daemon.json`.
 
 ### Installing the engine
 
-With `container_runtime_install: false`, the engine must be installed and running before the role runs. With
-Docker, the Ansible Python on the host also needs the `requests` library, such as from `python3-requests`: the
-`community.docker` modules use it to talk to the daemon. With Podman, the host also needs the `podman-restart`
-systemd unit, which the Podman packages ship: the role enables it so that containers start again after a reboot, and
-stops when it cannot.
+With `container_runtime_install: false`, the engine must be installed and running before the role runs.
+
+With Docker, the Python interpreter that Ansible uses on the host (`ansible_python_interpreter`) must import the
+`requests` library: the `community.docker` modules use it to talk to the daemon. With `container_runtime_install: true`,
+the role installs `python3-requests`, which only the system Python sees. When Ansible runs another interpreter, such as
+a virtual environment, install `requests` there yourself with either setting.
+
+With Podman, the host also needs the `podman-restart` systemd unit, which the Podman packages ship. The role enables it
+and stops when it cannot. The unit starts the containers of the rootful store (the role runs Podman as root) whose
+restart policy is `always`, the role's default. Containers with `on-failure` or `no` stay down after a reboot.
 
 The role installs the engine only where the distribution packages it:
 
@@ -107,7 +118,7 @@ are required.
 | `entrypoint` | none | A list is passed as a JSON array, so each argument stays whole. Podman does not compare the entrypoint of an existing container, so pass `recreate: true` when only the entrypoint changes |
 | `tmpfs` | none | `["/tmp:size=64m"]` becomes `{"/tmp": "size=64m"}` |
 | `ulimits` | none | `"nofile:1024:2048"` becomes `"nofile=1024:2048"` |
-| `capabilities` | none | `cap_add` |
+| `capabilities` | none | `cap_add`. Podman notices added capabilities but not removed ones, so pass `recreate: true` when you remove one |
 | `labels` | none | `label` |
 | `healthcheck` | none | `[CMD-SHELL, <cmd>]` and a string become `healthcheck: <cmd>`. `[CMD, <args>]` becomes the shell-quoted arguments. `[NONE]` becomes `no_healthcheck: true`. `interval`, `timeout`, `retries`, and `start_period` become `healthcheck_*` |
 | `pull` | module default | Docker only |
@@ -115,7 +126,7 @@ are required.
 | `recreate` | `false` | Same name |
 | `wait` | `true` | After the start, wait until one check sees the container running. It does not check that the container stays up. Check mode skips the wait |
 | `wait_retries` | `5` | Number of 2-second checks for `wait`, at least 1 |
-| `no_log` | `false` | Hide the engine task output and `container_runtime_container_result`. Set it when `env` holds secrets: the engine modules return the container's environment |
+| `no_log` | `false` | Hide the engine task output and `container_runtime_container_result`. Set it when `env` holds secrets: the engine modules return the container's environment. It hides Ansible output only: Podman passes `env` values and the registry password on its command line, which other local accounts can see in the process list while the command runs |
 
 Pass `restart: true` when a file that the container reads has changed. A container whose definition is unchanged is
 left alone, so a second run reports no changes.
