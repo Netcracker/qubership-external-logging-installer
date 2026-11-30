@@ -85,51 +85,30 @@
         path: /tmp/keepalived-check-fail
         state: absent
 
-    # The failover above changes only the flag file that the script reads. Change the script itself and check that the
-    # role restarts keepalived for it alone.
-    - name: Read the keepalived process before the script change
-      ansible.builtin.systemd_service:
-        name: keepalived
-      register: keepalived_pid_before
-
-    - name: Read the keepalived config before the script change
-      ansible.builtin.stat:
-        path: /etc/keepalived/keepalived.conf
-      register: keepalived_conf_before
-
+    # The failover above changes only the flag file that the script reads. Change the script and the config one at a
+    # time, and check that each change alone restarts keepalived.
     - name: Gather the facts that the role reads
       ansible.builtin.setup:
         gather_subset: [min, selinux]
 
-    - name: Change only the health check script
-      ansible.builtin.include_role:
-        name: keepalived
-      vars:
-        keepalived_check_script: |
-          #!/bin/sh
-          # Changed by verify.yml.
-          [ ! -e /tmp/keepalived-check-fail ]
-
-    - name: Run the keepalived restart
-      ansible.builtin.meta: flush_handlers
-
-    - name: Read the keepalived process after the script change
-      ansible.builtin.systemd_service:
-        name: keepalived
-      register: keepalived_pid_after
-
-    - name: Read the keepalived config after the script change
-      ansible.builtin.stat:
-        path: /etc/keepalived/keepalived.conf
-      register: keepalived_conf_after
-
-    - name: Check that keepalived restarted with the same config
-      ansible.builtin.assert:
-        that:
-          - keepalived_conf_after.stat.checksum == keepalived_conf_before.stat.checksum
-          - keepalived_pid_after.status.MainPID | int > 0
-          - keepalived_pid_after.status.MainPID != keepalived_pid_before.status.MainPID
-        fail_msg: >-
-          keepalived PID {{ keepalived_pid_before.status.MainPID }} before and
-          {{ keepalived_pid_after.status.MainPID }} after the script change.
-        quiet: true
+    - name: Run the restart cases
+      ansible.builtin.include_tasks: tasks/restart_case.yml
+      loop:
+        - name: script only
+          vars:
+            keepalived_check_script: |
+              #!/bin/sh
+              # Changed by verify.yml.
+              [ ! -e /tmp/keepalived-check-fail ]
+          config_changes: false
+        - name: config only
+          vars:
+            keepalived_check_script: |
+              #!/bin/sh
+              # Changed by verify.yml.
+              [ ! -e /tmp/keepalived-check-fail ]
+            keepalived_check_interval: 2
+          config_changes: true
+      loop_control:
+        loop_var: restart_case
+        label: "{{ restart_case.name }}"

@@ -23,7 +23,8 @@ keepalived_unicast_peers: []
 # Health check that the stack provides, as the content of a POSIX sh script. It exits 0 when the node can serve.
 # keepalived runs it as root. Empty turns off failover on application health; ordinary VRRP failover, such as when a
 # node, keepalived, or the interface fails, still applies.
-# The node gives up the VIP after `fall` failures in a row and takes part again after `rise` successes.
+# The node gives up the VIP after `fall` failures in a row and takes part again after `rise` successes. A node also
+# starts as failed, so it needs `rise` successes in a row after keepalived starts before it can hold the VIP.
 keepalived_check_script: ""
 keepalived_check_interval: 5
 keepalived_check_timeout: 10

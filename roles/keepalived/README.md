@@ -7,9 +7,13 @@ VIP while that check fails.
 - ansible.builtin.include_role:
     name: qubership.observability.keepalived
   vars:
-    keepalived_check_script: "{{ lookup('ansible.builtin.file', 'keepalived_check.sh') }}"
+    keepalived_check_script: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/files/keepalived_check.sh') }}"
   when: observability_vip | default(keepalived_virtual_ip_address | default('')) | length > 0
 ```
+
+The lookup reads the script on the controller, so the caller keeps it next to its play. For the Graylog stack, copy
+`roles/graylog/files/keepalived_check.sh` from the collection to `files/` next to the play. The script checks
+Graylog's load balancer status through nginx; MongoDB and OpenSearch need checks of their own.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -22,7 +26,7 @@ VIP while that check fails.
 | `keepalived_unicast_peers` | `[]` | Addresses of the other nodes, for networks that drop multicast. Empty means multicast. |
 | `keepalived_check_script` | `""` | Content of a POSIX `sh` script that exits `0` while the node can serve. keepalived runs it as root. Empty turns off failover on application health; ordinary VRRP failover, such as when a node, keepalived, or the interface fails, still applies. |
 | `keepalived_check_interval`, `keepalived_check_timeout` | `5`, `10` | Seconds between checks, and seconds one check may take. |
-| `keepalived_check_fall`, `keepalived_check_rise` | `2`, `2` | Failures in a row before the node gives up the VIP, and successes before it takes part again. |
+| `keepalived_check_fall`, `keepalived_check_rise` | `2`, `2` | Failures in a row before the node gives up the VIP, and successes before it takes part again. A node starts as failed, so it also needs `rise` successes after keepalived starts before it can hold the VIP. |
 
 Every node starts as `BACKUP` with `nopreempt`, so a recovered node does not take the VIP back from a healthy one.
 The role restarts keepalived only when its config or check script changes.
@@ -37,6 +41,12 @@ of the VIP as the router ID. The role now requires both settings. To keep the sa
 The role accepts a `keepalived_auth_password` of 1 to 8 characters. The earlier installer accepted a longer one, but
 keepalived used only its first 8 characters. Set `keepalived_auth_password` to those 8 characters: the nodes then keep
 the password they already use, and you can upgrade them one at a time.
+
+The earlier installer had no working health check. To get failover on Graylog health, pass the Graylog check script
+as shown above.
+
+`keepalived_interface` names of up to 11 bytes get the address label `<interface>:vip`, as before. A longer name gets
+no label, because Linux limits labels to 15 bytes.
 
 The earlier installer also skipped keepalived silently when the package was missing. The role now installs it. On
 EL8, the `dnf` module of ansible-core 2.19 cannot run, because it needs the platform Python 3.6. The role skips the

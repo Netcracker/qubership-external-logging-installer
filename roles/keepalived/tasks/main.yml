@@ -10,7 +10,8 @@
       - keepalived_vip_prefix | int >= 1 and keepalived_vip_prefix | int <= 32
       - keepalived_virtual_router_id | string is match('^[0-9]{1,3}$')
       - keepalived_virtual_router_id | int >= 1 and keepalived_virtual_router_id | int <= 255
-      - keepalived_auth_password | length > 0 and keepalived_auth_password | length <= 8
+      # An unquoted numeric password in YAML is an integer; keepalived reads its digits.
+      - keepalived_auth_password | string | length > 0 and keepalived_auth_password | string | length <= 8
     fail_msg: >-
       keepalived needs observability_vip (an IPv4 address), observability_vip_interface, keepalived_vip_prefix
       (1 to 32), keepalived_virtual_router_id (1 to 255), and keepalived_auth_password (1 to 8 characters).
