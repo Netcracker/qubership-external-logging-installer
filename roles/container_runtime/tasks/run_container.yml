@@ -7,7 +7,11 @@
       - container_runtime_container is mapping
       - container_runtime_container.name | default('') | length > 0
       - container_runtime_container.image | default('') | length > 0
-    fail_msg: container_runtime_container needs at least `name` and `image`.
+      - container_runtime_container.state | default('started') in ['started', 'stopped', 'present', 'absent']
+      - container_runtime_container.wait_retries | default(5) | int >= 1
+    fail_msg: >-
+      container_runtime_container needs at least `name` and `image`. `state` must be started, stopped, present, or
+      absent, the values that both engines take, and `wait_retries` must be 1 or more.
     quiet: true
 
 - name: Run the container with Docker {{ container_runtime_container.name }}
@@ -44,6 +48,8 @@
     recreate: "{{ container_runtime_container.recreate | default(false) | bool }}"
     timeout: "{{ container_runtime_container_timeout | int }}"
   register: container_runtime_docker_result
+  # The result holds the container's environment, so a caller that passes secrets in `env` sets `no_log`.
+  no_log: "{{ container_runtime_container.no_log | default(false) | bool }}"
   when: container_runtime_engine == 'docker'
 
 - name: Run the container with Podman {{ container_runtime_container.name }}
@@ -114,6 +120,7 @@
          if container_runtime_container.healthcheck.test is string
          else container_runtime_container.healthcheck.test }}
   register: container_runtime_podman_result
+  no_log: "{{ container_runtime_container.no_log | default(false) | bool }}"
   when: container_runtime_engine == 'podman'
 
 # A container that the task above created or recreated already runs the new files.
@@ -123,6 +130,7 @@
     state: started
     force_restart: true
   register: container_runtime_podman_restart_result
+  no_log: "{{ container_runtime_container.no_log | default(false) | bool }}"
   when:
     - container_runtime_engine == 'podman'
     - container_runtime_container.restart | default(false) | bool
@@ -131,6 +139,7 @@
 
 # Each engine task registers its own result: a skipped task would overwrite a shared one.
 - name: Keep the result of the selected engine
+  no_log: "{{ container_runtime_container.no_log | default(false) | bool }}"
   ansible.builtin.set_fact:
     container_runtime_container_result: >-
       {{ container_runtime_docker_result if container_runtime_engine == 'docker'

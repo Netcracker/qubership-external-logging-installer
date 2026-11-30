@@ -1,6 +1,15 @@
 ---
 # Entry point: include_role with tasks_from: network and container_runtime_networks set.
 # Each item is a network name or a dict with `name` and optional `driver` and `mtu`.
+- name: Check the container engine setting for the networks
+  ansible.builtin.assert:
+    that:
+      - container_runtime_engine in ['docker', 'podman']
+    fail_msg: >-
+      container_runtime_engine is '{{ container_runtime_engine }}'. Set observability_container_runtime to docker or
+      podman.
+    quiet: true
+
 - name: Create the Docker networks
   community.docker.docker_network:
     name: "{{ container_runtime_network.name }}"

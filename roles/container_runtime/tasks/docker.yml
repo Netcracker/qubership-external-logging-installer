@@ -19,6 +19,8 @@
         group: root
         mode: "0644"
         backup: true
+      # Extra options can hold proxy credentials, which a --diff run would print.
+      diff: false
       vars:
         container_runtime_docker_daemon_config: >-
           {{ {

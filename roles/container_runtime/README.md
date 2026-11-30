@@ -14,13 +14,13 @@ Run the role once per play, before any role that starts containers:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `observability_container_runtime` | `docker` | `docker` or `podman`. The role reads it as `container_runtime_engine`. |
+| `observability_container_runtime` | `docker` | `docker` or `podman`, for this role's setup and its `network` and `run_container` entry points. The role reads it as `container_runtime_engine`. The Graylog roles still run Docker directly. |
 | `container_runtime_install` | `false` | Install the engine from distribution packages: Docker on Ubuntu and Debian, Podman on Ubuntu 22.04 and later and on RHEL-like hosts. See [Installing the engine](#installing-the-engine). |
 | `container_runtime_docker_configure` | `true` | Write `/etc/docker/daemon.json`. Turn it off when another tool manages the daemon. |
 | `container_runtime_docker_log_max_size` | `50m` | Size at which Docker rotates a container's json-file log. |
 | `container_runtime_docker_log_max_file` | `6` | Number of rotated log files that Docker keeps per container. |
 | `container_runtime_docker_daemon_options` | `{}` | Extra `daemon.json` keys, merged over the role's keys. |
-| `observability_image_registry` | `""` | Registry for images. Read as `container_runtime_registry`. |
+| `observability_image_registry` | `""` | Registry that the role logs in to and installs the CA for, read as `container_runtime_registry`. The role does not add it to image names: include the registry in the image reference, such as `registry.example.com/graylog/graylog:6.1`. |
 | `container_runtime_registry_validate_certs` | `false` | When `false`, the registry is marked insecure in `daemon.json` or `registries.conf.d`. The Podman login also skips the certificate check. |
 | `container_runtime_registry_ca_file` | `""` | Path on the host to the registry CA. The role copies it to `certs.d/<registry>/ca.crt`. Empty skips the copy; it does not remove a CA that an earlier run installed. Delete that file on the host to stop trusting the CA. |
 | `container_runtime_registry_username`, `container_runtime_registry_password` | `""` | Registry login. The role logs in only when both are set. |
@@ -38,8 +38,10 @@ Docker login task keeps the TLS settings of the Docker API connection, such as `
 ### Installing the engine
 
 With `container_runtime_install: false`, the engine must be installed and running before the role runs. With
-Podman, the host also needs the `podman-restart` systemd unit, which the Podman packages ship: the role enables it so
-that containers start again after a reboot, and stops when it cannot.
+Docker, the Ansible Python on the host also needs the `requests` library, such as from `python3-requests`: the
+`community.docker` modules use it to talk to the daemon. With Podman, the host also needs the `podman-restart`
+systemd unit, which the Podman packages ship: the role enables it so that containers start again after a reboot, and
+stops when it cannot.
 
 The role installs the engine only where the distribution packages it:
 
@@ -93,7 +95,8 @@ are required.
 
 | Key | Default | Podman mapping |
 | --- | --- | --- |
-| `name`, `image`, `state`, `env`, `user`, `read_only`, `privileged`, `etc_hosts` | `state: started` | Same name |
+| `name`, `image`, `env`, `user`, `read_only`, `privileged`, `etc_hosts` | none | Same name |
+| `state` | `started` | Same name. `started`, `stopped`, `present`, or `absent`, the values that both engines take. The role stops on any other value, such as Docker's `healthy` |
 | `command` | none | Same name. Podman splits a string at whitespace and keeps quote characters, so pass a list when an argument contains spaces |
 | `restart_policy` | `container_runtime_default_restart_policy` (`always`) | Same name |
 | `security_opts` | `container_runtime_default_security_opts` (`[no-new-privileges]`) | `security_opt` |
@@ -111,7 +114,8 @@ are required.
 | `restart` | `false` | A separate restart after the container task, when that task did not already create or recreate the container |
 | `recreate` | `false` | Same name |
 | `wait` | `true` | After the start, wait until one check sees the container running. It does not check that the container stays up. Check mode skips the wait |
-| `wait_retries` | `5` | Number of 2-second checks for `wait` |
+| `wait_retries` | `5` | Number of 2-second checks for `wait`, at least 1 |
+| `no_log` | `false` | Hide the engine task output and `container_runtime_container_result`. Set it when `env` holds secrets: the engine modules return the container's environment |
 
 Pass `restart: true` when a file that the container reads has changed. A container whose definition is unchanged is
 left alone, so a second run reports no changes.

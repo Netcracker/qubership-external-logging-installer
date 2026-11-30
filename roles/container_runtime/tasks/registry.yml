@@ -43,3 +43,15 @@
         password: "{{ container_runtime_registry_password }}"
         tlsverify: "{{ container_runtime_registry_validate_certs | bool }}"
       when: container_runtime_engine == 'podman'
+  # The login output stays hidden because it can hold the password, so name what to check instead.
+  rescue:
+    - name: Report the failed registry login
+      ansible.builtin.fail:
+        msg: >-
+          {{ container_runtime_engine | capitalize }} could not log in to {{ container_runtime_registry }} as
+          {{ container_runtime_registry_username }}. Check container_runtime_registry_username and
+          container_runtime_registry_password, and that the host trusts the registry certificate:
+          container_runtime_registry_validate_certs is {{ container_runtime_registry_validate_certs | bool }}, and
+          container_runtime_registry_ca_file is '{{ container_runtime_registry_ca_file }}'. Run the login by hand on
+          the host to see the registry's answer.
+      no_log: false

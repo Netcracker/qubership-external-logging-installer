@@ -1,5 +1,6 @@
 ---
-# Container engine for every role in the collection: docker or podman.
+# Container engine for this role's setup and its `network` and `run_container` entry points: docker or podman.
+# The Graylog roles still run Docker directly.
 container_runtime_engine: "{{ observability_container_runtime | default(vl_container_runtime | default('docker')) }}"
 
 # Install the engine from the distribution packages. Off by default: the roles expect an engine on the host.
@@ -21,7 +22,8 @@ container_runtime_docker_log_max_file: 6
 #     default-ulimits: {nproc: {Name: nproc, Soft: 32768, Hard: 65536}}
 container_runtime_docker_daemon_options: "{{ docker_additional_options | default({}) }}"
 
-# Registry that roles prefix to their image names. Empty means the images' own registries, such as Docker Hub.
+# Registry that the role logs in to and installs the CA for. The role does not add it to image names: a caller that
+# pulls from it includes it in the image reference, such as registry.example.com/graylog/graylog:6.1.
 container_runtime_registry: "{{ observability_image_registry | default(docker_registry | default('')) }}"
 
 # When false, the engine reaches the registry over plain HTTP or without checking its certificate.
