@@ -194,9 +194,14 @@ Each stage ends with a tagged release and updated docs.
 - [ ] When the Graylog roles move to the shared roles, keep copying the registry and artifact CA files from
       `ssl_module_files_path` on the controller to the managed host: `container_runtime` and `artifact_fetch` read
       them on the host.
-- [ ] Molecule coverage that the stage 2 review asked for: a private registry with login and a private CA on both
-      engines, the `content`, `local_file`, and `existing` TLS sources, and the Graylog keepalived check script
-      against a stub `lbstatus` endpoint.
+- [ ] Molecule coverage that the stage 2 review asked for:
+  - a private registry with login and a private CA on both engines;
+  - an insecure registry: the policy applied on both engines, and the Podman exception removed after the setting is
+    cleared;
+  - the `content`, `local_file`, and `existing` TLS sources: file contents, key mode `0600`, and the missing-file
+    message for `existing`;
+  - the Graylog keepalived check script against a stub `lbstatus` endpoint: exit status for `ALIVE`, `DEAD`, and a
+    failed request.
 
 ### Stage 3: Graylog fixes from L
 
