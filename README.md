@@ -253,6 +253,9 @@ pip3 install -r tests/requirements-molecule.txt
 ansible-galaxy collection install -r requirements.yml
 (cd extensions && molecule test -s graylog_stack)
 
+# Test one shared role after changing it: container_runtime, artifact_fetch, host_prepare, or keepalived
+(cd extensions && molecule test -s container_runtime)
+
 # Dry run deployment from the checkout root
 ANSIBLE_ROLES_PATH=roles ansible-playbook -i inventory.yml playbooks/graylog.yml --check
 ```
