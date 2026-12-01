@@ -4,18 +4,20 @@
   gather_facts: false
   become: true
   vars:
-    vip: 172.31.250.250/24
+    vip: 172.31.250.250/28
   tasks:
-    # The nodes share a bridge that also passes multicast, so check that each node sends VRRP to its peer.
+    # The nodes share a bridge that also passes multicast, so traffic alone cannot show unicast. Check the rendered
+    # config instead: the peer address in unicast_peer and the router ID from the inventory.
     - name: Read the keepalived config
       ansible.builtin.slurp:
         src: /etc/keepalived/keepalived.conf
       register: keepalived_conf
 
-    - name: Check that the node uses unicast VRRP to its peer
+    - name: Check the unicast peer and the router ID in the config
       ansible.builtin.assert:
         that:
           - keepalived_conf_text is search(unicast_block)
+          - keepalived_conf_text is search('virtual_router_id 51\\b')
         fail_msg: "{{ keepalived_conf_text }}"
         quiet: true
       vars:

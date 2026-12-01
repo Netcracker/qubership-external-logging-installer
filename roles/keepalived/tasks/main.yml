@@ -10,15 +10,29 @@
       - keepalived_vip_prefix | int >= 1 and keepalived_vip_prefix | int <= 32
       - keepalived_virtual_router_id | string is match('^[0-9]{1,3}$')
       - keepalived_virtual_router_id | int >= 1 and keepalived_virtual_router_id | int <= 255
+      # keepalived ignores nopreempt at priority 255, so a recovered node would take the VIP back.
+      - keepalived_priority | string is match('^[0-9]{1,3}$')
+      - keepalived_priority | int >= 1 and keepalived_priority | int <= 254
       # An unquoted numeric password in YAML is an integer; keepalived reads its digits.
       - keepalived_auth_password | string | length > 0 and keepalived_auth_password | string | length <= 8
     fail_msg: >-
       keepalived needs observability_vip (an IPv4 address), observability_vip_interface, keepalived_vip_prefix
-      (1 to 32), keepalived_virtual_router_id (1 to 255), and keepalived_auth_password (1 to 8 characters).
-      To keep the settings of earlier versions, set keepalived_vip_prefix to 24 and keepalived_virtual_router_id to
-      {{ keepalived_vip.split('.')[-1] if keepalived_vip | length > 0 else 'the last octet of the VIP' }}. keepalived
-      used only the first 8 characters of a longer password, so set keepalived_auth_password to those 8 characters.
+      (1 to 32), keepalived_virtual_router_id (1 to 255), keepalived_priority (1 to 254), and keepalived_auth_password
+      (1 to 8 characters). To keep the settings of earlier versions, set keepalived_vip_prefix to 24 and
+      keepalived_virtual_router_id to {{ keepalived_vip.split('.')[-1] if keepalived_vip.split('.')[-1] | int >= 1
+      else 'the last octet of the VIP, or to an unused ID from 1 to 255 on all nodes when that octet is 0' }}.
+      keepalived used only the first 8 characters of a longer password, so set keepalived_auth_password to those 8 characters.
     quiet: true
+
+# Asking dpkg first lets a host with keepalived installed apply a config change when its apt sources fail.
+- name: Check for the keepalived package with dpkg
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${Status}", keepalived]
+  register: keepalived_dpkg_query
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: ansible_facts['os_family'] == 'Debian'
 
 - name: Install keepalived with apt
   ansible.builtin.apt:
@@ -26,7 +40,9 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
-  when: ansible_facts['os_family'] == 'Debian'
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - keepalived_dpkg_query.stdout | default('') != 'install ok installed'
 
 # On EL8, the dnf module needs the platform Python 3.6, which ansible-core 2.19 cannot run. Asking rpm first lets a
 # host with keepalived already installed pass.
@@ -55,13 +71,14 @@
     group: root
     mode: "0755"
 
+# Only root runs the script, and it can hold tokens for the probe.
 - name: Write the health check script
   ansible.builtin.copy:
     dest: "{{ keepalived_check_script_path }}"
     content: "{{ keepalived_check_script }}"
     owner: root
     group: root
-    mode: "0755"
+    mode: "0700"
     setype: >-
       {{ 'keepalived_unconfined_script_exec_t'
          if ansible_facts['selinux']['status'] | default('disabled') == 'enabled' else omit }}

@@ -8,10 +8,10 @@ keepalived_vip_prefix: ""
 
 # VRRP router ID, 1 to 255. All nodes that serve one VIP use the same ID, and every other VRRP instance in the same
 # network segment needs a different one. Required: earlier versions took the last octet of the VIP, which collides
-# when two clusters share a subnet.
+# when two clusters on one layer 2 segment have VIPs with the same last octet, even in different IP subnets.
 keepalived_virtual_router_id: ""
 
-# Higher priority wins the election. Give each node of a cluster a different value.
+# Higher priority wins the election, 1 to 254. Give each node of a cluster a different value.
 keepalived_priority: 100
 
 # VRRP password, at most 8 characters. Required. Keep it in a vault.

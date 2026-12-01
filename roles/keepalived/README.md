@@ -24,9 +24,9 @@ host and nginx listening for HTTPS on `127.0.0.1:443`, and it gives up after 5 s
 | `keepalived_vip_prefix` | required | Prefix length of the VIP, 1 to 32, such as `24`. |
 | `keepalived_virtual_router_id` | required | VRRP router ID, 1 to 255. All nodes that serve one VIP use the same ID; every other VRRP instance in the network segment needs a different one. |
 | `keepalived_auth_password` | required | VRRP password, 1 to 8 characters. Keep it in a vault. |
-| `keepalived_priority` | `100` | Election priority. Give each node a different value. |
+| `keepalived_priority` | `100` | Election priority, 1 to 254. Give each node a different value. keepalived ignores `nopreempt` at 255, so the role rejects it. |
 | `keepalived_unicast_peers` | `[]` | Addresses of the other nodes, for networks that drop multicast. Empty means multicast. |
-| `keepalived_check_script` | `""` | Content of a POSIX `sh` script that exits `0` while the node can serve. keepalived runs it as root. Empty turns off failover on application health; ordinary VRRP failover, such as when a node, keepalived, or the interface fails, still applies. |
+| `keepalived_check_script` | `""` | Content of a POSIX `sh` script that exits `0` while the node can serve. keepalived runs it as root, and the role installs it with mode `0700`. Empty turns off failover on application health; ordinary VRRP failover, such as when a node, keepalived, or the interface fails, still applies. |
 | `keepalived_check_interval`, `keepalived_check_timeout` | `5`, `10` | Seconds between checks, and seconds one check may take. |
 | `keepalived_check_fall`, `keepalived_check_rise` | `2`, `2` | Failures in a row before the node gives up the VIP, and successes before it takes part again. A node starts as failed, so it also needs `rise` successes after keepalived starts before it can hold the VIP. |
 

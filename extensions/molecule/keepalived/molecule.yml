@@ -43,7 +43,8 @@ provisioner:
         # Old names on purpose: the role must still read them.
         keepalived_virtual_ip_address: 172.31.250.250
         keepalived_network_interface: eth0
-        keepalived_vip_prefix: 24
+        # Not the /24 that earlier versions used, so the test fails if the role ignores the setting.
+        keepalived_vip_prefix: 28
         keepalived_virtual_router_id: 51
         keepalived_auth_password: molecule
         keepalived_check_interval: 1
