@@ -117,7 +117,7 @@ are required.
 | Key | Default | Podman mapping |
 | --- | --- | --- |
 | `name`, `image`, `env`, `user`, `privileged`, `etc_hosts` | none | Same name. With `state: absent`, Podman gets no image, so removal does not pull it |
-| `read_only` | none | Same name, with `read_only_tmpfs: false`: Podman then adds no writable `/run`, `/tmp`, or `/var/tmp`, as on Docker. List the writable paths in `tmpfs`. The role adds a writable 64 MB `/dev/shm`, as Docker does, unless `tmpfs` lists it |
+| `read_only` | none | Same name, with `read_only_tmpfs: false`: Podman then adds no writable `/run`, `/tmp`, or `/var/tmp`, as on Docker. List the writable paths in `tmpfs`. The role adds a writable 64 MB `/dev/shm` with `noexec`, `nosuid`, and `nodev`, as Docker does, unless `tmpfs` or `volumes` mounts it |
 | `state` | `started` | Same name. `started`, `stopped`, `present`, or `absent`, the values that both engines take. The role stops on any other value, such as Docker's `healthy` |
 | `command` | none | Same name. Podman splits a string at whitespace and keeps quote characters, so pass a list when an argument contains spaces |
 | `restart_policy` | `container_runtime_default_restart_policy` (`always`) | Same name |

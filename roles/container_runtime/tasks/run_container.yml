@@ -88,10 +88,10 @@
     # Podman adds writable /run, /tmp, and /var/tmp to a read-only container; Docker adds none. List them in `tmpfs`.
     read_only_tmpfs: "{{ false if container_runtime_read_only else omit }}"
     # docker_container takes ["/tmp:size=64m"]; podman_container takes {"/tmp": "size=64m"} and rejects empty options.
-    # Without read_only_tmpfs, Podman mounts /dev/shm read-only, so a read-only container gets a writable 64 MB one,
-    # the Docker default, unless `tmpfs` lists /dev/shm.
+    # Without read_only_tmpfs, Podman mounts /dev/shm read-only, so a read-only container gets a writable 64 MB one
+    # with the Docker default options, unless `tmpfs` or `volumes` mounts /dev/shm.
     tmpfs: >-
-      {{ ({'/dev/shm': 'rw,size=64m'} if container_runtime_read_only else {})
+      {{ ({'/dev/shm': 'rw,noexec,nosuid,nodev,size=64m'} if container_runtime_shm_default else {})
          | combine(dict(container_runtime_container.tmpfs | default([])
                         | map('regex_replace', '^([^:]+)$', '\1:rw')
                         | map('regex_search', '^([^:]+):(.*)$', '\1', '\2')))
@@ -123,6 +123,10 @@
     recreate: "{{ container_runtime_container.recreate | default(false) | bool }}"
   vars:
     container_runtime_read_only: "{{ container_runtime_container.read_only | default(false) | bool }}"
+    container_runtime_shm_default: >-
+      {{ container_runtime_read_only
+         and container_runtime_container.volumes | default([]) | map('split', ':') | map(attribute=1, default='')
+             | select('eq', '/dev/shm') | list | length == 0 }}
     # docker_container takes `test` as a string, which means CMD-SHELL, or as a list that starts with CMD, CMD-SHELL,
     # or NONE.
     container_runtime_healthcheck_test: >-
