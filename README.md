@@ -253,7 +253,8 @@ pip3 install -r tests/requirements-molecule.txt
 ansible-galaxy collection install -r requirements.yml
 (cd extensions && molecule test -s graylog_stack)
 
-# Test one shared role after changing it: container_runtime, artifact_fetch, host_prepare, or keepalived
+# Test one shared role after changing it: container_runtime, artifact_fetch, host_prepare, or keepalived.
+# The container_runtime scenario runs Podman with the nftables driver, so the kernel that runs Docker needs nf_tables.
 (cd extensions && molecule test -s container_runtime)
 
 # Dry run deployment from the checkout root

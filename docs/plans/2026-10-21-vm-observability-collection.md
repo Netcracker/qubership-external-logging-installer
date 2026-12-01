@@ -49,7 +49,9 @@ Findings that shape the plan:
 - **Supported OS:** Ubuntu 20.04–24.04 and RHEL, Rocky, and Oracle Linux 8–9. The CentOS 7 Docker path (bridge0,
   daemon flags, audit rules, iptables flush) is dropped. Its `--default-pids-limit` and `--default-ulimit nproc` flags
   applied only to CentOS 7, so `container_runtime` sets no such limits by default. To keep them, set
-  `default-pids-limit` and `default-ulimits` in `container_runtime_docker_daemon_options`.
+  `default-pids-limit` and `default-ulimits` in `container_runtime_docker_daemon_options`. A host where
+  `change_docker_network_allowed` put Docker on `bridge0` keeps it with `bridge: bridge0` in the same variable; the
+  host must still provide the `bridge0` interface, which the role does not create.
 - **daemon.json:** `container_runtime` templates Q's keys plus a free-form `container_runtime_docker_daemon_options`
   dict, and restarts Docker only when the file changes. A flag turns it off for hosts whose Docker is managed elsewhere.
   No more backup, delete, and restart on every run.
@@ -125,13 +127,15 @@ peers through `groups[...]`, so peer addresses are not listed by hand.
     `observability_artifacts_ca_file`: replace `raw_artifacts_registry_*`.
   - `observability_data_dir` and `observability_config_dir`: replace `graylog_volume`, `global_data_dir`, and
     `exporters_config_path`.
-  - `observability_tls_cert_source`: `selfsigned`, `content`, `local_file`, or `existing`.
+  - `observability_tls_cert_source`: `none` (the default), `selfsigned`, `content`, `local_file`, or `existing`.
   - `observability_container_network_mode`: `bridge` or `host`. HA and cluster setups need cross-host traffic.
   - `observability_advertise_address`: the address other hosts use to reach this one. Defaults to `ansible_host`.
   - `observability_vip` and `observability_vip_interface`: the virtual IP that the `keepalived` role manages.
 - Topology settings stay per stack (`victorialogs_topology`), not global.
-- Defaults point at public sources: Docker Hub, ghcr.io, and full GitHub release URLs. Setting
-  `observability_image_registry` or `observability_artifacts_url` switches a role to a mirror.
+- Defaults point at public sources: Docker Hub, ghcr.io, and full GitHub release URLs. A mirror is chosen per input:
+  an image comes from a mirror when its reference names the mirror registry, and an artifact when its `url` is a path
+  that `artifact_fetch` resolves against `observability_artifacts_url`. `observability_image_registry` sets only the
+  registry login and trust.
 - All modules use fully qualified names. Containers use `comparisons: {networks: strict}`.
 - Deprecated aliases:
   - Each role lists old names in `vars/deprecated.yml`, with the source repository for each.
