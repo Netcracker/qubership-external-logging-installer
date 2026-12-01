@@ -96,12 +96,22 @@
       changed_when: false
       failed_when: false
 
-    - name: Check the tmpfs size and the read-only /var/tmp
+    # Docker gives every container a writable /dev/shm, and the role does the same on Podman.
+    - name: Try to write to /dev/shm inside the container
+      ansible.builtin.command: "{{ engine }} exec runtime-test-web touch /dev/shm/probe"
+      register: shm_write
+      changed_when: false
+      failed_when: false
+
+    - name: Check the tmpfs size, the read-only /var/tmp, and the writable /dev/shm
       ansible.builtin.assert:
         that:
           - (tmp_size.stdout_lines | last).split()[1] == '16384'
           - var_tmp_write.rc != 0
-        fail_msg: "df: {{ tmp_size.stdout }}; touch /var/tmp: rc {{ var_tmp_write.rc }} {{ var_tmp_write.stderr }}"
+          - shm_write.rc == 0
+        fail_msg: >-
+          df: {{ tmp_size.stdout }}; touch /var/tmp: rc {{ var_tmp_write.rc }} {{ var_tmp_write.stderr }};
+          touch /dev/shm: rc {{ shm_write.rc }} {{ shm_write.stderr }}
         quiet: true
 
     - name: Fetch the test page through the published port

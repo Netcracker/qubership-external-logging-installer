@@ -16,9 +16,9 @@ Run the role once per play, before any role that starts containers:
 | --- | --- | --- |
 | `observability_container_runtime` | `docker` | `docker` or `podman`, for this role's setup and its `network` and `run_container` entry points. The role reads it as `container_runtime_engine`. The Graylog roles still run Docker directly. |
 | `container_runtime_install` | `false` | Install the engine from distribution packages: Docker on Ubuntu and Debian, Podman on Ubuntu 22.04 and later and on RHEL-like hosts. See [Installing the engine](#installing-the-engine). |
-| `container_runtime_docker_configure` | `true` | Write `/etc/docker/daemon.json`. Turn it off when another tool manages the daemon. |
+| `container_runtime_docker_configure` | `true` | Write `/etc/docker/daemon.json` and enable Docker at boot, also when Docker was installed outside this role. Turn it off when another tool manages the daemon. |
 | `container_runtime_docker_log_max_size` | `50m` | Size at which Docker rotates a container's json-file log. |
-| `container_runtime_docker_log_max_file` | `6` | Number of rotated log files that Docker keeps per container. |
+| `container_runtime_docker_log_max_file` | `6` | Number of log files that Docker keeps per container, the active one included. |
 | `container_runtime_docker_daemon_options` | `{}` | Extra `daemon.json` keys, merged over the role's keys. |
 | `observability_image_registry` | `""` | Registry that the role logs in to and installs the CA for, read as `container_runtime_registry`. The role does not add it to image names: include the registry in the image reference, such as `registry.example.com/graylog/graylog:6.1`. |
 | `container_runtime_registry_validate_certs` | `false` | When `false`, the registry is marked insecure in `daemon.json` or `registries.conf.d`. The Podman login also skips the certificate check. |
@@ -83,8 +83,8 @@ Each item is a network name or a dict with `name` and optional `driver` and `mtu
 
 ## `run_container`
 
-In this example, `nginx_image` and `nginx_config_dir` come from the caller's inventory, and the template task
-registers `nginx_config`:
+In this example, `nginx_image` and `nginx_config_dir` come from the caller's inventory, `nginx_config_dir` exists on
+the host, and `graylog.conf.j2` is in the playbook's `templates` directory. The template task registers `nginx_config`:
 
 ```yaml
 - name: Write the nginx config
@@ -117,7 +117,7 @@ are required.
 | Key | Default | Podman mapping |
 | --- | --- | --- |
 | `name`, `image`, `env`, `user`, `privileged`, `etc_hosts` | none | Same name. With `state: absent`, Podman gets no image, so removal does not pull it |
-| `read_only` | none | Same name, with `read_only_tmpfs: false`: Podman then adds no writable `/run`, `/tmp`, or `/var/tmp`, as on Docker. List the writable paths in `tmpfs` |
+| `read_only` | none | Same name, with `read_only_tmpfs: false`: Podman then adds no writable `/run`, `/tmp`, or `/var/tmp`, as on Docker. List the writable paths in `tmpfs`. The role adds a writable 64 MB `/dev/shm`, as Docker does, unless `tmpfs` lists it |
 | `state` | `started` | Same name. `started`, `stopped`, `present`, or `absent`, the values that both engines take. The role stops on any other value, such as Docker's `healthy` |
 | `command` | none | Same name. Podman splits a string at whitespace and keeps quote characters, so pass a list when an argument contains spaces |
 | `restart_policy` | `container_runtime_default_restart_policy` (`always`) | Same name |

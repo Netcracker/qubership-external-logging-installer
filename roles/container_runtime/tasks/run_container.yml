@@ -86,12 +86,16 @@
     user: "{{ container_runtime_container.user | default(omit) }}"
     read_only: "{{ container_runtime_container.read_only | default(omit) }}"
     # Podman adds writable /run, /tmp, and /var/tmp to a read-only container; Docker adds none. List them in `tmpfs`.
-    read_only_tmpfs: "{{ false if container_runtime_container.read_only | default(false) | bool else omit }}"
+    read_only_tmpfs: "{{ false if container_runtime_read_only else omit }}"
     # docker_container takes ["/tmp:size=64m"]; podman_container takes {"/tmp": "size=64m"} and rejects empty options.
+    # Without read_only_tmpfs, Podman mounts /dev/shm read-only, so a read-only container gets a writable 64 MB one,
+    # the Docker default, unless `tmpfs` lists /dev/shm.
     tmpfs: >-
-      {{ dict(container_runtime_container.tmpfs | map('regex_replace', '^([^:]+)$', '\1:rw')
-              | map('regex_search', '^([^:]+):(.*)$', '\1', '\2'))
-         if container_runtime_container.tmpfs is defined else omit }}
+      {{ ({'/dev/shm': 'rw,size=64m'} if container_runtime_read_only else {})
+         | combine(dict(container_runtime_container.tmpfs | default([])
+                        | map('regex_replace', '^([^:]+)$', '\1:rw')
+                        | map('regex_search', '^([^:]+):(.*)$', '\1', '\2')))
+         | default(omit, true) }}
     privileged: "{{ container_runtime_container.privileged | default(omit) }}"
     cap_add: "{{ container_runtime_container.capabilities | default(omit) }}"
     # docker_container takes "nofile:1024:2048"; podman_container takes "nofile=1024:2048".
@@ -118,6 +122,7 @@
     # the restart runs as a separate task below.
     recreate: "{{ container_runtime_container.recreate | default(false) | bool }}"
   vars:
+    container_runtime_read_only: "{{ container_runtime_container.read_only | default(false) | bool }}"
     # docker_container takes `test` as a string, which means CMD-SHELL, or as a list that starts with CMD, CMD-SHELL,
     # or NONE.
     container_runtime_healthcheck_test: >-
@@ -155,17 +160,28 @@
 
 # A container whose process exits right away still counts as started, so check that it is running. The check returns
 # at the first sample that sees the container running; it does not prove that the process stays up.
-- name: Wait until the container is running {{ container_runtime_container.name }}
-  ansible.builtin.command: >-
-    {{ container_runtime_engine }} inspect --format {{ '{{.State.Running}}' | quote }}
-    {{ container_runtime_container.name | quote }}
-  register: container_runtime_container_running
-  changed_when: false
-  until: container_runtime_container_running.stdout | trim == 'true'
-  retries: "{{ container_runtime_container.wait_retries | default(5) }}"
-  delay: 2
+- name: Check that the container is running {{ container_runtime_container.name }}
   when:
     - container_runtime_container.state | default('started') == 'started'
     - container_runtime_container.wait | default(true) | bool
     # Check mode creates no container, and the inspect command does not run in it.
     - not ansible_check_mode
+  block:
+    - name: Wait until the container is running {{ container_runtime_container.name }}
+      ansible.builtin.command: >-
+        {{ container_runtime_engine }} inspect --format {{ '{{.State.Running}}' | quote }}
+        {{ container_runtime_container.name | quote }}
+      register: container_runtime_container_running
+      changed_when: false
+      until: container_runtime_container_running.stdout | trim == 'true'
+      retries: "{{ container_runtime_container.wait_retries | default(5) }}"
+      delay: 2
+  rescue:
+    - name: Report that the container is not running {{ container_runtime_container.name }}
+      ansible.builtin.fail:
+        msg: >-
+          Container {{ container_runtime_container.name }} did not reach the running state after
+          {{ container_runtime_container.wait_retries | default(5) }} checks.
+          {{ ('The last inspect failed: ' ~ ansible_failed_result.stderr)
+             if ansible_failed_result.rc | default(0) != 0
+             else 'Check its logs with: ' ~ container_runtime_engine ~ ' logs ' ~ container_runtime_container.name }}

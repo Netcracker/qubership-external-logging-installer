@@ -19,13 +19,28 @@
       container_runtime_install to false, or use observability_container_runtime: docker.
     quiet: true
 
+# A stale APT cache would make apt refresh it even with every package installed. Asking dpkg first keeps a repository
+# outage from stopping the configuration of an installed engine.
+- name: Check for the container engine packages with dpkg
+  ansible.builtin.command:
+    argv: "{{ ['dpkg-query', '-W', '-f=${Status}\\n'] + container_runtime_packages[container_runtime_engine] }}"
+  register: container_runtime_dpkg_query
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: ansible_facts['os_family'] == 'Debian'
+
 - name: Install the container engine packages with apt
   ansible.builtin.apt:
     name: "{{ container_runtime_packages[container_runtime_engine] }}"
     state: present
     update_cache: true
     cache_valid_time: 3600
-  when: ansible_facts['os_family'] == 'Debian'
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - >-
+      container_runtime_dpkg_query.rc != 0
+      or container_runtime_dpkg_query.stdout_lines | reject('eq', 'install ok installed') | list | length > 0
 
 # On EL8, the dnf module needs the platform Python 3.6, which ansible-core 2.19 cannot run. Asking rpm first lets a
 # host with the packages already installed pass.
