@@ -49,7 +49,9 @@ host_prepare_limits:
 ```
 
 The role adds and updates entries but does not remove them. To drop a limit or a kernel setting that an earlier run
-wrote, delete its line from `/etc/security/limits.conf` or `/etc/sysctl.d/90-observability.conf` on the host.
+wrote, delete its line from `/etc/security/limits.conf` or `/etc/sysctl.d/90-observability.conf` on the host. Deleting
+a kernel setting only stops it from being applied at boot: the running kernel keeps its value. To change the value
+now, set it with `sysctl -w <key>=<value>` and check it with `sysctl <key>`.
 
 The chrony config has `makestep 1.0 3`, as the distribution configs do: in its first three updates after chrony
 starts, chrony steps the clock when it is off by more than one second, so log timestamps on the host can jump. The
