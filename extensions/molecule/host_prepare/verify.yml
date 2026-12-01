@@ -119,12 +119,15 @@
             fail_msg: "{{ ansible_failed_result | to_json }}"
             quiet: true
 
+    # The public setting, as an inventory would set it, so the test fails if the role ignores it.
+    - name: Set the data directory to the earlier one
+      ansible.builtin.set_fact:
+        observability_data_dir: /var/lib
+
     - name: Run the preflight checks with the earlier data directory
       ansible.builtin.include_role:
         name: host_prepare
         tasks_from: preflight
-      vars:
-        observability_data_dir: /var/lib
 
     - name: Check that the preflight checks warned about the old names in the inventory
       ansible.builtin.assert:
