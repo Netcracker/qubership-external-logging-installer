@@ -84,14 +84,14 @@
          if ansible_facts['selinux']['status'] | default('disabled') == 'enabled' else omit }}
   # The script can hold tokens for the probe, which a --diff run would print.
   diff: false
-  notify: Restart keepalived
+  notify: "keepalived : Restart keepalived"
   when: keepalived_check_script | length > 0
 
 - name: Remove the health check script
   ansible.builtin.file:
     path: "{{ keepalived_check_script_path }}"
     state: absent
-  notify: Restart keepalived
+  notify: "keepalived : Restart keepalived"
   when: keepalived_check_script | length == 0
 
 - name: Write the keepalived config
@@ -103,7 +103,7 @@
     mode: "0600"
   # The file holds the VRRP password.
   diff: false
-  notify: Restart keepalived
+  notify: "keepalived : Restart keepalived"
 
 - name: Start keepalived
   ansible.builtin.systemd_service:
