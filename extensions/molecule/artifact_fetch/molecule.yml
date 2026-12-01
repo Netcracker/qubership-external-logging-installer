@@ -27,6 +27,8 @@ provisioner:
         observability_artifacts_username: fetcher
         observability_artifacts_password: fetcher-password
         observability_artifacts_ca_file: /etc/artifact-test/ca.crt
+        # prepare.yml serves these bytes and converge.yml checks their checksum.
+        plain_binary_content: "#!/bin/sh\necho fake binary\n"
 scenario:
   test_sequence:
     - dependency

@@ -13,6 +13,7 @@ call it instead of downloading by themselves.
     artifact_fetch_artifact:
       url: https://github.com/prometheus/node_exporter/releases/download/v1.8.2/node_exporter-1.8.2.linux-amd64.tar.gz
       dest: /usr/local/bin/node_exporter
+      # The account must exist on the host; host_prepare creates this one with its defaults.
       owner: monitoring_exporters
       group: monitoring_exporters
 

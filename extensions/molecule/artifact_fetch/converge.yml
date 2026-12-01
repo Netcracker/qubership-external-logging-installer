@@ -3,11 +3,6 @@
   hosts: all
   gather_facts: false
   become: true
-  vars:
-    # Same content as prepare.yml writes to the server.
-    plain_binary_content: |
-      #!/bin/sh
-      echo fake binary
   tasks:
     - name: Install a binary from an archive on the HTTPS server
       ansible.builtin.include_role:
@@ -38,6 +33,15 @@
           url: tools/fake_exporter-1.0.linux-amd64.tar.gz
           dest: /opt/artifact-test/bin/hidden_member
           member: .fake_hidden
+
+    - name: Install a binary from a ZIP archive
+      ansible.builtin.include_role:
+        name: artifact_fetch
+        tasks_from: binary
+      vars:
+        artifact_fetch_artifact:
+          url: http://127.0.0.1:8080/plain/fake_tool-1.0.zip
+          dest: /opt/artifact-test/bin/fake_tool
 
     - name: Install a plain binary from a full URL with a checksum
       ansible.builtin.include_role:

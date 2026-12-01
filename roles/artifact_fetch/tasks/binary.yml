@@ -79,7 +79,8 @@
     - name: Find the binary in the archive
       ansible.builtin.find:
         paths: "{{ artifact_fetch_staging.path }}/unpacked"
-        patterns: "{{ artifact_fetch_artifact.member | default(artifact_fetch_artifact.dest | basename) }}"
+        # A list keeps a comma in the name as part of one pattern; a string would be split at it.
+        patterns: ["{{ artifact_fetch_artifact.member | default(artifact_fetch_artifact.dest | basename) }}"]
         file_type: file
         recurse: true
         # A binary can be a dotfile, such as .agent.

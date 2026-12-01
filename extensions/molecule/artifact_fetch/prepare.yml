@@ -9,6 +9,8 @@
         name:
           - nginx
           - openssl
+          # The role unpacks ZIP files with unzip and zipinfo.
+          - unzip
         state: present
         update_cache: true
 
@@ -22,6 +24,7 @@
         - /srv/artifacts/secure/tools
         - /srv/artifacts/plain
         - /tmp/fake_exporter-1.0.linux-amd64
+        - /tmp/fake_tool-1.0
 
     - name: Create a CA and a server certificate for localhost
       ansible.builtin.shell: |
@@ -58,10 +61,23 @@
         format: gz
         mode: "0644"
 
+    - name: Create the file that the ZIP archive holds
+      ansible.builtin.copy:
+        dest: /tmp/fake_tool-1.0/fake_tool
+        content: "#!/bin/sh\necho fake tool\n"
+        mode: "0755"
+
+    - name: Pack the ZIP test archive
+      community.general.archive:
+        path: /tmp/fake_tool-1.0
+        dest: /srv/artifacts/plain/fake_tool-1.0.zip
+        format: zip
+        mode: "0644"
+
     - name: Create the plain test binary
       ansible.builtin.copy:
         dest: /srv/artifacts/plain/fake_binary
-        content: "#!/bin/sh\necho fake binary\n"
+        content: "{{ plain_binary_content }}"
         mode: "0644"
 
     - name: Configure nginx
