@@ -4,5 +4,9 @@
 # node gives up the virtual IP. That status is Graylog's own lifecycle state: it can stay ALIVE while
 # processing is paused, and it does not check MongoDB or OpenSearch, which need checks of their own.
 # --noproxy keeps an inherited https_proxy from sending the probe away from this host.
-status="$(curl --silent --insecure --noproxy '*' --max-time 5 https://127.0.0.1/api/system/lbstatus)" || exit 1
-[ "${status}" = "ALIVE" ]
+# --show-error prints why a request failed; the response body stays out of the output.
+status="$(curl --silent --show-error --insecure --noproxy '*' --max-time 5 https://127.0.0.1/api/system/lbstatus)" || exit 1
+if [ "${status}" != "ALIVE" ]; then
+  echo "Graylog load balancer status is not ALIVE" >&2
+  exit 1
+fi
