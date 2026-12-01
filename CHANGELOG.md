@@ -18,7 +18,7 @@ All notable changes to this project are documented in this file. The format foll
   yet, so an install runs the same tasks as before:
   - `container_runtime` configures Docker or Podman. Other roles call `tasks_from: network` to create networks and
     `tasks_from: run_container` to describe a container once for both engines. A few options, such as `pull`, apply
-    to one engine only; the role README lists how each option maps.
+    to one engine only; the role reference lists how each option maps.
   - `artifact_fetch` downloads a binary or an archive with `tasks_from: binary` and installs the binary only when it
     changed. Mirror credentials and CA settings apply only to the mirror's origin.
   - `host_prepare` sets kernel settings and limits, creates the exporters user, configures chrony, installs a per-host
