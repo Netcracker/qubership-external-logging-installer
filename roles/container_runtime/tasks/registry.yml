@@ -1,4 +1,15 @@
 ---
+- name: Check the registry credentials
+  ansible.builtin.assert:
+    that:
+      - >-
+        (container_runtime_registry_username | length > 0)
+        == (container_runtime_registry_password | length > 0)
+    fail_msg: >-
+      Only one of container_runtime_registry_username and container_runtime_registry_password is set, so the role
+      cannot log in to {{ container_runtime_registry }}. Set both, or neither for a registry without login.
+    quiet: true
+
 # Docker and Podman both trust a CA placed under certs.d/<registry>/, so pulls validate without per-task settings.
 - name: Install the registry CA certificate
   when: container_runtime_registry_ca_file | length > 0

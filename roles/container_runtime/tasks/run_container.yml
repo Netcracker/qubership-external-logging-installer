@@ -23,7 +23,8 @@
       {{ container_runtime_container.restart_policy | default(container_runtime_default_restart_policy) }}
     security_opts: "{{ container_runtime_container.security_opts | default(container_runtime_default_security_opts) }}"
     # Without strict, Docker keeps a container attached to networks that its definition no longer lists. The module
-    # compares networks only when `networks` is set, so a container without it keeps the default bridge.
+    # compares networks only when `networks` is set, so a container without `networks` and `network_mode` keeps the
+    # default bridge.
     comparisons:
       networks: strict
     networks: "{{ container_runtime_container.networks | default(omit) }}"
@@ -55,7 +56,10 @@
 - name: Run the container with Podman {{ container_runtime_container.name }}
   containers.podman.podman_container:
     name: "{{ container_runtime_container.name }}"
-    image: "{{ container_runtime_container.image }}"
+    # Without the image, removal does not pull it first, so it works when the registry or the tag is gone.
+    image: >-
+      {{ omit if container_runtime_container.state | default('started') == 'absent'
+         else container_runtime_container.image }}
     state: "{{ container_runtime_container.state | default('started') }}"
     restart_policy: >-
       {{ container_runtime_container.restart_policy | default(container_runtime_default_restart_policy) }}
@@ -81,6 +85,8 @@
          else container_runtime_container.entrypoint | default(omit) }}
     user: "{{ container_runtime_container.user | default(omit) }}"
     read_only: "{{ container_runtime_container.read_only | default(omit) }}"
+    # Podman adds writable /run, /tmp, and /var/tmp to a read-only container; Docker adds none. List them in `tmpfs`.
+    read_only_tmpfs: "{{ false if container_runtime_container.read_only | default(false) | bool else omit }}"
     # docker_container takes ["/tmp:size=64m"]; podman_container takes {"/tmp": "size=64m"} and rejects empty options.
     tmpfs: >-
       {{ dict(container_runtime_container.tmpfs | map('regex_replace', '^([^:]+)$', '\1:rw')

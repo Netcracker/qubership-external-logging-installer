@@ -23,7 +23,7 @@ Run the role once per play, before any role that starts containers:
 | `observability_image_registry` | `""` | Registry that the role logs in to and installs the CA for, read as `container_runtime_registry`. The role does not add it to image names: include the registry in the image reference, such as `registry.example.com/graylog/graylog:6.1`. |
 | `container_runtime_registry_validate_certs` | `false` | When `false`, the registry is marked insecure in `daemon.json` or `registries.conf.d`. The Podman login also skips the certificate check. |
 | `container_runtime_registry_ca_file` | `""` | Path on the host to the registry CA. The role copies it to `certs.d/<registry>/ca.crt`. Empty skips the copy; it does not remove a CA that an earlier run installed. Delete that file on the host to stop trusting the CA. |
-| `container_runtime_registry_username`, `container_runtime_registry_password` | `""` | Registry login. The role logs in only when both are set. |
+| `container_runtime_registry_username`, `container_runtime_registry_password` | `""` | Registry login. Set both or neither: the role stops when only one is set. |
 | `container_runtime_container_timeout` | `300` | Seconds that a container operation, such as a pull, may take. |
 | `container_runtime_networks` | `[]` | Networks to create, in the format that `network` takes. |
 
@@ -83,7 +83,17 @@ Each item is a network name or a dict with `name` and optional `driver` and `mtu
 
 ## `run_container`
 
+In this example, `nginx_image` and `nginx_config_dir` come from the caller's inventory, and the template task
+registers `nginx_config`:
+
 ```yaml
+- name: Write the nginx config
+  ansible.builtin.template:
+    src: graylog.conf.j2
+    dest: "{{ nginx_config_dir }}/graylog.conf"
+    mode: "0644"
+  register: nginx_config
+
 - ansible.builtin.include_role:
     name: qubership.observability.container_runtime
     tasks_from: run_container
@@ -106,7 +116,8 @@ are required.
 
 | Key | Default | Podman mapping |
 | --- | --- | --- |
-| `name`, `image`, `env`, `user`, `read_only`, `privileged`, `etc_hosts` | none | Same name |
+| `name`, `image`, `env`, `user`, `privileged`, `etc_hosts` | none | Same name. With `state: absent`, Podman gets no image, so removal does not pull it |
+| `read_only` | none | Same name, with `read_only_tmpfs: false`: Podman then adds no writable `/run`, `/tmp`, or `/var/tmp`, as on Docker. List the writable paths in `tmpfs` |
 | `state` | `started` | Same name. `started`, `stopped`, `present`, or `absent`, the values that both engines take. The role stops on any other value, such as Docker's `healthy` |
 | `command` | none | Same name. Podman splits a string at whitespace and keeps quote characters, so pass a list when an argument contains spaces |
 | `restart_policy` | `container_runtime_default_restart_policy` (`always`) | Same name |
@@ -132,6 +143,7 @@ Pass `restart: true` when a file that the container reads has changed. A contain
 left alone, so a second run reports no changes.
 
 On Docker, network membership is compared strictly when `networks` is set: a container is detached from networks that
-its definition no longer lists. A container without `networks` keeps the engine's default network on both engines.
+its definition no longer lists. A container with neither `networks` nor `network_mode` keeps the engine's default
+network on both engines.
 
 `container_runtime_container_result` holds the result of the engine that ran the container.

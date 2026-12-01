@@ -83,6 +83,27 @@
           - nofile.stdout | trim == '4096'
         quiet: true
 
+    # busybox df prints 1K blocks, so the 16m tmpfs shows 16384.
+    - name: Read the size of the /tmp tmpfs inside the container
+      ansible.builtin.command: "{{ engine }} exec runtime-test-web df -k /tmp"
+      register: tmp_size
+      changed_when: false
+
+    # Docker adds no writable paths to a read-only container, and the role keeps Podman from adding /var/tmp.
+    - name: Try to write to /var/tmp inside the container
+      ansible.builtin.command: "{{ engine }} exec runtime-test-web touch /var/tmp/probe"
+      register: var_tmp_write
+      changed_when: false
+      failed_when: false
+
+    - name: Check the tmpfs size and the read-only /var/tmp
+      ansible.builtin.assert:
+        that:
+          - (tmp_size.stdout_lines | last).split()[1] == '16384'
+          - var_tmp_write.rc != 0
+        fail_msg: "df: {{ tmp_size.stdout }}; touch /var/tmp: rc {{ var_tmp_write.rc }} {{ var_tmp_write.stderr }}"
+        quiet: true
+
     - name: Fetch the test page through the published port
       ansible.builtin.uri:
         url: http://127.0.0.1:18080/

@@ -47,6 +47,12 @@
         state: restarted
       when: container_runtime_daemon_json is changed
 
+    # The earlier installer enabled Docker, and a disabled unit would leave the stack down after a reboot.
+    - name: Enable Docker at boot
+      ansible.builtin.systemd_service:
+        name: docker
+        enabled: true
+
 - name: Check that Docker answers
   ansible.builtin.command: docker info --format '{{ "{{" }} .ServerVersion {{ "}}" }}'
   register: container_runtime_docker_info

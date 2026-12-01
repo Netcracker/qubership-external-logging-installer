@@ -36,7 +36,7 @@ container_runtime_registry_ca_file: >-
   {{ (ssl_data_host_path | default('/etc/logging/ssl')) ~ '/' ~ docker_registry_ca_cert_file
      if docker_registry_ca_cert_file | default('', true) | length > 0 else '' }}
 
-# Registry credentials. The role logs in only when both are set.
+# Registry credentials. Set both or neither: the role stops when only one is set.
 container_runtime_registry_username: "{{ docker_registry_username | default('') }}"
 container_runtime_registry_password: "{{ docker_registry_password | default('') }}"
 
