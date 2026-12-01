@@ -48,6 +48,9 @@ host_prepare_limits:
   - { domain: root, type: "-", item: nproc, value: 32766 }
 ```
 
+The role adds and updates entries but does not remove them. To drop a limit or a kernel setting that an earlier run
+wrote, delete its line from `/etc/security/limits.conf` or `/etc/sysctl.d/90-observability.conf` on the host.
+
 The chrony config has `makestep 1.0 3`, as the distribution configs do: in its first three updates after chrony
 starts, chrony steps the clock when it is off by more than one second, so log timestamps on the host can jump. The
 earlier `prepare_environment` config always corrected the clock gradually.

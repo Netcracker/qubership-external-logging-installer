@@ -244,12 +244,13 @@ The project includes automated linting and validation:
 # Run Super Linter (same as CI)
 docker run --rm -e RUN_LOCAL=true -v $(pwd):/tmp/lint github/super-linter:latest
 
-# Syntax checks, collection build, tests, and ansible-lint (same as CI)
-pip3 install -r tests/requirements-ci.txt
+# Syntax checks, collection build, tests, and ansible-lint (same as CI).
+# The pinned test dependencies, ansible-core 2.22 included, need Python 3.13 or later.
+python3.13 -m pip install -r tests/requirements-ci.txt
 bash tests/run-installer-ci.sh
 
 # Deploy the playbook into a container and check Graylog, the exporters, and the stack containers
-pip3 install -r tests/requirements-molecule.txt
+python3.13 -m pip install -r tests/requirements-molecule.txt
 ansible-galaxy collection install -r requirements.yml
 (cd extensions && molecule test -s graylog_stack)
 
