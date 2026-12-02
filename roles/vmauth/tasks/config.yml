@@ -33,6 +33,15 @@
     - item.stat is defined
     - not item.stat.exists
 
+# The container gets the directories of the files that the paths resolve to: a symbolic link to a file outside the
+# mounted directory would not resolve inside the container.
+- name: Resolve the vmauth certificate paths
+  ansible.builtin.set_fact:
+    vmauth_tls_files:
+      - "{{ vmauth_tls_stat.results[0].stat.lnk_source | default(vmauth_tls_cert_file, true) }}"
+      - "{{ vmauth_tls_stat.results[1].stat.lnk_source | default(vmauth_tls_key_file, true) }}"
+  when: vmauth_tls | bool
+
 - name: Create the vmauth config directory
   ansible.builtin.file:
     path: "{{ vmauth_config_dir }}"

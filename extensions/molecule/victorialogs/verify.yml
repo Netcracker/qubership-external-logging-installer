@@ -71,7 +71,7 @@
       delay: 2
 
     - name: Read the VictoriaLogs container
-      ansible.builtin.command: "{{ engine }} inspect victorialogs"
+      ansible.builtin.command: "{{ engine }} inspect {{ victorialogs_container_name | default('victorialogs') }}"
       register: container
       changed_when: false
 
@@ -82,10 +82,23 @@
           - "'-retentionPeriod=30d' in info.Config.Cmd"
           - >-
             info.HostConfig.NetworkMode == 'host' if observability_container_network_mode | default('bridge') == 'host'
-            else 'victorialogs' in info.NetworkSettings.Networks
+            else victorialogs_network | default('victorialogs') in info.NetworkSettings.Networks
         quiet: true
       vars:
         info: "{{ container.stdout | from_json | first }}"
+
+    - name: Read the vmauth container
+      ansible.builtin.command: "{{ engine }} inspect vmauth"
+      register: vmauth_container
+      changed_when: false
+
+    - name: Check that vmauth carries the checksum of its config
+      ansible.builtin.assert:
+        that:
+          - >-
+            (vmauth_container.stdout | from_json | first).Config.Labels['org.qubership.observability.config-sha1']
+            | length == 40
+        quiet: true
 
     - name: Read the compose projects
       ansible.builtin.command: docker compose ls --format json

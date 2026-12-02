@@ -15,11 +15,16 @@ inventory, keep the old names there too: the Graylog roles still read them.
 
 Before the first run on a host that the VictoriaLogs playbooks installed:
 
-1. Keep the data. The new default storage directory is `/var/lib/observability/victorialogs/data`, and the
-   `victorialogs` role stops when it finds the old one. Set `victorialogs_storage_dir` to the old directory:
-   `/var/lib/vl/vlsingle/data` after `vl-compose.yaml`, or `/var/lib/vlsingle/data` after `vl-individual.yaml`.
-2. Keep the retention period. The default is `30d`, and `vl-individual.yaml` kept 12 months. A shorter period deletes
+1. Keep the data. The new default storage directory is `/var/lib/observability/victorialogs/data`. An inventory that
+   sets `vlsingle_data_dir` or `vl_stack_data_dir` keeps its directory: `vl_stack_data_dir` maps to
+   `<vl_stack_data_dir>/vlsingle/data`. Otherwise set `victorialogs_storage_dir` to the old directory:
+   `/var/lib/vl/vlsingle/data` after `vl-compose.yaml`, or `/var/lib/vlsingle/data` after `vl-individual.yaml`. The
+   `victorialogs` role stops when it finds data in one of these default paths outside `victorialogs_storage_dir`.
+2. Keep the retention. The default period is `30d`, and `vl-individual.yaml` kept 12 months. A shorter period deletes
    the older data when VictoriaLogs starts, so set `victorialogs_retention_period: "12"` if you rely on that data.
+   VictoriaLogs also drops the oldest partitions when the storage volume is more than 80% full, which
+   `vl-compose.yaml` did and `vl-individual.yaml` did not. Raise `victorialogs_retention_max_disk_usage_percent` to
+   keep data on a fuller volume.
 3. Set `vmauth_password`. The old default user `admin` with password `admin` is gone; the role stops without a
    password. To keep the old credentials for the agents, set `vmauth_password: admin`, and change it afterwards.
 4. Set `observability_tls_cert_source: selfsigned`, or another source, to keep HTTPS. The VictoriaLogs playbooks
@@ -44,6 +49,15 @@ What changes for clients:
 - vmalert sends no alerts unless `vmalert_notifier_url` is set. It used to point at a nonexistent
   `http://alertmanager:9093`.
 
+Variables that keep their names but change their meaning:
+
+- `vmalert_image` and `vmauth_image` take a full image reference, registry included. A value without a tag, as
+  `vl-individual.yaml` used with `vmalert_version` and `vmauth_version`, still gets that version and `vl_registry`.
+- `vmauth_config_dir` is the directory of `auth.yml` on the host. In `vl-individual.yaml` it was the directory inside
+  the container, and `vmauth_config_host_dir` was the host one. Remove `vmauth_config_dir` from the inventory, or the
+  config moves to that path on the host.
+- `vl_network_name` maps to `victorialogs_network`, which vmalert and vmauth also follow.
+
 Not in this release:
 
 - nginx and Fluent Bit in the VictoriaLogs stack, and the `*_enabled` switches; use `victorialogs_components` to choose
@@ -55,7 +69,8 @@ Not in this release:
 ## Renamed variables
 
 `vl_registry` still prefixes the images of all three VictoriaLogs components. Its replacement is the registry inside
-each image reference: `victorialogs_image`, `vmalert_image`, and `vmauth_image`.
+each image reference: `victorialogs_image`, `vmalert_image`, and `vmauth_image`. Do not combine `vl_registry` with a
+new name that already names a registry: the reference would hold two registries.
 
 ### artifact_fetch
 
@@ -117,6 +132,7 @@ each image reference: `victorialogs_image`, `vmalert_image`, and `vmauth_image`.
 | `vl_network_name` | `victorialogs_network` | V |
 | `vlsingle_http_port` | `victorialogs_port` | V |
 | `vlsingle_data_dir` | `victorialogs_storage_dir` | V |
+| `vl_stack_data_dir` | `victorialogs_storage_dir` | V |
 | `vlsingle_retention_period` | `victorialogs_retention_period` | V |
 | `vlsingle_min_free_disk_space_bytes` | `victorialogs_min_free_disk_space` | V |
 | `vlsingle_max_concurrent_inserts` | `victorialogs_max_concurrent_inserts` | V |

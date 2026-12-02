@@ -51,7 +51,7 @@ Before the components, the playbook runs `host_prepare` (limits, sysctl, NTP, th
 | `observability_config_dir` | `/etc/observability` | Config root for `vmauth`, `vmalert`, `compose`, and `tls`. |
 | `observability_image_registry` | `""` | Registry to log in to. Name a mirror in the image references too, such as `victorialogs_image`. |
 
-The roles list the rest of their settings in their READMEs.
+The role pages linked in the table above list the rest of the settings.
 
 ## Sending logs
 

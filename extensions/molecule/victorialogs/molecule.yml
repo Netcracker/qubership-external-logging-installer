@@ -69,8 +69,12 @@ provisioner:
     host_vars:
       vl-containers-docker:
         observability_tls_cert_source: selfsigned
+        # vmauth and vmalert must still reach VictoriaLogs through its network alias.
+        victorialogs_container_name: vl-main
       vl-compose-docker:
         victorialogs_deploy_mode: compose
+        # vmalert and vmauth must follow the VictoriaLogs network.
+        victorialogs_network: vl-test
 scenario:
   test_sequence:
     - dependency

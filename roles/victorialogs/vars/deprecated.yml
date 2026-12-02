@@ -6,9 +6,10 @@ victorialogs_deprecated_variables:
   vlsingle_version: { new: victorialogs_image, source: "V" }
   vlsingle_container_name: { new: victorialogs_container_name, source: "V" }
   vlsingle_network_mode: { new: observability_container_network_mode, source: "V" }
-  vl_network_name: { new: victorialogs_network, source: "V" }
+  vl_network_name: { new: victorialogs_network, source: "V" }  # vmalert and vmauth read victorialogs_network too
   vlsingle_http_port: { new: victorialogs_port, source: "V" }
   vlsingle_data_dir: { new: victorialogs_storage_dir, source: "V" }
+  vl_stack_data_dir: { new: victorialogs_storage_dir, source: "V" }
   vlsingle_retention_period: { new: victorialogs_retention_period, source: "V" }
   vlsingle_min_free_disk_space_bytes: { new: victorialogs_min_free_disk_space, source: "V" }
   vlsingle_max_concurrent_inserts: { new: victorialogs_max_concurrent_inserts, source: "V" }

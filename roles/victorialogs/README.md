@@ -13,15 +13,15 @@ same.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `victorialogs_image` | `docker.io/victoriametrics/victoria-logs:v1.55.0` | Image reference, registry included. |
-| `victorialogs_container_name` | `victorialogs` | Container name. `vmauth` and `vmalert` reach VictoriaLogs by it. |
+| `victorialogs_image` | `docker.io/victoriametrics/victoria-logs` | Image reference, registry included. A reference without a tag gets the tag of `victorialogs_default_image`, `v1.55.0`. |
+| `victorialogs_container_name` | `victorialogs` | Container name. In bridge mode, `vmauth` and `vmalert` reach VictoriaLogs by its network alias `victorialogs`, whatever the name. |
 | `observability_container_network_mode` | `bridge` | `bridge` or `host`, read as `victorialogs_network_mode`. |
-| `victorialogs_network` | `victorialogs` | Network in bridge mode. |
+| `victorialogs_network` | `victorialogs` | Network in bridge mode. `vmalert` and `vmauth` join the same network when the inventory sets it. |
 | `victorialogs_listen_address` | `127.0.0.1` | Host address of the API. The API has no authentication, so clients go through `vmauth`. Set `0.0.0.0` to expose it. |
-| `victorialogs_port` | `9428` | Host port of the API. |
+| `victorialogs_port` | `9428` | Host port of the API. In host mode, `vmauth` and `vmalert` use it when the inventory sets it. |
 | `victorialogs_storage_dir` | `<observability_data_dir>/victorialogs/data` | Directory of the log data. |
 | `victorialogs_retention_period` | `30d` | Age at which logs are deleted: months as a number, or a duration such as `30d` or `1y`. |
-| `victorialogs_retention_max_disk_usage_percent` | `80` | Disk usage at which the oldest partitions are dropped. |
+| `victorialogs_retention_max_disk_usage_percent` | `80` | Disk usage of the storage volume at which the oldest partitions are dropped, also before the retention period ends. |
 | `victorialogs_min_free_disk_space` | `5GiB` | Free space below which VictoriaLogs turns read-only. |
 | `victorialogs_max_concurrent_inserts` | 4 per CPU | Concurrent insert requests. Keep it at or below `vmauth_max_concurrent_per_user_requests`. |
 | `victorialogs_insert_max_queue_duration` | `30s` | How long an insert waits for a slot. Keep it below `vmauth_max_queue_duration`. |

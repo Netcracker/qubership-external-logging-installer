@@ -1,14 +1,19 @@
 ---
-# Image reference, registry included. The old vl_registry and vmalert_version still build the reference.
+# Image reference, registry included, such as registry.example.com/victoriametrics/vmalert:<tag>. A reference
+# without a tag gets vmalert_version or the tag of vmalert_default_image. The old vl_registry still prefixes the
+# reference, for every VictoriaLogs component.
 vmalert_image: >-
-  {{ (vl_registry ~ '/' if vl_registry | default('', true) | length > 0 else '')
-     ~ 'docker.io/victoriametrics/vmalert:' ~ vmalert_version | default('v1.157.0') }}
+  {{ vmalert_default_image | regex_replace(':[^:/]+$', '')
+     | regex_replace('^docker[.]io/', '' if vl_registry | default('', true) | length > 0 else 'docker.io/') }}
+# The pinned image, which Renovate updates. Set vmalert_image instead.
+vmalert_default_image: "docker.io/victoriametrics/vmalert:v1.157.0"
 
 vmalert_container_name: vmalert
 
-# bridge or host, as for victorialogs_network_mode. vmalert joins vmalert_network in bridge mode.
+# bridge or host, as for victorialogs_network_mode. In bridge mode vmalert joins vmalert_network, which follows
+# victorialogs_network.
 vmalert_network_mode: "{{ observability_container_network_mode | default('bridge') }}"
-vmalert_network: "{{ vl_network_name | default('victorialogs') }}"
+vmalert_network: "{{ victorialogs_network | default(vl_network_name | default('victorialogs')) }}"
 
 # Address and port of the vmalert API and UI on the host. They have no authentication, so the default keeps them on
 # the loopback interface.
@@ -22,7 +27,7 @@ vmalert_config_dir: >-
 # Datasource that the rules query. The default is VictoriaLogs on the same host, as for vmauth_backend_url.
 vmalert_datasource_url: >-
   {{ 'http://victorialogs:9428' if vmalert_network_mode == 'bridge'
-     else 'http://127.0.0.1:' ~ (victorialogs_port | default(9428)) }}
+     else 'http://127.0.0.1:' ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
 
 # Query language of groups without a `type`: vlogs for VictoriaLogs, prometheus for VictoriaMetrics.
 vmalert_default_rule_type: vlogs

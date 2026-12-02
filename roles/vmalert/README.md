@@ -20,10 +20,10 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `vmalert_image` | `docker.io/victoriametrics/vmalert:v1.157.0` | Image reference, registry included. |
+| `vmalert_image` | `docker.io/victoriametrics/vmalert` | Image reference, registry included. A reference without a tag gets the tag of `vmalert_default_image`, `v1.157.0`. |
 | `vmalert_container_name` | `vmalert` | Container name. |
 | `observability_container_network_mode` | `bridge` | `bridge` or `host`, read as `vmalert_network_mode`. |
-| `vmalert_network` | `victorialogs` | Network in bridge mode. |
+| `vmalert_network` | `victorialogs_network` | Network in bridge mode. |
 | `vmalert_listen_address`, `vmalert_port` | `127.0.0.1`, `8880` | Host address and port of the API and UI, which have no authentication. |
 | `vmalert_config_dir` | `<observability_config_dir>/vmalert` | Directory of `rules.yml` on the host. |
 | `vmalert_datasource_url` | VictoriaLogs on the same host | URL that the rules query, as for `vmauth_backend_url`. |
@@ -36,7 +36,8 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmalert_extra_args` | `[]` | More command-line flags. |
 | `vmalert_env` | `{}` | Container environment. |
 
-The role writes all groups to one `rules.yml` and restarts vmalert when it changes. See
+The role writes all groups to one `rules.yml`. The container carries the file's checksum in a label, so a changed
+file recreates vmalert. See
 [the vmalert guide for VictoriaLogs](https://docs.victoriametrics.com/victorialogs/vmalert/) for the rule format.
 
 The old `vmalert_rules` list of the VictoriaLogs playbooks, with a `groups` list in each item, still works: the role

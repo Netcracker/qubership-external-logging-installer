@@ -1,4 +1,10 @@
 ---
+# The image to run: vl_registry in front, and a tag when victorialogs_image has none. The earlier playbooks set the
+# repository and the version separately.
+victorialogs_image_ref: >-
+  {{ (vl_registry ~ '/' if vl_registry | default('', true) | length > 0 else '') ~ victorialogs_image
+     ~ ('' if victorialogs_image is search('[:@][^/]*$')
+        else ':' ~ vlsingle_version | default(victorialogs_default_image | regex_replace('^.*:', ''))) }}
 # Path of the data inside the container.
 victorialogs_container_storage_path: /victoria-logs-data
 
@@ -6,17 +12,18 @@ victorialogs_host_network: "{{ victorialogs_network_mode == 'host' }}"
 
 # Data that the VictoriaLogs playbooks left in their default locations.
 victorialogs_legacy_data:
-  - path: /var/lib/vl/vlsingle/data
+  - path: "{{ vl_stack_data_dir | default('/var/lib/vl') }}/vlsingle/data"
     installer: vl-compose.yaml of the VictoriaLogs playbooks
   - path: /var/lib/vlsingle/data
     installer: vl-individual.yaml of the VictoriaLogs playbooks
 
+# vmalert and vmauth reach VictoriaLogs by its `victorialogs` network alias, whatever the container name.
 # The container definition in the format of container_runtime's run_container. compose_stack reads the same
 # definition, so both deploy modes run the same container.
 victorialogs_container: >-
   {{ {
        'name': victorialogs_container_name,
-       'image': victorialogs_image,
+       'image': victorialogs_image_ref,
        'command': [
          '-storageDataPath=' ~ victorialogs_container_storage_path,
          '-httpListenAddr=' ~ ((victorialogs_listen_address ~ ':' ~ victorialogs_port)
@@ -31,6 +38,6 @@ victorialogs_container: >-
        'volumes': [victorialogs_storage_dir ~ ':' ~ victorialogs_container_storage_path ~ ':z'],
        'env': victorialogs_env,
      } | combine({'network_mode': 'host'} if victorialogs_host_network else {
-       'networks': [{'name': victorialogs_network}],
+       'networks': [{'name': victorialogs_network, 'aliases': ['victorialogs']}],
        'ports': [victorialogs_listen_address ~ ':' ~ victorialogs_port ~ ':9428'],
      }) }}
