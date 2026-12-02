@@ -5,11 +5,15 @@
       - vmauth_network_mode in ['bridge', 'host']
       - vmauth_config is mapping
       - vmauth_config.users | default([]) | length > 0 or vmauth_config.unauthorized_user is defined
+      # vmauth accepts a username without a password. Users that authenticate with bearer_token or jwt need none.
       - >-
-        vmauth_config.users | default([]) | selectattr('password', 'defined')
-        | selectattr('password', 'in', ['', none]) | list | length == 0
+        vmauth_config.users | default([]) | selectattr('username', 'defined')
+        | rejectattr('password', 'defined') | list | length == 0
+      - >-
+        vmauth_config.users | default([]) | selectattr('username', 'defined')
+        | map(attribute='password') | map('default', '', true) | map('string') | select('eq', '') | list | length == 0
     fail_msg: >-
-      Set vmauth_password, or give every user in vmauth_config a password. vmauth_config needs users or
+      Set vmauth_password, or give every user with a username in vmauth_config a nonempty password. vmauth_config needs users or
       unauthorized_user, and observability_container_network_mode must be bridge or host.
     quiet: true
 

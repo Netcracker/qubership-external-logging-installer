@@ -20,11 +20,12 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `observability_container_network_mode` | `bridge` | `bridge` or `host`, read as `vmauth_network_mode`. |
 | `vmauth_network` | `victorialogs_network` | Network in bridge mode. |
 | `vmauth_listen_address`, `vmauth_port` | `0.0.0.0`, `8427` | Host address and port that clients use. |
+| `vmauth_internal_listen_address`, `vmauth_internal_port` | `127.0.0.1`, `8426` | Listener of `/health`, `/metrics`, `/-/reload`, and `/debug/pprof`, inside the container in bridge mode and on the host in host mode. The proxy port serves only proxied requests. With `vmauth_tls`, it serves HTTPS too. |
 | `vmauth_config_dir` | `<observability_config_dir>/vmauth` | Directory of `auth.yml` on the host. |
 | `vmauth_backend_url` | VictoriaLogs on the same host | Backend of the default user: the `victorialogs` network alias, `http://victorialogs:9428`, in bridge mode, and `http://127.0.0.1:<victorialogs_port>` in host mode. |
 | `vmauth_username` | `admin` | Username of the default user. |
 | `vmauth_password` | required | Password of the default user. Keep it in a vault. |
-| `vmauth_config` | one user | The whole `auth.yml`, see [the vmauth documentation](https://docs.victoriametrics.com/victoriametrics/vmauth/). Every user needs a password. |
+| `vmauth_config` | one user | The whole `auth.yml`, see [the vmauth documentation](https://docs.victoriametrics.com/victoriametrics/vmauth/). Every user with a `username` needs a nonempty `password`; users with `bearer_token` or `jwt` need none. |
 | `vmauth_max_concurrent_requests` | `1000` | Concurrent requests for all users. |
 | `vmauth_max_concurrent_per_user_requests` | 8 per CPU | Concurrent requests per user. Keep it at or above `victorialogs_max_concurrent_inserts`. |
 | `vmauth_max_queue_duration` | `60s` | How long a request waits for a slot. Keep it above `victorialogs_insert_max_queue_duration`. |

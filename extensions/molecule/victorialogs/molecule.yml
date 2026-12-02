@@ -48,13 +48,22 @@ provisioner:
       victorialogs:
         container_runtime_install: true
         vmauth_password: molecule-secret
-        vmalert_rule_groups:
-          - name: molecule
-            type: vlogs
-            interval: 1m
-            rules:
-              - alert: MoleculeErrors
-                expr: 'level:error | stats count() as errors | filter errors:>100'
+        # Two rule sets in the old format of the VictoriaLogs playbooks: both groups must load.
+        vmalert_rules:
+          - name: errors
+            groups:
+              - name: molecule-errors
+                interval: 1m
+                rules:
+                  - alert: MoleculeErrors
+                    expr: 'level:error | stats count() as errors | filter errors:>100'
+          - name: warnings
+            groups:
+              - name: molecule-warnings
+                interval: 1m
+                rules:
+                  - alert: MoleculeWarnings
+                    expr: 'level:warn | stats count() as warnings | filter warnings:>100'
       docker_hosts:
         observability_container_runtime: docker
         # Docker 29 stores images with the containerd snapshotter, which cannot unpack whiteout files inside this
@@ -75,6 +84,8 @@ provisioner:
         victorialogs_deploy_mode: compose
         # vmalert and vmauth must follow the VictoriaLogs network.
         victorialogs_network: vl-test
+        # prepare.yml seeds data in the layout of vl-compose.yaml; the old setting must keep using it.
+        vl_stack_data_dir: /var/lib/vl
 scenario:
   test_sequence:
     - dependency
@@ -84,6 +95,8 @@ scenario:
     - prepare
     - converge
     - idempotence
+    - verify
+    - side_effect
     - verify
     - destroy
 verifier:

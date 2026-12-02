@@ -20,6 +20,7 @@ vmauth_container: >-
        'command': [
          '-auth.config=' ~ vmauth_container_config_dir ~ '/auth.yml',
          '-httpListenAddr=' ~ ((vmauth_listen_address ~ ':' ~ vmauth_port) if vmauth_host_network else ':8427'),
+         '-httpInternalListenAddr=' ~ vmauth_internal_listen_address ~ ':' ~ vmauth_internal_port,
          '-maxConcurrentRequests=' ~ vmauth_max_concurrent_requests,
          '-maxConcurrentPerUserRequests=' ~ vmauth_max_concurrent_per_user_requests,
          '-maxQueueDuration=' ~ vmauth_max_queue_duration,

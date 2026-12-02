@@ -12,12 +12,20 @@ vmauth_container_name: vmauth
 
 # bridge or host, as for victorialogs_network_mode. In bridge mode vmauth joins vmauth_network, which follows
 # victorialogs_network.
-vmauth_network_mode: "{{ observability_container_network_mode | default('bridge') }}"
+vmauth_network_mode: >-
+  {{ observability_container_network_mode | default(victorialogs_network_mode | default(vlsingle_network_mode
+     | default('bridge'))) }}
 vmauth_network: "{{ victorialogs_network | default(vl_network_name | default('victorialogs')) }}"
 
 # Address and port that clients use, such as log agents and Grafana.
 vmauth_listen_address: 0.0.0.0
 vmauth_port: "{{ vmauth_http_port | default(8427) }}"
+
+# Listener for the internal API: /health, /metrics, /-/reload, and /debug/pprof. The proxy listener then serves only
+# proxied requests. The default keeps it on the loopback interface, of the container in bridge mode and of the host in
+# host mode. Set 0.0.0.0 to scrape /metrics from another container on vmauth_network. With vmauth_tls it serves HTTPS.
+vmauth_internal_listen_address: 127.0.0.1
+vmauth_internal_port: 8426
 
 # Directory on the host for auth.yml.
 vmauth_config_dir: >-

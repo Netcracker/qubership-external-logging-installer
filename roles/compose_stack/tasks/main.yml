@@ -78,13 +78,14 @@
     state: directory
     mode: "0750"
 
-# The file can hold secrets from the services' environment.
+# The file can hold secrets from the services' environment and arguments, so the task shows no diff.
 - name: Write the compose file
   ansible.builtin.template:
     src: compose.yml.j2
     dest: "{{ compose_stack_dir }}/compose.yml"
     mode: "0640"
   register: compose_stack_file
+  diff: false
 
 - name: Start the stack
   community.docker.docker_compose_v2:

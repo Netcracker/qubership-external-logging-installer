@@ -12,11 +12,14 @@ vmalert_container_name: vmalert
 
 # bridge or host, as for victorialogs_network_mode. In bridge mode vmalert joins vmalert_network, which follows
 # victorialogs_network.
-vmalert_network_mode: "{{ observability_container_network_mode | default('bridge') }}"
+vmalert_network_mode: >-
+  {{ observability_container_network_mode | default(victorialogs_network_mode | default(vlsingle_network_mode
+     | default('bridge'))) }}
 vmalert_network: "{{ victorialogs_network | default(vl_network_name | default('victorialogs')) }}"
 
-# Address and port of the vmalert API and UI on the host. They have no authentication, so the default keeps them on
-# the loopback interface.
+# The API and UI have no authentication. In bridge mode the role publishes no port unless vmalert_publish_port is
+# true, as for victorialogs_publish_port. In host mode vmalert listens on vmalert_listen_address.
+vmalert_publish_port: false
 vmalert_listen_address: 127.0.0.1
 vmalert_port: "{{ vmalert_http_port | default(8880) }}"
 

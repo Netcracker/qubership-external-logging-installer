@@ -25,3 +25,20 @@
           [network]
           firewall_driver = "nftables"
         mode: "0644"
+
+- name: Seed VictoriaLogs data in the layout of vl-compose.yaml
+  hosts: vl-compose-docker
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Create the old storage directory
+      ansible.builtin.file:
+        path: /var/lib/vl/vlsingle/data
+        state: directory
+        mode: "0755"
+
+    - name: Put a marker file in the old storage directory
+      ansible.builtin.copy:
+        dest: /var/lib/vl/vlsingle/data/molecule-marker
+        content: kept
+        mode: "0644"

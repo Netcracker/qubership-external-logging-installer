@@ -24,7 +24,8 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmalert_container_name` | `vmalert` | Container name. |
 | `observability_container_network_mode` | `bridge` | `bridge` or `host`, read as `vmalert_network_mode`. |
 | `vmalert_network` | `victorialogs_network` | Network in bridge mode. |
-| `vmalert_listen_address`, `vmalert_port` | `127.0.0.1`, `8880` | Host address and port of the API and UI, which have no authentication. |
+| `vmalert_publish_port` | `false` | Publish the API and UI port in bridge mode. They have no authentication. |
+| `vmalert_listen_address`, `vmalert_port` | `127.0.0.1`, `8880` | Host address and port of the API and UI when published, and in host mode. |
 | `vmalert_config_dir` | `<observability_config_dir>/vmalert` | Directory of `rules.yml` on the host. |
 | `vmalert_datasource_url` | VictoriaLogs on the same host | URL that the rules query, as for `vmauth_backend_url`. |
 | `vmalert_default_rule_type` | `vlogs` | Query language of groups without `type`: `vlogs` or `prometheus`. |

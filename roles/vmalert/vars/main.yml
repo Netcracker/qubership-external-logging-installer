@@ -35,5 +35,5 @@ vmalert_container: >-
        'labels': {'org.qubership.observability.config-sha1': vmalert_rules_result.checksum | default('')},
      } | combine({'network_mode': 'host'} if vmalert_host_network else {
        'networks': [{'name': vmalert_network}],
-       'ports': [vmalert_listen_address ~ ':' ~ vmalert_port ~ ':8880'],
-     }) }}
+     } | combine({'ports': [vmalert_listen_address ~ ':' ~ vmalert_port ~ ':8880']}
+                 if vmalert_publish_port | bool else {})) }}

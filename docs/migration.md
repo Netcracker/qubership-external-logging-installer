@@ -42,10 +42,15 @@ What changes for clients:
 
 - Agents and users connect to vmauth on port `8427` instead of nginx on `80` and `443`. vmauth serves HTTPS on `8427`
   when a certificate source is set. The URL paths stay the same, such as `/insert/jsonline` and `/select/vmui/`.
-- VictoriaLogs and vmalert publish their ports on `127.0.0.1` only. Set `victorialogs_listen_address: 0.0.0.0` or
-  `vmalert_listen_address: 0.0.0.0` for direct access from other hosts.
+- VictoriaLogs and vmalert publish no ports in bridge mode. Set `victorialogs_publish_port: true` and
+  `victorialogs_listen_address: 0.0.0.0` for direct access from other hosts, and the same for vmalert.
+- vmauth serves `/health`, `/metrics`, and `/-/reload` on `127.0.0.1:8426` instead of its proxy port. Set
+  `vmauth_internal_listen_address` to scrape `/metrics` from elsewhere.
 - The containers are named `victorialogs`, `vmalert`, and `vmauth`, and join the `victorialogs` network. A custom
-  `vmauth_config` that points to `http://vlsingle:9428` needs `http://victorialogs:9428`.
+  `vmauth_config` or `vmalert_datasource_url` that points to `http://vlsingle:9428` needs the new backend address:
+  `http://victorialogs:9428` in bridge mode, and `http://127.0.0.1:<victorialogs_port>` in host mode
+  (`observability_container_network_mode: host` or the old `vlsingle_network_mode: host`), such as
+  `http://127.0.0.1:9428`.
 - vmalert sends no alerts unless `vmalert_notifier_url` is set. It used to point at a nonexistent
   `http://alertmanager:9093`.
 

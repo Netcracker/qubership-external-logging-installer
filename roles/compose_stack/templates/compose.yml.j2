@@ -54,6 +54,10 @@
 {% for network in compose_stack_networks %}
 {%   set external.value = external.value | combine({network: {'name': network, 'external': true}}) %}
 {% endfor %}
+{#
+  Compose replaces $NAME and ${NAME} in every value, and run_container passes values unchanged. Doubling each $
+  keeps a literal dollar sign, such as in a password, the same in both modes.
+#}
 {{ {'name': compose_stack_project, 'services': ns.services}
    | combine({'networks': external.value} if external.value | length > 0 else {})
-   | to_nice_yaml(indent=2, sort_keys=false) }}
+   | to_nice_yaml(indent=2, sort_keys=false) | replace('$', '$$') }}

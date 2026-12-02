@@ -17,8 +17,10 @@ victorialogs_network_mode: >-
 # Network in bridge mode. vmalert and vmauth join the same network when the inventory sets this name.
 victorialogs_network: "{{ vl_network_name | default('victorialogs') }}"
 
-# Address and port of the HTTP API on the host. The API has no authentication, so the default keeps it on the
-# loopback interface: clients reach VictoriaLogs through vmauth. Set 0.0.0.0 to expose it on every interface.
+# The HTTP API has no authentication, so clients reach VictoriaLogs through vmauth. In bridge mode the role publishes
+# no port unless victorialogs_publish_port is true: Docker before 28.0 lets hosts on the same network reach a port
+# published on 127.0.0.1. In host mode VictoriaLogs listens on victorialogs_listen_address.
+victorialogs_publish_port: false
 victorialogs_listen_address: 127.0.0.1
 victorialogs_port: "{{ vlsingle_http_port | default(9428) }}"
 

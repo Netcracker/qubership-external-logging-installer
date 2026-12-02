@@ -21,7 +21,7 @@ compose_stack_install: "{{ container_runtime_install | default(false) }}"
 # Seconds that `up` waits for the services to run.
 compose_stack_wait_timeout: 120
 
-# Defaults for every service, the same as container_runtime's run_container defaults.
-compose_stack_default_restart_policy: always
-compose_stack_default_security_opts:
-  - no-new-privileges
+# Defaults for services that set none. They follow the container_runtime defaults when the inventory sets those, so
+# both deploy modes apply the same policies.
+compose_stack_default_restart_policy: "{{ container_runtime_default_restart_policy | default('always') }}"
+compose_stack_default_security_opts: "{{ container_runtime_default_security_opts | default(['no-new-privileges']) }}"
