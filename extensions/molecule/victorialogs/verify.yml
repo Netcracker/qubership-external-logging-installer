@@ -1,0 +1,103 @@
+---
+- name: Verify
+  hosts: victorialogs
+  gather_facts: false
+  become: true
+  vars:
+    engine: "{{ observability_container_runtime }}"
+    vmauth_url: "{{ 'https' if observability_tls_cert_source | default('none') != 'none' else 'http' }}://127.0.0.1:8427"
+    marker: "molecule-{{ inventory_hostname }}"
+  tasks:
+    - name: Check the VictoriaLogs health endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9428/health
+        return_content: true
+      register: health
+      until: health.status == 200
+      retries: 15
+      delay: 2
+
+    - name: Check the vmalert health endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8880/health
+      register: vmalert_health
+      until: vmalert_health.status == 200
+      retries: 15
+      delay: 2
+
+    - name: Read the vmalert rule groups
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8880/api/v1/rules
+        return_content: true
+      register: rules
+
+    - name: Check that vmalert loaded the rule group
+      ansible.builtin.assert:
+        that:
+          - rules.json.data.groups | map(attribute='name') | list == ['molecule']
+        fail_msg: "{{ rules.content }}"
+        quiet: true
+
+    - name: Check that vmauth rejects requests without credentials
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query=*"
+        validate_certs: false
+        status_code: 401
+
+    - name: Send a log record through vmauth
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/insert/jsonline?_msg_field=msg"
+        method: POST
+        url_username: admin
+        url_password: molecule-secret
+        force_basic_auth: true
+        validate_certs: false
+        body_format: raw
+        headers:
+          Content-Type: application/stream+json
+        body: '{"msg": "{{ marker }}"}'
+
+    - name: Find the log record through vmauth
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query={{ marker | urlencode }}"
+        url_username: admin
+        url_password: molecule-secret
+        force_basic_auth: true
+        validate_certs: false
+        return_content: true
+      register: logsql_query
+      until: marker in logsql_query.content
+      retries: 15
+      delay: 2
+
+    - name: Read the VictoriaLogs container
+      ansible.builtin.command: "{{ engine }} inspect victorialogs"
+      register: container
+      changed_when: false
+
+    - name: Check the container settings
+      ansible.builtin.assert:
+        that:
+          - info.HostConfig.RestartPolicy.Name == 'always'
+          - "'-retentionPeriod=30d' in info.Config.Cmd"
+          - >-
+            info.HostConfig.NetworkMode == 'host' if observability_container_network_mode | default('bridge') == 'host'
+            else 'victorialogs' in info.NetworkSettings.Networks
+        quiet: true
+      vars:
+        info: "{{ container.stdout | from_json | first }}"
+
+    - name: Read the compose projects
+      ansible.builtin.command: docker compose ls --format json
+      register: projects
+      changed_when: false
+      when: victorialogs_deploy_mode | default('containers') == 'compose'
+
+    - name: Check that the compose project runs
+      ansible.builtin.assert:
+        that:
+          - projects.stdout | from_json | selectattr('Name', 'eq', 'victorialogs') | map(attribute='Status')
+            | first is search('running\\(3\\)')
+        fail_msg: "{{ projects.stdout }}"
+        quiet: true
+      when: victorialogs_deploy_mode | default('containers') == 'compose'
