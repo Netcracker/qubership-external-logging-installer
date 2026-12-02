@@ -59,33 +59,43 @@
           {{ dict(ansible_play_hosts | zip(ansible_play_hosts | map('extract', hostvars, ['addresses', 'stdout']))) }}
         quiet: true
 
-    - name: Fail the health check on the node that holds the VIP
-      ansible.builtin.file:
-        path: /tmp/keepalived-check-fail
-        state: touch
-        mode: "0644"
-      when: inventory_hostname == vip_holders[0]
+    # nopreempt matters only when the recovered node has the higher priority, so that node holds the VIP first. If
+    # the election went to the other node, fail that node's check until the VIP moves.
+    - name: Name the nodes by priority
+      ansible.builtin.set_fact:
+        high_node: >-
+          {{ ansible_play_hosts | map('extract', hostvars) | sort(attribute='keepalived_priority', reverse=true)
+             | map(attribute='inventory_hostname') | first }}
+      run_once: true
 
-    - name: Wait until the VIP moves to the other node
+    - name: Move the VIP to the higher-priority node
+      ansible.builtin.include_tasks: tasks/move_vip.yml
+      vars:
+        failing_node: "{{ ansible_play_hosts | reject('eq', high_node) | first }}"
+      when: vip_holders[0] != high_node
+
+    - name: Fail over from the higher-priority node, then restore it
+      ansible.builtin.include_tasks: tasks/move_vip.yml
+      vars:
+        failing_node: "{{ high_node }}"
+
+    # The restored node passes its check within a second (rise 1, interval 1). Without nopreempt, its higher priority
+    # would take the VIP back within a few advertisement intervals.
+    - name: Give the restored node time to preempt
+      ansible.builtin.wait_for:
+        timeout: 6
+
+    - name: Read the addresses after the recovery
       ansible.builtin.command: ip -4 -o addr show dev eth0
-      register: addresses_after
+      register: addresses_recovered
       changed_when: false
-      until: (vip in addresses_after.stdout) == (inventory_hostname != vip_holders[0])
-      retries: 15
-      delay: 2
-      failed_when: false
 
-    - name: Check that the VIP moved to the other node
+    - name: Check that the lower-priority node keeps the VIP
       ansible.builtin.assert:
         that:
-          - (vip in addresses_after.stdout) == (inventory_hostname != vip_holders[0])
-        fail_msg: "{{ inventory_hostname }} after 30 seconds: {{ addresses_after.stdout }}"
+          - (vip in addresses_recovered.stdout) == (inventory_hostname != high_node)
+        fail_msg: "{{ inventory_hostname }} after the recovery of {{ high_node }}: {{ addresses_recovered.stdout }}"
         quiet: true
-
-    - name: Restore the health check
-      ansible.builtin.file:
-        path: /tmp/keepalived-check-fail
-        state: absent
 
     # The failover above changes only the flag file that the script reads. Change the script and the config one at a
     # time, and check that each change alone restarts keepalived.

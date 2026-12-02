@@ -1,0 +1,29 @@
+---
+# Fails the health check on failing_node, checks that the VIP moves to the other node, and restores the check.
+- name: Fail the health check on {{ failing_node }}
+  ansible.builtin.file:
+    path: /tmp/keepalived-check-fail
+    state: touch
+    mode: "0644"
+  when: inventory_hostname == failing_node
+
+- name: Wait until the VIP moves away from {{ failing_node }}
+  ansible.builtin.command: ip -4 -o addr show dev eth0
+  register: addresses_after
+  changed_when: false
+  until: (vip in addresses_after.stdout) == (inventory_hostname != failing_node)
+  retries: 15
+  delay: 2
+  failed_when: false
+
+- name: Check that the VIP moved away from {{ failing_node }}
+  ansible.builtin.assert:
+    that:
+      - (vip in addresses_after.stdout) == (inventory_hostname != failing_node)
+    fail_msg: "{{ inventory_hostname }} after 30 seconds: {{ addresses_after.stdout }}"
+    quiet: true
+
+- name: Restore the health check on {{ failing_node }}
+  ansible.builtin.file:
+    path: /tmp/keepalived-check-fail
+    state: absent
