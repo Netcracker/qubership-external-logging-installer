@@ -58,13 +58,25 @@
       register: container
       changed_when: false
 
+    # The inspected options can list no-new-privileges=false, so check the flag on the container's process.
+    - name: Read the no_new_privs flag of the container process
+      ansible.builtin.command: "{{ engine }} exec runtime-test-web grep NoNewPrivs /proc/1/status"
+      register: no_new_privs
+      changed_when: false
+
+    - name: Check that the container process runs with no_new_privs
+      ansible.builtin.assert:
+        that:
+          - no_new_privs.stdout.split() == ['NoNewPrivs:', '1']
+        fail_msg: "{{ no_new_privs.stdout }}"
+        quiet: true
+
     - name: Check the test container settings
       ansible.builtin.assert:
         that:
           - info.State.Running
           - info.HostConfig.ReadonlyRootfs
           - info.HostConfig.RestartPolicy.Name == 'always'
-          - "'no-new-privileges' in (info.HostConfig.SecurityOpt | join(' '))"
           - "'TEST_VALUE=42' in info.Config.Env"
           - "'/tmp' in info.HostConfig.Tmpfs"
         fail_msg: "{{ info.HostConfig | to_json }}"
