@@ -1,0 +1,32 @@
+---
+# Pre-provisioned state that the role must keep: an exporter account with its own primary group, and base and TLS
+# directories with stricter modes than the role would create.
+- name: Prepare
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Create the primary group of the existing exporter account
+      ansible.builtin.group:
+        name: molecule_primary
+        system: true
+
+    - name: Create the existing exporter account
+      ansible.builtin.user:
+        name: molecule_exporters
+        group: molecule_primary
+        shell: /usr/sbin/nologin
+        create_home: false
+        system: true
+
+    - name: Create the pre-provisioned directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: molecule_primary
+        mode: "0750"
+      loop:
+        - /var/lib/observability
+        - /etc/observability
+        - /etc/observability/tls

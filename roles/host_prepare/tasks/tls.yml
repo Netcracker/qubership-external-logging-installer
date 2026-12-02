@@ -1,0 +1,183 @@
+---
+- name: Check the TLS certificate settings
+  ansible.builtin.assert:
+    that:
+      - host_prepare_tls_cert_source in ['selfsigned', 'content', 'local_file', 'existing']
+      - >-
+        host_prepare_tls_cert_source != 'content'
+        or (host_prepare_tls_cert_content | length > 0 and host_prepare_tls_key_content | length > 0)
+      - >-
+        host_prepare_tls_cert_source != 'local_file'
+        or (host_prepare_tls_cert_file | length > 0 and host_prepare_tls_key_file | length > 0)
+    fail_msg: >-
+      observability_tls_cert_source is '{{ host_prepare_tls_cert_source }}'. Use selfsigned, content, local_file,
+      existing, or none. `content` needs host_prepare_tls_cert_content and host_prepare_tls_key_content, and
+      `local_file` needs host_prepare_tls_cert_file and host_prepare_tls_key_file.
+    quiet: true
+
+# The owner and mode apply only to a directory that the role creates: an existing one keeps its own restrictions.
+- name: Read the TLS directory
+  ansible.builtin.stat:
+    path: "{{ host_prepare_tls_dir }}"
+  register: host_prepare_tls_dir_stat
+
+- name: Create the TLS directory
+  ansible.builtin.file:
+    path: "{{ host_prepare_tls_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: not host_prepare_tls_dir_stat.stat.exists
+
+- name: Create a self-signed certificate
+  when: host_prepare_tls_cert_source == 'selfsigned'
+  block:
+    # community.crypto 3 needs cryptography 3.3 or later for the Python that runs the modules. The distribution
+    # package is too old on Ubuntu 20.04 and belongs to another Python on EL8, so the role installs it only when the
+    # library is missing and then checks the version.
+    - name: Check the Python cryptography library
+      ansible.builtin.command:
+        argv: &host_prepare_cryptography_probe
+          - "{{ ansible_facts['python']['executable'] }}"
+          - -c
+          - "import cryptography; print(cryptography.__version__)"
+      register: host_prepare_cryptography
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Refresh the apt cache for the Python cryptography library
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+      when:
+        - host_prepare_cryptography.rc != 0
+        - ansible_facts['os_family'] == 'Debian'
+
+    - name: Install the Python cryptography library
+      ansible.builtin.package:
+        name: python3-cryptography
+        state: present
+      when: host_prepare_cryptography.rc != 0
+
+    - name: Check the installed Python cryptography library
+      ansible.builtin.command:
+        argv: *host_prepare_cryptography_probe
+      register: host_prepare_cryptography_installed
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: host_prepare_cryptography.rc != 0
+
+    - name: Stop when the Python cryptography library is too old
+      ansible.builtin.assert:
+        that:
+          - >-
+            host_prepare_cryptography_version | length > 0
+            and host_prepare_cryptography_version is version('3.3', '>=')
+        fail_msg: >-
+          observability_tls_cert_source: selfsigned needs the cryptography library 3.3 or later for
+          {{ ansible_facts['python']['executable'] }}, which
+          {{ 'has ' ~ host_prepare_cryptography_version if host_prepare_cryptography_version | length > 0
+             else 'cannot import it, even after the python3-cryptography package install' }}. Install a newer one
+          for that Python, for example with pip, or choose another certificate source.
+        quiet: true
+      vars:
+        host_prepare_cryptography_version: >-
+          {{ (host_prepare_cryptography_installed if host_prepare_cryptography.rc != 0
+              else host_prepare_cryptography).stdout | default('') | trim }}
+      # In check mode the install does not run, so a missing library cannot be checked yet.
+      when: not (ansible_check_mode and host_prepare_cryptography.rc != 0)
+
+    - name: Create the private key
+      community.crypto.openssl_privatekey:
+        path: "{{ host_prepare_tls_key_path }}"
+        type: RSA
+        size: 4096
+        mode: "0600"
+
+    - name: Create the certificate signing request
+      community.crypto.openssl_csr_pipe:
+        privatekey_path: "{{ host_prepare_tls_key_path }}"
+        common_name: "{{ host_prepare_tls_san | first }}"
+        subject_alt_name: >-
+          {{ host_prepare_tls_san | map('regex_replace', '^(\d+\.\d+\.\d+\.\d+|[0-9a-fA-F:]*:[0-9a-fA-F:]*)$', 'IP:\1')
+             | map('regex_replace', '^(?!IP:)(.*)$', 'DNS:\1') | list }}
+      register: host_prepare_tls_csr
+      changed_when: false
+
+    - name: Create the self-signed certificate
+      community.crypto.x509_certificate:
+        path: "{{ host_prepare_tls_cert_path }}"
+        csr_content: "{{ host_prepare_tls_csr.csr }}"
+        privatekey_path: "{{ host_prepare_tls_key_path }}"
+        provider: selfsigned
+        selfsigned_not_after: "+{{ host_prepare_tls_selfsigned_days }}d"
+        mode: "0644"
+
+- name: Write the certificate and key from content
+  ansible.builtin.copy:
+    dest: "{{ item.dest }}"
+    content: "{{ item.content }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { dest: "{{ host_prepare_tls_cert_path }}", content: "{{ host_prepare_tls_cert_content }}", mode: "0644" }
+    - { dest: "{{ host_prepare_tls_key_path }}", content: "{{ host_prepare_tls_key_content }}", mode: "0600" }
+  loop_control:
+    label: "{{ item.dest }}"
+  no_log: true
+  when: host_prepare_tls_cert_source == 'content'
+
+# Both files are checked before either is copied, so a missing one cannot leave a new certificate with the old key.
+- name: Check the certificate and key files on the controller
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.first_found', host_prepare_tls_cert_file, errors='ignore') | default('', true) | length > 0
+      - lookup('ansible.builtin.first_found', host_prepare_tls_key_file, errors='ignore') | default('', true) | length > 0
+    fail_msg: >-
+      observability_tls_cert_source is 'local_file', but the controller has no
+      {{ host_prepare_tls_cert_file }} or no {{ host_prepare_tls_key_file }}. The role changed neither installed file.
+    quiet: true
+  when: host_prepare_tls_cert_source == 'local_file'
+
+- name: Copy the certificate and key from the controller
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { src: "{{ host_prepare_tls_cert_file }}", dest: "{{ host_prepare_tls_cert_path }}", mode: "0644" }
+    - { src: "{{ host_prepare_tls_key_file }}", dest: "{{ host_prepare_tls_key_path }}", mode: "0600" }
+  loop_control:
+    label: "{{ item.dest }}"
+  # A --diff run would print the private key.
+  diff: false
+  when: host_prepare_tls_cert_source == 'local_file'
+
+- name: Read the existing certificate and key
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: true
+  register: host_prepare_tls_existing
+  loop:
+    - "{{ host_prepare_tls_cert_path }}"
+    - "{{ host_prepare_tls_key_path }}"
+  when: host_prepare_tls_cert_source == 'existing'
+
+- name: Stop when the existing certificate or key is missing
+  ansible.builtin.fail:
+    msg: >-
+      observability_tls_cert_source is 'existing', but {{ item.item }}
+      {{ 'is not a regular file' if item.stat.exists else 'does not exist or is a broken symlink' }}. Place the
+      certificate and key there before the run, or choose another source.
+  loop: "{{ host_prepare_tls_existing.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item | default('') }}"
+  when:
+    - host_prepare_tls_cert_source == 'existing'
+    - not (item.stat.exists and item.stat.isreg)

@@ -1,0 +1,68 @@
+---
+- name: Check the registry credentials
+  ansible.builtin.assert:
+    that:
+      - >-
+        (container_runtime_registry_username | length > 0)
+        == (container_runtime_registry_password | length > 0)
+    fail_msg: >-
+      Only one of container_runtime_registry_username and container_runtime_registry_password is set, so the role
+      cannot log in to {{ container_runtime_registry }}. Set both, or neither for a registry without login.
+    quiet: true
+
+# Docker and Podman both trust a CA placed under certs.d/<registry>/, so pulls validate without per-task settings.
+- name: Install the registry CA certificate
+  when: container_runtime_registry_ca_file | length > 0
+  block:
+    - name: Create the registry certificate directory
+      ansible.builtin.file:
+        path: "{{ container_runtime_certs_dir }}/{{ container_runtime_registry }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Copy the registry CA certificate
+      ansible.builtin.copy:
+        src: "{{ container_runtime_registry_ca_file }}"
+        dest: "{{ container_runtime_certs_dir }}/{{ container_runtime_registry }}/ca.crt"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+
+- name: Log in to the image registry
+  when:
+    - container_runtime_registry_username | length > 0
+    - container_runtime_registry_password | length > 0
+  no_log: true
+  block:
+    # validate_certs of docker_login covers the Docker API connection, not the registry. The daemon checks the
+    # registry certificate itself, with the same trust as for pulls.
+    - name: Log in to the image registry with Docker
+      community.docker.docker_login:
+        registry_url: "{{ container_runtime_registry }}"
+        username: "{{ container_runtime_registry_username }}"
+        password: "{{ container_runtime_registry_password }}"
+        reauthorize: true
+      when: container_runtime_engine == 'docker'
+
+    - name: Log in to the image registry with Podman
+      containers.podman.podman_login:
+        registry: "{{ container_runtime_registry }}"
+        username: "{{ container_runtime_registry_username }}"
+        password: "{{ container_runtime_registry_password }}"
+        tlsverify: "{{ container_runtime_registry_validate_certs | bool }}"
+      when: container_runtime_engine == 'podman'
+  # The login output stays hidden because it can hold the password, so name what to check instead.
+  rescue:
+    - name: Report the failed registry login
+      ansible.builtin.fail:
+        msg: >-
+          {{ container_runtime_engine | capitalize }} could not log in to {{ container_runtime_registry }} as
+          {{ container_runtime_registry_username }}. Check container_runtime_registry_username and
+          container_runtime_registry_password, and that the host trusts the registry certificate:
+          container_runtime_registry_validate_certs is {{ container_runtime_registry_validate_certs | bool }}, and
+          container_runtime_registry_ca_file is '{{ container_runtime_registry_ca_file }}'. Run the login by hand on
+          the host to see the registry's answer.
+      no_log: false

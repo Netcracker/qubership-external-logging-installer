@@ -1,0 +1,53 @@
+---
+- name: Run the preflight checks
+  ansible.builtin.import_tasks: preflight.yml
+
+- name: Print the system information
+  ansible.builtin.import_tasks: system_info.yml
+  when: host_prepare_system_info | bool
+
+- name: Set kernel settings and limits
+  ansible.builtin.import_tasks: limits.yml
+
+- name: Create the exporters user
+  ansible.builtin.import_tasks: users.yml
+
+- name: Configure NTP
+  ansible.builtin.include_tasks: ntp.yml
+  when: host_prepare_ntp_server_list | length > 0
+
+# The owner and mode apply only to a directory that the role creates: an existing one keeps its own restrictions.
+- name: Read the base directories
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: true
+  register: host_prepare_base_dirs
+  loop:
+    - "{{ host_prepare_data_dir }}"
+    - "{{ host_prepare_config_dir }}"
+
+- name: Stop when a base directory path is not a directory
+  ansible.builtin.fail:
+    msg: >-
+      {{ item.item }} exists but is not a directory. Remove it, or set observability_data_dir and
+      observability_config_dir to directories.
+  loop: "{{ host_prepare_base_dirs.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists and not item.stat.isdir
+
+- name: Create the base directories
+  ansible.builtin.file:
+    path: "{{ item.item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ host_prepare_base_dirs.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: not item.stat.exists
+
+- name: Install the TLS certificate
+  ansible.builtin.include_tasks: tls.yml
+  when: host_prepare_tls_cert_source != 'none'

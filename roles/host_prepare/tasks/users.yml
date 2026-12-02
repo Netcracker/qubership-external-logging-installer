@@ -1,0 +1,19 @@
+---
+- name: Create the exporters group
+  ansible.builtin.group:
+    name: "{{ host_prepare_exporters_group }}"
+    system: true
+    state: present
+  when: host_prepare_exporters_group != 'root'
+
+# The group is added as a supplementary group, as the common role did, so an existing user keeps its primary group.
+- name: Create the exporters user
+  ansible.builtin.user:
+    name: "{{ host_prepare_exporters_user }}"
+    groups: ["{{ host_prepare_exporters_group }}"]
+    append: true
+    shell: /usr/sbin/nologin
+    create_home: false
+    system: true
+    state: present
+  when: host_prepare_exporters_user != 'root'
