@@ -33,9 +33,12 @@ From a checkout, run `ANSIBLE_ROLES_PATH=roles ansible-playbook -i inventory.yml
 | vmalert | `vmalert` | none; `127.0.0.1:8880` in host mode | [vmalert](../roles/vmalert/README.md) |
 | vmauth | `vmauth` | `0.0.0.0:8427` | [vmauth](../roles/vmauth/README.md) |
 
-VictoriaLogs and vmalert have no authentication, so in bridge mode they publish no port: clients reach them through
-vmauth. Docker before 28.0 lets other hosts on the same network reach ports published on `127.0.0.1`. To publish them
-anyway, set `victorialogs_publish_port` or `vmalert_publish_port` to `true`. vmauth serves `/health`, `/metrics`, and
+VictoriaLogs and vmalert have no authentication, so in bridge mode they publish no port. Clients reach VictoriaLogs
+through vmauth. The default vmauth user routes only to VictoriaLogs, so the vmalert UI and API are reachable only from
+the container network, such as with `docker exec vmauth wget -qO- http://vmalert:8880/api/v1/rules`, or through a
+vmauth user that you add to `vmauth_config` with a `url_prefix` of `http://vmalert:8880`. Docker before 28.0 lets other
+hosts on the same network reach ports published on `127.0.0.1`. To publish the ports anyway, set
+`victorialogs_publish_port` or `vmalert_publish_port` to `true`. vmauth serves `/health`, `/metrics`, and
 `/-/reload` on `127.0.0.1:8426` inside its container, or on the host in host mode, not on `8427`.
 
 Before the components, the playbook runs `host_prepare` (limits, sysctl, NTP, the host certificate) and
@@ -60,16 +63,19 @@ The role pages linked in the table above list the rest of the settings.
 
 ## Disk space
 
-VictoriaLogs turns read-only when free space on the storage volume drops below `victorialogs_min_free_disk_space`
-(`5GiB`). It drops the oldest partitions when its own data reaches `victorialogs_retention_max_disk_usage_percent`
-(`80`) of the volume's capacity. Other files on the volume count against the free space but not against the 80%, so
-on a small or shared volume VictoriaLogs can stop taking logs before retention frees space. Keep the data on its own
-volume, and make the space that the percentage leaves free larger than the minimum: with the defaults, a volume of
-at least 25 GiB. For a smaller volume, lower the percentage or the minimum.
+VictoriaLogs drops its oldest daily partitions when the filesystem that holds its data is more than
+`victorialogs_retention_max_disk_usage_percent` (`80`) full. It turns read-only, and stops taking logs, when free space
+drops below `victorialogs_min_free_disk_space` (`5GiB`). For retention to free space before ingestion stops, the
+space that the percentage leaves free must be larger than the minimum: with the defaults, a volume of at least 25 GiB.
+For a smaller volume, lower the percentage or the minimum. VictoriaLogs checks the usage periodically and always keeps
+the last two days of data, so a small volume with a high ingestion rate can still fill up. Keep the data on its own
+volume.
 
 ## Sending logs
 
-Agents send logs to vmauth with the vmauth credentials. For Fluent Bit, use the `http` output:
+Agents send logs to vmauth with the vmauth credentials. For Fluent Bit, use the `http` output. With TLS, the agent must
+trust the vmauth certificate: for the self-signed one, copy `<observability_config_dir>/tls/<host>.crt` from the
+VictoriaLogs host to the agent and point `tls.ca_file` at it. Without a certificate source, drop the `tls` lines.
 
 ```text
 [OUTPUT]
@@ -78,6 +84,8 @@ Agents send logs to vmauth with the vmauth credentials. For Fluent Bit, use the 
     host               10.0.0.10
     port               8427
     tls                on
+    tls.verify         on
+    tls.ca_file        /etc/fluent-bit/victorialogs.crt
     http_user          admin
     http_passwd        ${VMAUTH_PASSWORD}
     uri                /insert/jsonline?_stream_fields=stream&_msg_field=log&_time_field=date
@@ -92,8 +100,17 @@ The collection's `fluentbit` role gets a VictoriaLogs output in a later release.
 ## Deploy modes
 
 Both modes run the same containers with the same settings, directories, and networks, so a host can switch modes.
-Before you switch, remove the containers of the other mode: `docker rm -f victorialogs vmalert vmauth` before compose
-mode, or `docker compose -f /etc/observability/compose/victorialogs/compose.yml down` before containers mode.
+Before you switch, remove the containers of the other mode. With the default names and paths:
+
+```bash
+# Before compose mode
+docker rm -f victorialogs vmalert vmauth
+# Before containers mode
+docker compose -f /etc/observability/compose/victorialogs/compose.yml down
+```
+
+If the inventory changes `victorialogs_container_name`, `vmalert_container_name`, `vmauth_container_name`,
+`observability_config_dir`, or `compose_stack_dir`, use the deployed names and path instead.
 
 Compose mode needs the Docker Compose plugin:
 

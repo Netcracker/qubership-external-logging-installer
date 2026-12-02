@@ -19,25 +19,41 @@
       mode on Podman hosts: the components run the same containers there.
     quiet: true
 
-- name: Install the Docker Compose plugin
-  ansible.builtin.package:
-    name: "{{ compose_stack_packages[ansible_facts['os_family']] }}"
-    state: present
-  when: compose_stack_install | bool
-
 - name: Check the Docker Compose plugin
   ansible.builtin.command: docker compose version
   register: compose_stack_version
   changed_when: false
   failed_when: false
 
+# Only a missing plugin gets installed: on EL8 the package module needs the platform Python 3.6, which ansible-core
+# 2.19 cannot run, so a host with the plugin must not reach it.
+- name: Install the Docker Compose plugin
+  when:
+    - compose_stack_version.rc != 0
+    - compose_stack_install | bool
+  block:
+    - name: Install the Docker Compose plugin package
+      ansible.builtin.package:
+        name: "{{ compose_stack_packages[ansible_facts['os_family']] }}"
+        state: present
+
+    # A skipped task would overwrite a shared result, so the second check registers its own.
+    - name: Check the Docker Compose plugin again
+      ansible.builtin.command: docker compose version
+      register: compose_stack_version_installed
+      changed_when: false
+      failed_when: false
+
 - name: Stop when the Docker Compose plugin is missing
   ansible.builtin.fail:
     msg: >-
-      `docker compose version` failed: {{ compose_stack_version.stderr | default('', true) | trim }}. Install the
+      `docker compose version` failed: {{ compose_stack_check.stderr | default('', true) | trim }}. Install the
       Docker Compose plugin (docker-compose-v2 on Ubuntu, docker-compose-plugin from the Docker repository), or set
-      compose_stack_install to true.
-  when: compose_stack_version.rc != 0
+      compose_stack_install to true. On EL8, install it before the run: Ansible cannot run the package module there.
+  vars:
+    compose_stack_check: >-
+      {{ compose_stack_version_installed if compose_stack_version_installed.rc is defined else compose_stack_version }}
+  when: compose_stack_check.rc != 0
 
 - name: Start an empty service list
   ansible.builtin.set_fact:

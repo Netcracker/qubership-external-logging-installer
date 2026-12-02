@@ -8,8 +8,8 @@ vmauth_image_ref: >-
 
 vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
 vmauth_container_config_dir: /etc/vmauth
-# The certificate directories are mounted, not the files: a mounted file keeps the old content when the file on the
-# host is replaced. vmauth reads the certificate files again every second, so a renewed certificate needs no restart.
+# The config directory is mounted, not auth.yml: a mounted file keeps the old content when the file on the host is
+# replaced. The directory also holds the copies of the certificate and key.
 
 # The label holds the checksum of auth.yml. A changed label makes Docker, Podman, and Compose recreate the
 # container, also on a later run when the run that changed the file failed before the restart.
@@ -26,12 +26,10 @@ vmauth_container: >-
          '-maxQueueDuration=' ~ vmauth_max_queue_duration,
          '-maxIdleConnsPerBackend=' ~ vmauth_max_idle_conns_per_backend,
        ]
-       + (['-tls', '-tlsCertFile=/etc/vmauth-tls/cert/' ~ vmauth_tls_files[0] | basename,
-           '-tlsKeyFile=/etc/vmauth-tls/key/' ~ vmauth_tls_files[1] | basename] if vmauth_tls | bool else [])
+       + (['-tls', '-tlsCertFile=' ~ vmauth_container_config_dir ~ '/tls.crt',
+           '-tlsKeyFile=' ~ vmauth_container_config_dir ~ '/tls.key'] if vmauth_tls | bool else [])
        + vmauth_extra_args,
-       'volumes': [vmauth_config_dir ~ ':' ~ vmauth_container_config_dir ~ ':ro,z']
-       + ([vmauth_tls_files[0] | dirname ~ ':/etc/vmauth-tls/cert:ro,z',
-           vmauth_tls_files[1] | dirname ~ ':/etc/vmauth-tls/key:ro,z'] if vmauth_tls | bool else []),
+       'volumes': [vmauth_config_dir ~ ':' ~ vmauth_container_config_dir ~ ':ro,z'],
        'env': vmauth_env,
        'labels': {'org.qubership.observability.config-sha1': vmauth_config_result.checksum | default('')},
      } | combine({'network_mode': 'host'} if vmauth_host_network else {

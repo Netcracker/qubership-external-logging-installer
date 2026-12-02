@@ -37,20 +37,33 @@
     - item.stat is defined
     - not item.stat.exists
 
-# The container gets the directories of the files that the paths resolve to: a symbolic link to a file outside the
-# mounted directory would not resolve inside the container.
-- name: Resolve the vmauth certificate paths
-  ansible.builtin.set_fact:
-    vmauth_tls_files:
-      - "{{ vmauth_tls_stat.results[0].stat.lnk_source | default(vmauth_tls_cert_file, true) }}"
-      - "{{ vmauth_tls_stat.results[1].stat.lnk_source | default(vmauth_tls_key_file, true) }}"
-  when: vmauth_tls | bool
-
 - name: Create the vmauth config directory
   ansible.builtin.file:
     path: "{{ vmauth_config_dir }}"
     state: directory
     mode: "0750"
+
+# vmauth gets copies in its own config directory, so the mount relabels no shared directory on SELinux hosts, and a
+# symbolic link to a file elsewhere still works. Each run refreshes the copies; vmauth reads them again every second.
+- name: Copy the vmauth certificate and key
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ vmauth_config_dir }}/{{ item.dest }}"
+    remote_src: true
+    mode: "{{ item.mode }}"
+  loop:
+    - { src: "{{ vmauth_tls_cert_file }}", dest: tls.crt, mode: "0644" }
+    - { src: "{{ vmauth_tls_key_file }}", dest: tls.key, mode: "0600" }
+  loop_control:
+    label: "{{ item.dest }}"
+  when: vmauth_tls | bool
+
+- name: Remove the vmauth certificate copies
+  ansible.builtin.file:
+    path: "{{ vmauth_config_dir }}/{{ item }}"
+    state: absent
+  loop: [tls.crt, tls.key]
+  when: not vmauth_tls | bool
 
 # The file holds passwords.
 - name: Write the vmauth config

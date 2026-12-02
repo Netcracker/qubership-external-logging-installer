@@ -31,7 +31,8 @@ All notable changes to this project are documented in this file. The format foll
   Compose project. It replaces the internal VictoriaLogs playbooks; see `docs/migration.md` for the upgrade steps.
 - The `victorialogs`, `vmalert`, and `vmauth` roles run on the shared roles. vmauth requires a password and serves
   HTTPS with the `host_prepare` certificate, and serves its internal API only on the loopback interface. VictoriaLogs
-  and vmalert publish no ports in bridge mode: clients reach them through vmauth.
+  and vmalert publish no ports in bridge mode: clients reach VictoriaLogs through vmauth, and vmalert from the
+  container network.
 - `compose_stack` runs a list of component roles as one compose project per host. Each component provides
   `tasks_from: compose_service`.
 - `observability_container_network_mode` runs the VictoriaLogs components in the `bridge` or `host` network.

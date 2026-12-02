@@ -65,8 +65,8 @@ vmauth_max_idle_conns_per_backend: "{{ (vmauth_max_concurrent_per_user_requests 
 vmauth_tls: >-
   {{ global_enable_ssl | default((observability_tls_cert_source | default(global_ssl_cert_source | default('none')))
      != 'none') | bool }}
-# The default follows the host_prepare settings when the inventory sets them. Symbolic links are resolved on each
-# run, so after a certificate renewal that points a link elsewhere, run the playbook again.
+# The default follows the host_prepare settings when the inventory sets them. The role copies both files into
+# vmauth_config_dir on each run, so run the playbook again after a renewal.
 vmauth_tls_cert_file: >-
   {{ host_prepare_tls_dir | default((observability_config_dir | default('/etc/observability')) ~ '/tls') ~ '/'
      ~ host_prepare_tls_name | default(ansible_host | default(inventory_hostname)) ~ '.crt' }}

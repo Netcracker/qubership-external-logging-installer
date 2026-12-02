@@ -31,7 +31,7 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_max_queue_duration` | `60s` | How long a request waits for a slot. Keep it above `victorialogs_insert_max_queue_duration`. |
 | `vmauth_max_idle_conns_per_backend` | twice the per-user limit | Idle keep-alive connections to the backend. |
 | `vmauth_tls` | `true` when `observability_tls_cert_source` is not `none` | Serve HTTPS. |
-| `vmauth_tls_cert_file`, `vmauth_tls_key_file` | the `host_prepare` certificate | Certificate and key on the host. vmauth reads them again every second, so a renewed certificate needs no restart. The role resolves symbolic links when it runs: after a renewal that points a link to another file, run the playbook again. |
+| `vmauth_tls_cert_file`, `vmauth_tls_key_file` | the `host_prepare` certificate | Certificate and key on the host. The role copies them into `vmauth_config_dir`, the key with mode `0600`, so the container mounts no shared directory. Run the playbook again after a renewal to refresh the copies; vmauth reads them again every second, so it needs no restart. |
 | `vmauth_extra_args` | `[]` | More command-line flags. |
 | `vmauth_env` | `{}` | Container environment. |
 

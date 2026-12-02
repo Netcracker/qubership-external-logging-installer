@@ -127,6 +127,10 @@
           - info.HostConfig.RestartPolicy.Name == 'always'
           - "'-retentionPeriod=30d' in info.Config.Cmd"
           - >-
+            ('-retention.maxDiskUsagePercent=80' in info.Config.Cmd)
+            != (victorialogs_extra_args | default([]) | select('match', '^-retention.maxDiskSpaceUsageBytes=') | list
+                | length > 0)
+          - >-
             info.HostConfig.NetworkMode == 'host' if observability_container_network_mode | default('bridge') == 'host'
             else victorialogs_network | default('victorialogs') in info.NetworkSettings.Networks
         quiet: true
@@ -149,6 +153,20 @@
           - (vmauth_container.stdout | from_json | first).Config.Labels['org.qubership.observability.config-sha1']
             == auth_file.stat.checksum
         quiet: true
+
+    - name: Read the copy of the vmauth key
+      ansible.builtin.stat:
+        path: /etc/observability/vmauth/tls.key
+      register: vmauth_key
+
+    - name: Check that vmauth uses a private copy of the key
+      ansible.builtin.assert:
+        that:
+          - vmauth_key.stat.exists
+          - vmauth_key.stat.mode == '0600'
+          - "'-tlsKeyFile=/etc/vmauth/tls.key' in (vmauth_container.stdout | from_json | first).Config.Cmd"
+        quiet: true
+      when: observability_tls_cert_source | default('none') != 'none'
 
     - name: Read the compose projects
       ansible.builtin.command: docker compose ls --format json

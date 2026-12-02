@@ -75,6 +75,9 @@ provisioner:
       podman_hosts:
         observability_container_runtime: podman
         observability_container_network_mode: host
+        # An absolute limit replaces the percentage, which VictoriaLogs rejects together with it.
+        victorialogs_extra_args:
+          - -retention.maxDiskSpaceUsageBytes=10GiB
     host_vars:
       vl-containers-docker:
         observability_tls_cert_source: selfsigned

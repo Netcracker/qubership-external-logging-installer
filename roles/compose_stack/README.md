@@ -67,7 +67,8 @@ The role maps the keys to the compose format:
 | `run_container` key | Compose key |
 | --- | --- |
 | `name` | Service name and `container_name` |
-| `image`, `command`, `entrypoint`, `ports`, `volumes`, `user`, `read_only`, `tmpfs`, `privileged`, `labels`, `healthcheck`, `network_mode` | Same name |
+| `image`, `command`, `entrypoint`, `ports`, `user`, `read_only`, `tmpfs`, `privileged`, `labels`, `healthcheck`, `network_mode` | Same name |
+| `volumes` | Same name. Host bind mounts only, such as `/var/lib/app:/data:z`: the compose file declares no named volumes, so Compose rejects `name:/data` |
 | `restart_policy` | `restart` |
 | `security_opts` | `security_opt` |
 | `env` | `environment`, with every value as a string |

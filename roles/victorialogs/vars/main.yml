@@ -29,7 +29,12 @@ victorialogs_container: >-
          '-httpListenAddr=' ~ ((victorialogs_listen_address ~ ':' ~ victorialogs_port)
                                if victorialogs_host_network else ':9428'),
          '-retentionPeriod=' ~ victorialogs_retention_period,
-         '-retention.maxDiskUsagePercent=' ~ victorialogs_retention_max_disk_usage_percent,
+       ]
+       + (['-retention.maxDiskUsagePercent=' ~ victorialogs_retention_max_disk_usage_percent]
+          if victorialogs_retention_max_disk_usage_percent | int > 0
+             and victorialogs_extra_args | select('match', '^-+retention[.]maxDiskSpaceUsageBytes=') | list | length == 0
+          else [])
+       + [
          '-storage.minFreeDiskSpaceBytes=' ~ victorialogs_min_free_disk_space,
          '-maxConcurrentInserts=' ~ victorialogs_max_concurrent_inserts,
          '-insert.maxQueueDuration=' ~ victorialogs_insert_max_queue_duration,

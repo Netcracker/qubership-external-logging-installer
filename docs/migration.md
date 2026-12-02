@@ -24,12 +24,18 @@ Before the first run on a host that the VictoriaLogs playbooks installed:
    the older data when VictoriaLogs starts, so set `victorialogs_retention_period: "12"` if you rely on that data.
    VictoriaLogs also drops the oldest partitions when the storage volume is more than 80% full, which
    `vl-compose.yaml` did and `vl-individual.yaml` did not. Raise `victorialogs_retention_max_disk_usage_percent` to
-   keep data on a fuller volume.
+   keep data on a fuller volume. An absolute limit in `vlsingle_extra_args`, `-retention.maxDiskSpaceUsageBytes`,
+   replaces the percentage: VictoriaLogs rejects both, so the role leaves the percentage out.
 3. Set `vmauth_password`. The old default user `admin` with password `admin` is gone; the role stops without a
    password. To keep the old credentials for the agents, set `vmauth_password: admin`, and change it afterwards.
 4. Set `observability_tls_cert_source: selfsigned`, or another source, to keep HTTPS. The VictoriaLogs playbooks
    defaulted to a self-signed certificate; the collection defaults to none.
-5. Remove the old containers, because the new ones use the same ports:
+5. Check the image versions. The roles pass flags that older images reject at startup, such as
+   `-retention.maxDiskUsagePercent` and `-maxQueueDuration`, and the inventory may still pin an old version with
+   `vlsingle_version`, `vmalert_version`, `vmauth_version`, or a tagged image name. Remove those pins to run the
+   versions the collection is tested with, or check that each pinned version has every flag in the role defaults.
+   Do this before the next step, so the new containers start where the old ones stop.
+6. Remove the old containers, because the new ones use the same ports:
 
    ```bash
    # After vl-compose.yaml
