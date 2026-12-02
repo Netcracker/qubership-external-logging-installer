@@ -17,6 +17,11 @@ Graylog's load balancer status through nginx; MongoDB and OpenSearch need checks
 host and nginx listening for HTTPS on `127.0.0.1:443`, and it gives up after 5 seconds, within the default
 `keepalived_check_timeout`. How fast the VIP moves depends on `keepalived_check_interval` and `keepalived_check_fall`.
 
+The script sends no credentials, so `/api/system/lbstatus` must answer `ALIVE` without authentication. With
+`graylog_auth_proxy_enabled: true`, nginx passes every request through the auth proxy, which answers 401, and no node
+can hold the VIP. In that setup, supply your own `keepalived_check_script` that the proxy lets through, such as one that
+authenticates as a technical user from a file only root can read.
+
 | Variable | Default | Description |
 | --- | --- | --- |
 | `observability_vip` | required | Virtual IPv4 address. |
