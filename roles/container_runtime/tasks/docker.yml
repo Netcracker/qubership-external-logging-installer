@@ -2,6 +2,12 @@
 - name: Write the Docker daemon config
   when: container_runtime_docker_configure | bool
   block:
+    - name: Check for the Docker config directory
+      ansible.builtin.stat:
+        path: /etc/docker
+      register: container_runtime_docker_dir
+
+    # An existing directory keeps its owner and mode: a host may keep it private.
     - name: Create the Docker config directory
       ansible.builtin.file:
         path: /etc/docker
@@ -9,6 +15,7 @@
         owner: root
         group: root
         mode: "0755"
+      when: not container_runtime_docker_dir.stat.exists
 
     # The role owns the whole file: keys that it stops setting disappear on the next run.
     - name: Write daemon.json
