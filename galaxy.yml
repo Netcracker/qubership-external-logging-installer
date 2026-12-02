@@ -7,13 +7,14 @@ authors:
   - Qubership contributors
 description: >-
   Roles and playbooks that deploy logging and monitoring components on virtual machines: Graylog with OpenSearch and
-  MongoDB, log agents, and Prometheus exporters.
+  MongoDB, VictoriaLogs, log agents, and Prometheus exporters.
 license:
   - Apache-2.0
 tags:
   - logging
   - monitoring
   - graylog
+  - victorialogs
   - opensearch
   - fluentbit
   - prometheus

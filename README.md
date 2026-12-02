@@ -205,6 +205,8 @@ For complete configuration reference, see [docs/installation.md](docs/installati
 * [🔐 MongoDB Authentication](docs/mongodb_authentication.md) - Database security setup
 * [🔍 Observability](docs/observability.md) - Monitoring and metrics configuration
 * [🔑 Password Change Guide](docs/password-change-guide.md) - Security management
+* [VictoriaLogs](docs/victorialogs.md) - Single-node VictoriaLogs with vmalert and vmauth
+* [Migration Guide](docs/migration.md) - Upgrading from the earlier installers and renamed variables
 
 ## Architecture
 

@@ -26,6 +26,15 @@ All notable changes to this project are documented in this file. The format foll
     behind.
   - `keepalived` holds a virtual IP with VRRP, over multicast or unicast, and takes a health check from each stack.
 - The collection depends on `containers.podman` 1.16.4 or later.
+- `playbooks/victorialogs.yml` deploys single-node VictoriaLogs with vmalert and vmauth on the `victorialogs`
+  inventory group, on Docker or Podman. `victorialogs_deploy_mode: compose` runs the same containers as one Docker
+  Compose project. It replaces the internal VictoriaLogs playbooks; see `docs/migration.md` for the upgrade steps.
+- The `victorialogs`, `vmalert`, and `vmauth` roles run on the shared roles. vmauth requires a password and serves
+  HTTPS with the `host_prepare` certificate. VictoriaLogs and vmalert publish their ports on the loopback interface.
+- `compose_stack` runs a list of component roles as one compose project per host. Each component provides
+  `tasks_from: compose_service`.
+- `observability_container_network_mode` runs the VictoriaLogs components in the `bridge` or `host` network.
+- `docs/migration.md` lists every renamed variable with its replacement.
 
 ### Changed
 
