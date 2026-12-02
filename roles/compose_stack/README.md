@@ -1,0 +1,79 @@
+# compose_stack
+
+Runs the components of a stack as one Docker Compose project per host. Each component role describes its container
+once, and both deploy modes run that same definition: `container_runtime`'s `run_container` in containers mode, and
+this role in compose mode.
+
+```yaml
+- ansible.builtin.include_role:
+    name: qubership.observability.compose_stack
+  vars:
+    compose_stack_project: victorialogs
+    compose_stack_components: [victorialogs, vmalert, vmauth]
+```
+
+Run `host_prepare` and `container_runtime` first: the role uses the registry login, the daemon config, and the
+`network` entry point of `container_runtime`.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `compose_stack_project` | required | Compose project name: lowercase letters, digits, dashes, and underscores. |
+| `compose_stack_components` | required | Component roles, in start order. Each role provides `tasks_from: compose_service`. |
+| `compose_stack_dir` | `<observability_config_dir>/compose/<project>` | Directory of `compose.yml` on the host. |
+| `compose_stack_install` | `container_runtime_install` | Install the Docker Compose plugin: `docker-compose-v2` on Ubuntu and Debian, `docker-compose-plugin` from the Docker repository on RHEL-like hosts. |
+| `compose_stack_wait_timeout` | `120` | Seconds that `up` waits for the services to run. |
+| `compose_stack_default_restart_policy` | `always` | Restart policy of a service that sets none. |
+| `compose_stack_default_security_opts` | `[no-new-privileges]` | Security options of a service that sets none. |
+
+Compose mode supports Docker only. On a Podman host the role stops; deploy in containers mode there, which runs the
+same containers.
+
+## What a run does
+
+1. Checks for the `docker compose` plugin, and installs it when `compose_stack_install` is true.
+2. Sets `compose_stack_services` to an empty list and calls `tasks_from: compose_service` of each component.
+3. Creates the networks that the services join with `container_runtime`, the same way as containers mode. The
+   compose file lists them as external.
+4. Writes `compose.yml` with mode `0640`, because service environments can hold secrets.
+5. Runs `docker compose up` with `remove_orphans`, so a component removed from the list stops. `up` recreates a
+   service whose definition changed.
+6. Restarts the services that report changed config files.
+
+## The `compose_service` contract
+
+A component role that supports compose mode has `tasks/compose_service.yml`. It must:
+
+1. Do everything the container needs on the host before it starts: checks, directories, and config files. Share
+   these tasks with containers mode, usually as `tasks/config.yml`.
+2. Append one container definition to `compose_stack_services`, and change nothing else:
+
+   ```yaml
+   - name: Add VictoriaLogs to the compose services
+     ansible.builtin.set_fact:
+       compose_stack_services: "{{ compose_stack_services + [victorialogs_container] }}"
+   ```
+
+3. Not start, stop, or pull anything.
+
+The definition is the `container_runtime_container` dict of `run_container`, so the role passes the same variable in
+containers mode. Set `restart: true` in it when a config file that the container reads has changed. A role may add
+more than one service.
+
+The role maps the keys to the compose format:
+
+| `run_container` key | Compose key |
+| --- | --- |
+| `name` | Service name and `container_name` |
+| `image`, `command`, `entrypoint`, `ports`, `volumes`, `user`, `read_only`, `tmpfs`, `privileged`, `labels`, `healthcheck`, `network_mode` | Same name |
+| `restart_policy` | `restart` |
+| `security_opts` | `security_opt` |
+| `env` | `environment`, with every value as a string |
+| `capabilities` | `cap_add` |
+| `etc_hosts` | `extra_hosts` |
+| `ulimits` | `ulimits`: `"nofile:1024:2048"` becomes `nofile: {soft: 1024, hard: 2048}` |
+| `networks` | `networks`, with each network's `aliases` |
+| `depends_on` | Same name. `run_container` ignores it |
+| `restart` | Restart after `up`, as described above |
+
+`run_container` ignores keys it does not know, so `depends_on` is safe in both modes. Keys outside the table, such as
+`pull` and `wait`, apply only in containers mode.

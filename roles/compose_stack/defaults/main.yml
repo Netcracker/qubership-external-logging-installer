@@ -1,0 +1,27 @@
+---
+# Compose project name. It names the directory of the compose file and prefixes nothing else: every service sets its
+# container name. Required.
+compose_stack_project: ""
+
+# Component roles of the stack, in start order, such as [victorialogs, vmalert, vmauth]. Each role provides
+# tasks_from: compose_service. See README.md for the contract.
+compose_stack_components: []
+
+# Directory of the compose file on the host.
+compose_stack_dir: >-
+  {{ (observability_config_dir | default('/etc/observability')) ~ '/compose/' ~ compose_stack_project }}
+
+# Container engine. Compose mode supports Docker only; run Podman hosts in containers mode.
+compose_stack_engine: "{{ observability_container_runtime | default(vl_container_runtime | default('docker')) }}"
+
+# Install the Docker Compose plugin from the distribution packages: docker-compose-v2 on Ubuntu and Debian,
+# docker-compose-plugin from the Docker repository on RHEL-like hosts. Follows container_runtime_install.
+compose_stack_install: "{{ container_runtime_install | default(false) }}"
+
+# Seconds that `up` waits for the services to run.
+compose_stack_wait_timeout: 120
+
+# Defaults for every service, the same as container_runtime's run_container defaults.
+compose_stack_default_restart_policy: always
+compose_stack_default_security_opts:
+  - no-new-privileges

@@ -1,0 +1,104 @@
+---
+- name: Check the compose stack settings
+  ansible.builtin.assert:
+    that:
+      - compose_stack_project is match('^[a-z0-9][a-z0-9_-]*$')
+      - compose_stack_components is sequence and compose_stack_components is not string
+      - compose_stack_components | length > 0
+    fail_msg: >-
+      compose_stack_project must be a compose project name (lowercase letters, digits, dashes, and underscores), and
+      compose_stack_components a nonempty list of role names.
+    quiet: true
+
+- name: Stop on Podman
+  ansible.builtin.assert:
+    that:
+      - compose_stack_engine == 'docker'
+    fail_msg: >-
+      Compose mode supports Docker only, and the container engine is {{ compose_stack_engine }}. Deploy in containers
+      mode on Podman hosts: the components run the same containers there.
+    quiet: true
+
+- name: Install the Docker Compose plugin
+  ansible.builtin.package:
+    name: "{{ compose_stack_packages[ansible_facts['os_family']] }}"
+    state: present
+  when: compose_stack_install | bool
+
+- name: Check the Docker Compose plugin
+  ansible.builtin.command: docker compose version
+  register: compose_stack_version
+  changed_when: false
+  failed_when: false
+
+- name: Stop when the Docker Compose plugin is missing
+  ansible.builtin.fail:
+    msg: >-
+      `docker compose version` failed: {{ compose_stack_version.stderr | default('', true) | trim }}. Install the
+      Docker Compose plugin (docker-compose-v2 on Ubuntu, docker-compose-plugin from the Docker repository), or set
+      compose_stack_install to true.
+  when: compose_stack_version.rc != 0
+
+- name: Start an empty service list
+  ansible.builtin.set_fact:
+    compose_stack_services: []
+
+- name: Collect the services of the components
+  ansible.builtin.include_role:
+    name: "{{ compose_stack_component }}"
+    tasks_from: compose_service
+  loop: "{{ compose_stack_components }}"
+  loop_control:
+    loop_var: compose_stack_component
+
+- name: Check the service definitions
+  ansible.builtin.assert:
+    that:
+      - compose_stack_services | map(attribute='name', default='') | select | list | length
+        == compose_stack_services | length
+      - compose_stack_services | map(attribute='image', default='') | select | list | length
+        == compose_stack_services | length
+      - compose_stack_services | map(attribute='name') | unique | list | length == compose_stack_services | length
+    fail_msg: >-
+      Every compose service needs a `name` and an `image`, and the names must be unique. The services:
+      {{ compose_stack_services | map(attribute='name', default='?') | join(', ') }}.
+    quiet: true
+
+- name: Create the networks of the stack
+  ansible.builtin.include_role:
+    name: container_runtime
+    tasks_from: network
+  vars:
+    container_runtime_networks: "{{ compose_stack_networks }}"
+  when: compose_stack_networks | length > 0
+
+- name: Create the compose directory
+  ansible.builtin.file:
+    path: "{{ compose_stack_dir }}"
+    state: directory
+    mode: "0750"
+
+# The file can hold secrets from the services' environment.
+- name: Write the compose file
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ compose_stack_dir }}/compose.yml"
+    mode: "0640"
+  register: compose_stack_file
+
+- name: Start the stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ compose_stack_dir }}"
+    state: present
+    remove_orphans: true
+    wait: true
+    wait_timeout: "{{ compose_stack_wait_timeout | int }}"
+  register: compose_stack_up
+
+# `up` recreates a service whose definition changed, but not one whose mounted config files changed.
+- name: Restart the services whose config changed
+  community.docker.docker_compose_v2:
+    project_src: "{{ compose_stack_dir }}"
+    state: restarted
+    services: "{{ compose_stack_restart_services }}"
+  when: compose_stack_restart_services | length > 0

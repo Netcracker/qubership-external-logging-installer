@@ -1,0 +1,14 @@
+---
+compose_stack_packages:
+  Debian: [docker-compose-v2]
+  RedHat: [docker-compose-plugin]
+
+# Networks that the services join. container_runtime creates them, and the compose file lists them as external, so
+# both deploy modes use the same networks.
+compose_stack_networks: >-
+  {{ compose_stack_services | selectattr('networks', 'defined') | map(attribute='networks') | flatten
+     | map(attribute='name') | unique | list }}
+
+compose_stack_restart_services: >-
+  {{ compose_stack_services | selectattr('restart', 'defined') | selectattr('restart') | map(attribute='name')
+     | list }}
