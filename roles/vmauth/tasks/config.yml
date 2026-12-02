@@ -1,0 +1,49 @@
+---
+- name: Check the vmauth settings
+  ansible.builtin.assert:
+    that:
+      - vmauth_network_mode in ['bridge', 'host']
+      - vmauth_config is mapping
+      - vmauth_config.users | default([]) | length > 0 or vmauth_config.unauthorized_user is defined
+      - >-
+        vmauth_config.users | default([]) | selectattr('password', 'defined')
+        | selectattr('password', 'in', ['', none]) | list | length == 0
+    fail_msg: >-
+      Set vmauth_password, or give every user in vmauth_config a password. vmauth_config needs users or
+      unauthorized_user, and observability_container_network_mode must be bridge or host.
+    quiet: true
+
+- name: Check the vmauth certificate
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: vmauth_tls_stat
+  loop: ["{{ vmauth_tls_cert_file }}", "{{ vmauth_tls_key_file }}"]
+  when: vmauth_tls | bool
+
+- name: Stop when the vmauth certificate is missing
+  ansible.builtin.fail:
+    msg: >-
+      vmauth_tls is on, but {{ item.item }} does not exist. Set observability_tls_cert_source so that host_prepare
+      creates the certificate, point vmauth_tls_cert_file and vmauth_tls_key_file at existing files, or set vmauth_tls
+      to false.
+  loop: "{{ vmauth_tls_stat.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item | default('') }}"
+  when:
+    - item.stat is defined
+    - not item.stat.exists
+
+- name: Create the vmauth config directory
+  ansible.builtin.file:
+    path: "{{ vmauth_config_dir }}"
+    state: directory
+    mode: "0750"
+
+# The file holds passwords.
+- name: Write the vmauth config
+  ansible.builtin.template:
+    src: auth.yml.j2
+    dest: "{{ vmauth_config_dir }}/auth.yml"
+    mode: "0640"
+  register: vmauth_config_result
+  no_log: true

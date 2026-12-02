@@ -1,0 +1,19 @@
+---
+# Runs VictoriaLogs as a container. For a compose deployment, compose_stack calls tasks_from: compose_service.
+- name: Prepare VictoriaLogs
+  ansible.builtin.import_tasks: config.yml
+
+- name: Create the VictoriaLogs network
+  ansible.builtin.include_role:
+    name: container_runtime
+    tasks_from: network
+  vars:
+    container_runtime_networks: ["{{ victorialogs_network }}"]
+  when: not victorialogs_host_network
+
+- name: Run the VictoriaLogs container
+  ansible.builtin.include_role:
+    name: container_runtime
+    tasks_from: run_container
+  vars:
+    container_runtime_container: "{{ victorialogs_container }}"

@@ -1,0 +1,9 @@
+---
+# Entry point for compose_stack. See roles/compose_stack/README.md for the contract.
+- name: Prepare vmauth
+  ansible.builtin.import_tasks: config.yml
+
+- name: Add vmauth to the compose services
+  # The compose_service contract appends to compose_stack_services, the list that compose_stack owns.
+  ansible.builtin.set_fact:  # noqa: var-naming[no-role-prefix]
+    compose_stack_services: "{{ compose_stack_services + [vmauth_container] }}"

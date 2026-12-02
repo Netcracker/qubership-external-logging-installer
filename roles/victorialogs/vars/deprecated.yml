@@ -1,0 +1,18 @@
+---
+# Old variable names that defaults/main.yml still reads. host_prepare warns when the inventory sets one.
+victorialogs_deprecated_variables:
+  vl_registry: { new: victorialogs_image, source: "V" }
+  vlsingle_image: { new: victorialogs_image, source: "V" }
+  vlsingle_version: { new: victorialogs_image, source: "V" }
+  vlsingle_container_name: { new: victorialogs_container_name, source: "V" }
+  vlsingle_network_mode: { new: observability_container_network_mode, source: "V" }
+  vl_network_name: { new: victorialogs_network, source: "V" }
+  vlsingle_http_port: { new: victorialogs_port, source: "V" }
+  vlsingle_data_dir: { new: victorialogs_storage_dir, source: "V" }
+  vlsingle_retention_period: { new: victorialogs_retention_period, source: "V" }
+  vlsingle_min_free_disk_space_bytes: { new: victorialogs_min_free_disk_space, source: "V" }
+  vlsingle_max_concurrent_inserts: { new: victorialogs_max_concurrent_inserts, source: "V" }
+  vlsingle_insert_max_queue_duration: { new: victorialogs_insert_max_queue_duration, source: "V" }
+  vlsingle_search_max_queue_duration: { new: victorialogs_search_max_queue_duration, source: "V" }
+  vlsingle_extra_args: { new: victorialogs_extra_args, source: "V" }
+  vlsingle_env: { new: victorialogs_env, source: "V" }

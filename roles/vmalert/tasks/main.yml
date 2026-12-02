@@ -1,0 +1,19 @@
+---
+# Runs vmalert as a container. For a compose deployment, compose_stack calls tasks_from: compose_service.
+- name: Prepare vmalert
+  ansible.builtin.import_tasks: config.yml
+
+- name: Create the vmalert network
+  ansible.builtin.include_role:
+    name: container_runtime
+    tasks_from: network
+  vars:
+    container_runtime_networks: ["{{ vmalert_network }}"]
+  when: not vmalert_host_network
+
+- name: Run the vmalert container
+  ansible.builtin.include_role:
+    name: container_runtime
+    tasks_from: run_container
+  vars:
+    container_runtime_container: "{{ vmalert_container }}"

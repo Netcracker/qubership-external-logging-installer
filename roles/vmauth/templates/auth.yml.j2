@@ -1,0 +1,3 @@
+# {{ ansible_managed }}
+# See https://docs.victoriametrics.com/victoriametrics/vmauth/
+{{ vmauth_config | to_nice_yaml(indent=2) }}

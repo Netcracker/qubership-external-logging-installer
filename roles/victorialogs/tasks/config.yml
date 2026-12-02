@@ -1,0 +1,43 @@
+---
+# Steps that both deploy modes share: checks, directories, and config files.
+- name: Check the VictoriaLogs settings
+  ansible.builtin.assert:
+    that:
+      - victorialogs_network_mode in ['bridge', 'host']
+      - victorialogs_extra_args is sequence and victorialogs_extra_args is not string
+      - victorialogs_env is mapping
+    fail_msg: >-
+      observability_container_network_mode must be bridge or host, victorialogs_extra_args a list, and
+      victorialogs_env a mapping.
+    quiet: true
+
+- name: Find VictoriaLogs data from the VictoriaLogs playbooks
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+  register: victorialogs_legacy_stat
+  loop: "{{ victorialogs_legacy_data }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: victorialogs_check_legacy_data | bool
+
+# The new default would start VictoriaLogs with empty storage next to the old data.
+- name: Stop when earlier VictoriaLogs data would be left behind
+  ansible.builtin.fail:
+    msg: >-
+      {{ item.item.path }} exists, so {{ item.item.installer }} installed this host, but victorialogs_storage_dir is
+      {{ victorialogs_storage_dir }}. A run would start VictoriaLogs with empty storage. Set victorialogs_storage_dir
+      to {{ item.item.path }} to keep the data, or set victorialogs_check_legacy_data to false after moving it. See
+      docs/migration.md for the other steps, such as removing the old containers.
+  loop: "{{ victorialogs_legacy_stat.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+  when:
+    - item.stat is defined
+    - item.stat.exists
+    - victorialogs_storage_dir | regex_replace('/+$', '') != item.item.path
+
+- name: Create the VictoriaLogs storage directory
+  ansible.builtin.file:
+    path: "{{ victorialogs_storage_dir }}"
+    state: directory
+    mode: "0750"

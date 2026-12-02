@@ -1,0 +1,30 @@
+---
+vmalert_host_network: "{{ vmalert_network_mode == 'host' }}"
+vmalert_container_config_dir: /etc/vmalert
+
+# The rule directory is mounted, not the file: a mounted file keeps the old content when the file on the host is
+# replaced.
+vmalert_container: >-
+  {{ {
+       'name': vmalert_container_name,
+       'image': vmalert_image,
+       'command': [
+         '-rule=' ~ vmalert_container_config_dir ~ '/rules.yml',
+         '-datasource.url=' ~ vmalert_datasource_url,
+         '-rule.defaultRuleType=' ~ vmalert_default_rule_type,
+         '-httpListenAddr=' ~ ((vmalert_listen_address ~ ':' ~ vmalert_port) if vmalert_host_network else ':8880'),
+         '-evaluationInterval=' ~ vmalert_evaluation_interval,
+       ]
+       + (['-notifier.url=' ~ vmalert_notifier_url] if vmalert_notifier_url | length > 0
+          else ['-notifier.blackhole'])
+       + (['-remoteWrite.url=' ~ vmalert_remote_write_url, '-remoteRead.url=' ~ vmalert_remote_write_url]
+          if vmalert_remote_write_url | length > 0 else [])
+       + (['-external.url=' ~ vmalert_external_url] if vmalert_external_url | length > 0 else [])
+       + vmalert_extra_args,
+       'volumes': [vmalert_config_dir ~ ':' ~ vmalert_container_config_dir ~ ':ro,z'],
+       'env': vmalert_env,
+       'restart': vmalert_rules_result is changed,
+     } | combine({'network_mode': 'host'} if vmalert_host_network else {
+       'networks': [{'name': vmalert_network}],
+       'ports': [vmalert_listen_address ~ ':' ~ vmalert_port ~ ':8880'],
+     }) }}

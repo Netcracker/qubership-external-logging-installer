@@ -15,9 +15,6 @@ host_prepare_legacy_data:
   - path: /srv/docker/graylog/graylog/config/graylog.conf
     data_dir: /srv/docker/graylog
     installer: the internal logging installer
-  - path: /var/lib/vl
-    data_dir: /var/lib/vl
-    installer: the VictoriaLogs playbooks
 
 host_prepare_chrony:
   Debian: { config: /etc/chrony/chrony.conf, service: chrony }

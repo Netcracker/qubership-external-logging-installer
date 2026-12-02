@@ -1,0 +1,36 @@
+---
+# Path of the data inside the container.
+victorialogs_container_storage_path: /victoria-logs-data
+
+victorialogs_host_network: "{{ victorialogs_network_mode == 'host' }}"
+
+# Data that the VictoriaLogs playbooks left in their default locations.
+victorialogs_legacy_data:
+  - path: /var/lib/vl/vlsingle/data
+    installer: vl-compose.yaml of the VictoriaLogs playbooks
+  - path: /var/lib/vlsingle/data
+    installer: vl-individual.yaml of the VictoriaLogs playbooks
+
+# The container definition in the format of container_runtime's run_container. compose_stack reads the same
+# definition, so both deploy modes run the same container.
+victorialogs_container: >-
+  {{ {
+       'name': victorialogs_container_name,
+       'image': victorialogs_image,
+       'command': [
+         '-storageDataPath=' ~ victorialogs_container_storage_path,
+         '-httpListenAddr=' ~ ((victorialogs_listen_address ~ ':' ~ victorialogs_port)
+                               if victorialogs_host_network else ':9428'),
+         '-retentionPeriod=' ~ victorialogs_retention_period,
+         '-retention.maxDiskUsagePercent=' ~ victorialogs_retention_max_disk_usage_percent,
+         '-storage.minFreeDiskSpaceBytes=' ~ victorialogs_min_free_disk_space,
+         '-maxConcurrentInserts=' ~ victorialogs_max_concurrent_inserts,
+         '-insert.maxQueueDuration=' ~ victorialogs_insert_max_queue_duration,
+         '-search.maxQueueDuration=' ~ victorialogs_search_max_queue_duration,
+       ] + victorialogs_extra_args,
+       'volumes': [victorialogs_storage_dir ~ ':' ~ victorialogs_container_storage_path ~ ':z'],
+       'env': victorialogs_env,
+     } | combine({'network_mode': 'host'} if victorialogs_host_network else {
+       'networks': [{'name': victorialogs_network}],
+       'ports': [victorialogs_listen_address ~ ':' ~ victorialogs_port ~ ':9428'],
+     }) }}

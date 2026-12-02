@@ -1,0 +1,63 @@
+---
+# Image reference, registry included. The old vl_registry and vmauth_version still build the reference.
+vmauth_image: >-
+  {{ (vl_registry ~ '/' if vl_registry | default('', true) | length > 0 else '')
+     ~ 'docker.io/victoriametrics/vmauth:' ~ vmauth_version | default('v1.157.0') }}
+
+vmauth_container_name: vmauth
+
+# bridge or host, as for victorialogs_network_mode. vmauth joins vmauth_network in bridge mode.
+vmauth_network_mode: "{{ observability_container_network_mode | default('bridge') }}"
+vmauth_network: "{{ vl_network_name | default('victorialogs') }}"
+
+# Address and port that clients use, such as log agents and Grafana.
+vmauth_listen_address: 0.0.0.0
+vmauth_port: "{{ vmauth_http_port | default(8427) }}"
+
+# Directory on the host for auth.yml.
+vmauth_config_dir: >-
+  {{ vmauth_config_host_dir | default((observability_config_dir | default('/etc/observability')) ~ '/vmauth') }}
+
+# Backend that the default users reach. The default is VictoriaLogs on the same host: the victorialogs container in
+# bridge mode, its loopback port in host mode. Set it when the backend runs elsewhere or under another name.
+vmauth_backend_url: >-
+  {{ 'http://victorialogs:9428' if vmauth_network_mode == 'bridge'
+     else 'http://127.0.0.1:' ~ (victorialogs_port | default(9428)) }}
+
+# The default user. Set the password; keep it in a vault.
+vmauth_username: admin
+vmauth_password: ""
+
+# The whole auth.yml content, see the vmauth documentation. The default has one user for the backend.
+# One user shares one concurrency budget, so a query burst can starve ingestion. To separate them, list an ingestion
+# user and a query user, each with its own max_concurrent_requests.
+vmauth_config:
+  users:
+    - username: "{{ vmauth_username }}"
+      password: "{{ vmauth_password }}"
+      url_prefix: "{{ vmauth_backend_url }}"
+
+# Concurrency limits. vmauth_max_queue_duration must stay above victorialogs_insert_max_queue_duration, or vmauth
+# gives up on requests that VictoriaLogs still holds in its queue. The per-user default is twice the VictoriaLogs
+# default of 4 inserts per CPU.
+vmauth_max_concurrent_requests: 1000
+vmauth_max_concurrent_per_user_requests: "{{ (ansible_facts['processor_vcpus'] | default(4) | int) * 8 }}"
+vmauth_max_queue_duration: 60s
+# Idle keep-alive connections to the backend. Raise it with the concurrency limits, or vmauth opens a new connection
+# per request once the pool runs out.
+vmauth_max_idle_conns_per_backend: "{{ (vmauth_max_concurrent_per_user_requests | int) * 2 }}"
+
+# Serve HTTPS with the host certificate from host_prepare. On by default when observability_tls_cert_source is set.
+vmauth_tls: >-
+  {{ global_enable_ssl | default((observability_tls_cert_source | default(global_ssl_cert_source | default('none')))
+     != 'none') | bool }}
+vmauth_tls_cert_file: >-
+  {{ (observability_config_dir | default('/etc/observability')) ~ '/tls/'
+     ~ (ansible_host | default(inventory_hostname)) ~ '.crt' }}
+vmauth_tls_key_file: "{{ vmauth_tls_cert_file | regex_replace('[.]crt$', '.key') }}"
+
+# More command-line flags. A flag given twice takes the last value.
+vmauth_extra_args: []
+
+# Environment variables of the container.
+vmauth_env: {}

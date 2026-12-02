@@ -1,0 +1,30 @@
+---
+vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
+vmauth_container_config_dir: /etc/vmauth
+# The certificate directories are mounted, not the files: a mounted file keeps the old content when the file on the
+# host is replaced. vmauth reads the certificate files again every second, so a renewed certificate needs no restart.
+
+vmauth_container: >-
+  {{ {
+       'name': vmauth_container_name,
+       'image': vmauth_image,
+       'command': [
+         '-auth.config=' ~ vmauth_container_config_dir ~ '/auth.yml',
+         '-httpListenAddr=' ~ ((vmauth_listen_address ~ ':' ~ vmauth_port) if vmauth_host_network else ':8427'),
+         '-maxConcurrentRequests=' ~ vmauth_max_concurrent_requests,
+         '-maxConcurrentPerUserRequests=' ~ vmauth_max_concurrent_per_user_requests,
+         '-maxQueueDuration=' ~ vmauth_max_queue_duration,
+         '-maxIdleConnsPerBackend=' ~ vmauth_max_idle_conns_per_backend,
+       ]
+       + (['-tls', '-tlsCertFile=/etc/vmauth-tls/cert/' ~ vmauth_tls_cert_file | basename,
+           '-tlsKeyFile=/etc/vmauth-tls/key/' ~ vmauth_tls_key_file | basename] if vmauth_tls | bool else [])
+       + vmauth_extra_args,
+       'volumes': [vmauth_config_dir ~ ':' ~ vmauth_container_config_dir ~ ':ro,z']
+       + ([vmauth_tls_cert_file | dirname ~ ':/etc/vmauth-tls/cert:ro,z',
+           vmauth_tls_key_file | dirname ~ ':/etc/vmauth-tls/key:ro,z'] if vmauth_tls | bool else []),
+       'env': vmauth_env,
+       'restart': vmauth_config_result is changed,
+     } | combine({'network_mode': 'host'} if vmauth_host_network else {
+       'networks': [{'name': vmauth_network}],
+       'ports': [vmauth_listen_address ~ ':' ~ vmauth_port ~ ':8427'],
+     }) }}

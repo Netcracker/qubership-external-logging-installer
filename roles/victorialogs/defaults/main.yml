@@ -1,0 +1,60 @@
+---
+# Image reference, registry included. For a mirror, name it here, such as
+# registry.example.com/victoriametrics/victoria-logs:v1.55.0. The old vl_registry, vlsingle_image, and
+# vlsingle_version still build the reference.
+victorialogs_image: >-
+  {{ (vl_registry ~ '/' if vl_registry | default('', true) | length > 0 else '')
+     ~ (vlsingle_image | default('docker.io/victoriametrics/victoria-logs'))
+     ~ ('' if vlsingle_image | default('') is search(':') else ':' ~ vlsingle_version | default('v1.55.0')) }}
+
+victorialogs_container_name: "{{ vlsingle_container_name | default('victorialogs') }}"
+
+# bridge runs the container on victorialogs_network and publishes the port on victorialogs_listen_address.
+# host runs it in the host network namespace, listening on victorialogs_listen_address.
+victorialogs_network_mode: >-
+  {{ observability_container_network_mode | default(vlsingle_network_mode | default('bridge')) }}
+victorialogs_network: "{{ vl_network_name | default('victorialogs') }}"
+
+# Address and port of the HTTP API on the host. The API has no authentication, so the default keeps it on the
+# loopback interface: clients reach VictoriaLogs through vmauth. Set 0.0.0.0 to expose it on every interface.
+victorialogs_listen_address: 127.0.0.1
+victorialogs_port: "{{ vlsingle_http_port | default(9428) }}"
+
+# Directory on the host for the log data.
+victorialogs_storage_dir: >-
+  {{ vlsingle_data_dir | default((observability_data_dir | default(global_data_dir | default('/var/lib/observability',
+     true), true)) ~ '/victorialogs/data') }}
+
+# Logs older than this are deleted. Accepts a number of months or a duration such as 30d or 1y.
+# Lowering the value deletes the older data on the next start.
+victorialogs_retention_period: "{{ vlsingle_retention_period | default('30d') }}"
+
+# Disk usage of the storage volume at which VictoriaLogs drops the oldest partitions, in percent.
+victorialogs_retention_max_disk_usage_percent: 80
+
+# Free disk space below which VictoriaLogs switches to read-only mode and rejects new logs. The upstream default of
+# 10MB leaves no room for background merges and startup cleanup, and a full disk keeps VictoriaLogs from starting
+# until you free space by hand. Keep it below the space that victorialogs_retention_max_disk_usage_percent leaves
+# free, or VictoriaLogs turns read-only before retention drops old partitions.
+victorialogs_min_free_disk_space: "{{ vlsingle_min_free_disk_space_bytes | default('5GiB') }}"
+
+# Ingestion and query concurrency. Keep them aligned with the vmauth limits:
+#   vmauth_max_concurrent_per_user_requests >= victorialogs_max_concurrent_inserts
+#   vmauth_max_queue_duration               >  victorialogs_insert_max_queue_duration
+# When vmauth admits more requests than VictoriaLogs inserts at once, the extra requests wait in the VictoriaLogs
+# queue while they hold a vmauth slot, and vmauth answers new ones with 429 Too Many Requests.
+# The upstream default of 2 per CPU assumes fast local clients. Agents that send compressed batches over a WAN hold a
+# slot longer, so the role starts at 4 per CPU.
+victorialogs_max_concurrent_inserts: >-
+  {{ vlsingle_max_concurrent_inserts | default((ansible_facts['processor_vcpus'] | default(4) | int) * 4) }}
+victorialogs_insert_max_queue_duration: "{{ vlsingle_insert_max_queue_duration | default('30s') }}"
+victorialogs_search_max_queue_duration: "{{ vlsingle_search_max_queue_duration | default('10s') }}"
+
+# More command-line flags, such as ["-loggerLevel=WARN"]. A flag given twice takes the last value.
+victorialogs_extra_args: "{{ vlsingle_extra_args | default([]) }}"
+
+# Environment variables of the container.
+victorialogs_env: "{{ vlsingle_env | default({}) }}"
+
+# Stop when data from the VictoriaLogs playbooks exists outside victorialogs_storage_dir.
+victorialogs_check_legacy_data: true
