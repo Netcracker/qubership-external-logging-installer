@@ -3,7 +3,7 @@
 # which conflicts with Docker CE, so it is only for hosts with the distribution's Docker.
 compose_stack_package: >-
   {{ 'docker-compose-v2'
-     if ansible_facts['os_family'] == 'Debian' and compose_stack_docker_ce.stdout | default('') != 'install ok installed'
+     if ansible_facts['os_family'] == 'Debian' and compose_stack_docker_ce.stdout | default('') is not search(' ok installed$')
      else 'docker-compose-plugin' }}
 
 # Networks that the services join. container_runtime creates them, and the compose file lists them as external, so

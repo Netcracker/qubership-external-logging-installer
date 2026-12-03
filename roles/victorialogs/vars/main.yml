@@ -20,6 +20,13 @@ victorialogs_legacy_data:
 # vmalert and vmauth reach VictoriaLogs by its `victorialogs` network alias, whatever the container name.
 # The container definition in the format of container_runtime's run_container. compose_stack reads the same
 # definition, so both deploy modes run the same container.
+# The last -retention.maxDiskSpaceUsageBytes in victorialogs_extra_args wins, as in VictoriaLogs. Zero, also as 0GiB,
+# turns the absolute limit off; no flag counts as zero.
+victorialogs_max_disk_space_zero: >-
+  {{ (victorialogs_extra_args | join(' ')
+      | regex_findall('(?:^| )-+retention[.]maxDiskSpaceUsageBytes[= ]+([^ ]+)') | last | default('0'))
+     is match('^0*([.]0*)?[A-Za-z]*$') }}
+
 victorialogs_container: >-
   {{ {
        'name': victorialogs_container_name,
@@ -32,8 +39,7 @@ victorialogs_container: >-
        ]
        + (['-retention.maxDiskUsagePercent=' ~ victorialogs_retention_max_disk_usage_percent]
           if victorialogs_retention_max_disk_usage_percent | int > 0
-             and victorialogs_extra_args | join(' ')
-                 is not search('(^| )-+retention[.]maxDiskSpaceUsageBytes[= ]+(?!0+( |$))[^ ]')
+             and victorialogs_max_disk_space_zero
           else [])
        + [
          '-storage.minFreeDiskSpaceBytes=' ~ victorialogs_min_free_disk_space,

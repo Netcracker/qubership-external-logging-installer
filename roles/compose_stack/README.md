@@ -30,7 +30,8 @@ same containers.
 
 ## What a run does
 
-1. Checks for the `docker compose` plugin, and installs it when it is missing and `compose_stack_install` is true.
+1. Checks for the `docker compose` plugin, and installs it when it is missing and `compose_stack_install` is true. The
+   role stops on a plugin older than 2.18.0, which `community.docker.docker_compose_v2` needs.
 2. Sets `compose_stack_services` to an empty list and calls `tasks_from: compose_service` of each component.
 3. Creates the networks that the services join with `container_runtime`, the same way as containers mode. The
    compose file lists them as external.

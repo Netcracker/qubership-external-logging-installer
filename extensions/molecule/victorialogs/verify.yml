@@ -165,10 +165,15 @@
     - name: Check the images
       ansible.builtin.assert:
         that:
-          - (container.stdout | from_json | first).Config.Image == defaults_victorialogs.victorialogs_default_image
-          - (vmalert_container.stdout | from_json | first).Config.Image == defaults_vmalert.vmalert_default_image
-          - (vmauth_container.stdout | from_json | first).Config.Image == defaults_vmauth.vmauth_default_image
+          - (container.stdout | from_json | first).Config.Image == expected.victorialogs
+          - (vmalert_container.stdout | from_json | first).Config.Image == expected.vmalert
+          - (vmauth_container.stdout | from_json | first).Config.Image == expected.vmauth
         quiet: true
+      vars:
+        expected: >-
+          {{ molecule_expected_images | default({'victorialogs': defaults_victorialogs.victorialogs_default_image,
+                                                 'vmalert': defaults_vmalert.vmalert_default_image,
+                                                 'vmauth': defaults_vmauth.vmauth_default_image}) }}
 
     # The certificate and key are copies in the config directory, so no other host directory is mounted.
     - name: Check the vmauth mounts
@@ -192,7 +197,7 @@
 
     - name: Read the copy of the vmauth key
       ansible.builtin.stat:
-        path: /etc/observability/vmauth/tls.key
+        path: /etc/observability/vmauth/vmauth-tls.key
       register: vmauth_key
 
     - name: Check that vmauth uses a private copy of the key
@@ -200,7 +205,7 @@
         that:
           - vmauth_key.stat.exists
           - vmauth_key.stat.mode == '0600'
-          - "'-tlsKeyFile=/etc/vmauth/tls.key' in (vmauth_container.stdout | from_json | first).Config.Cmd"
+          - "'-tlsKeyFile=/etc/vmauth/vmauth-tls.key' in (vmauth_container.stdout | from_json | first).Config.Cmd"
         quiet: true
       when: observability_tls_cert_source | default('none') != 'none'
 

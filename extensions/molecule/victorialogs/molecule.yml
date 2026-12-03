@@ -78,12 +78,17 @@ provisioner:
         # An absolute limit replaces the percentage, which VictoriaLogs rejects together with it.
         victorialogs_extra_args:
           - -retention.maxDiskSpaceUsageBytes=10GiB
-        # Image settings in the old format: verify.yml expects the same images as the defaults give.
+        # Image settings in the old format, with versions other than the defaults, so that verify.yml sees whether the
+        # roles use them.
         vl_registry: docker.io
         vlsingle_image: victoriametrics/victoria-logs
-        vlsingle_version: "{{ victorialogs_default_image | regex_replace('^.*:', '') }}"
-        vmalert_version: "{{ vmalert_default_image | regex_replace('^.*:', '') }}"
-        vmauth_version: "{{ vmauth_default_image | regex_replace('^.*:', '') }}"
+        vlsingle_version: v1.54.0
+        vmalert_version: v1.156.0
+        vmauth_version: v1.156.0
+        molecule_expected_images:
+          victorialogs: docker.io/victoriametrics/victoria-logs:v1.54.0
+          vmalert: docker.io/victoriametrics/vmalert:v1.156.0
+          vmauth: docker.io/victoriametrics/vmauth:v1.156.0
     host_vars:
       vl-containers-docker:
         observability_tls_cert_source: selfsigned

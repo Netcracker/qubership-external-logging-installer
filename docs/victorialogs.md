@@ -23,11 +23,13 @@ ansible-playbook -i inventory.yml --ask-vault-pass qubership.observability.victo
 
 Define `vault_vmauth_password` in an encrypted vars file, such as `group_vars/victorialogs/vault.yml` created with
 `ansible-vault create`, or put the password in the inventory directly for a test. The host needs Docker or Podman
-running: the playbook installs the engine only with `container_runtime_install: true`, and only on Ubuntu.
+running, unless `container_runtime_install: true` lets the playbook install it from the distribution packages: Docker
+on Ubuntu, and Podman on Ubuntu 22.04 and later and on RHEL-like hosts.
 
 The UI is at `https://10.0.0.10:8427/select/vmui/`. Log in as `admin` with `vmauth_password`.
 
-From a checkout, run `ANSIBLE_ROLES_PATH=roles ansible-playbook -i inventory.yml playbooks/victorialogs.yml`.
+From a checkout, run `ANSIBLE_ROLES_PATH=roles ansible-playbook -i inventory.yml --ask-vault-pass
+playbooks/victorialogs.yml`.
 
 ## What runs on a host
 
@@ -47,7 +49,9 @@ hosts on the same network reach ports published on `127.0.0.1`. To publish the p
 vmauth serves `/health`, `/metrics`, and `/-/reload` on `127.0.0.1:8426` inside its container, or on the host in host
 mode, not on `8427`. To scrape `/metrics`, in bridge mode set `vmauth_internal_listen_address: 0.0.0.0` and run the
 collector on the `victorialogs` network, where it reaches `http://vmauth:8426/metrics`; the port stays unpublished. In
-host mode, set `vmauth_internal_listen_address` to a host address that only trusted collectors reach.
+host mode, set `vmauth_internal_listen_address` to a host address that only trusted collectors reach. With
+`vmauth_tls`, the listener serves HTTPS with the vmauth certificate: scrape over `https`, give the collector the
+certificate as its CA, and set its TLS server name to a name in the certificate, because `vmauth` is not one.
 
 Before the components, the playbook runs `host_prepare` (limits, sysctl, NTP, the host certificate) and
 `container_runtime` (engine config and registry login).
@@ -123,7 +127,8 @@ docker compose -f /etc/observability/compose/victorialogs/compose.yml down
 If the inventory changes `victorialogs_container_name`, `vmalert_container_name`, `vmauth_container_name`,
 `observability_config_dir`, or `compose_stack_dir`, use the deployed names and path instead.
 
-Compose mode needs the Docker Compose plugin:
+Compose mode needs the Docker Compose plugin 2.18.0 or later. Check it with `docker compose version` before you remove
+the old containers:
 
 - On Ubuntu, set `container_runtime_install: true` to install Docker and the plugin from the distribution packages,
   or set `compose_stack_install: true` when Docker is already installed.

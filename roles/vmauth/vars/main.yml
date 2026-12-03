@@ -26,8 +26,8 @@ vmauth_container: >-
          '-maxQueueDuration=' ~ vmauth_max_queue_duration,
          '-maxIdleConnsPerBackend=' ~ vmauth_max_idle_conns_per_backend,
        ]
-       + (['-tls', '-tlsCertFile=' ~ vmauth_container_config_dir ~ '/tls.crt',
-           '-tlsKeyFile=' ~ vmauth_container_config_dir ~ '/tls.key'] if vmauth_tls | bool else [])
+       + (['-tls', '-tlsCertFile=' ~ vmauth_container_config_dir ~ '/vmauth-tls.crt',
+           '-tlsKeyFile=' ~ vmauth_container_config_dir ~ '/vmauth-tls.key'] if vmauth_tls | bool else [])
        + vmauth_extra_args,
        'volumes': [vmauth_config_dir ~ ':' ~ vmauth_container_config_dir ~ ':ro,z'],
        'env': vmauth_env,

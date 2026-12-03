@@ -45,7 +45,8 @@ Before the first run on a host that the VictoriaLogs playbooks installed:
    `-retention.maxDiskUsagePercent` and `-maxQueueDuration`, and the inventory may still pin an old version with
    `vlsingle_version`, `vmalert_version`, `vmauth_version`, or a tagged image name. Remove those pins to run the
    versions the collection is tested with, or check that each pinned version has every flag in the role defaults.
-   Do this before the next step, so the new containers start where the old ones stop.
+   For compose mode, also check that `docker compose version` reports 2.18.0 or later. Do this before the next
+   step, so the new containers start where the old ones stop.
 6. Remove the old containers, because the new ones use the same ports:
 
    ```bash
@@ -53,9 +54,13 @@ Before the first run on a host that the VictoriaLogs playbooks installed:
    docker compose -f /opt/vl/docker-compose.yml down
    # After vl-individual.yaml
    docker rm -f vlsingle vmalert vmauth nginx-proxy
+   # After vl-compose.yaml on Podman, as the user that ran the containers
+   podman-compose -f /opt/vl/docker-compose.yml down
    # After vl-individual.yaml on Podman, as the user that ran the containers
    podman rm -f vlsingle vmalert vmauth nginx-proxy
    ```
+
+   On Podman, deploy in containers mode: compose mode needs Docker. Containers mode uses the same storage settings.
 
    Check with `docker ps` or `podman ps` that no old container is left: a running `vlsingle` keeps the lock on the
    data directory, and the new VictoriaLogs cannot start.

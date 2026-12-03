@@ -19,10 +19,10 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_container_name` | `vmauth` | Container name. |
 | `observability_container_network_mode` | `bridge` | `bridge` or `host`, read as `vmauth_network_mode`. |
 | `vmauth_network` | `victorialogs_network` | Network in bridge mode. |
-| `vmauth_listen_address`, `vmauth_port` | `0.0.0.0`, `8427` | Host address and port that clients use. |
+| `vmauth_listen_address`, `vmauth_port` | `0.0.0.0`, `8427` | Host address and port that clients use. In host mode, the port must differ from `vmauth_internal_port`. |
 | `vmauth_internal_listen_address`, `vmauth_internal_port` | `127.0.0.1`, `8426` | Listener of `/health`, `/metrics`, `/-/reload`, and `/debug/pprof`, inside the container in bridge mode and on the host in host mode. The proxy port serves only proxied requests. With `vmauth_tls`, it serves HTTPS too. |
 | `vmauth_config_dir` | `<observability_config_dir>/vmauth` | Directory of `auth.yml` on the host. |
-| `vmauth_backend_url` | VictoriaLogs on the same host | Backend of the default user: the `victorialogs` network alias, `http://victorialogs:9428`, in bridge mode, and `http://<victorialogs_listen_address>:<victorialogs_port>` in host mode, with `127.0.0.1` for `0.0.0.0`. |
+| `vmauth_backend_url` | VictoriaLogs on the same host | Backend of the default user: the `victorialogs` network alias, `http://victorialogs:9428`, in bridge mode, and `http://<victorialogs_listen_address>:<victorialogs_port>` in host mode, with `127.0.0.1` for `0.0.0.0`. Host mode connects over IPv4. |
 | `vmauth_username` | `admin` | Username of the default user. |
 | `vmauth_password` | required | Password of the default user. Keep it in a vault. |
 | `vmauth_config` | one user | The whole `auth.yml`, see [the vmauth documentation](https://docs.victoriametrics.com/victoriametrics/vmauth/). Every user with a `username` needs a nonempty `password`; users with `bearer_token` or `jwt` need none. |
@@ -31,7 +31,7 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_max_queue_duration` | `60s` | How long a request waits for a slot. Keep it above `victorialogs_insert_max_queue_duration`. |
 | `vmauth_max_idle_conns_per_backend` | twice the per-user limit | Idle keep-alive connections to the backend. |
 | `vmauth_tls` | `true` when `observability_tls_cert_source` is not `none` | Serve HTTPS. |
-| `vmauth_tls_cert_file`, `vmauth_tls_key_file` | the `host_prepare` certificate | Certificate and key on the host. The role copies them into `vmauth_config_dir`, the key with mode `0600`, so the container mounts no shared directory. Run the playbook again after a renewal to refresh the copies; vmauth reads them again every second, so it needs no restart. |
+| `vmauth_tls_cert_file`, `vmauth_tls_key_file` | the `host_prepare` certificate | Certificate and key on the host. The role copies them into `vmauth_config_dir` as `vmauth-tls.crt` and `vmauth-tls.key`, the key with mode `0600`, so the container mounts no shared directory. It removes the copies when TLS is off, and stops when a certificate path names one of them. Run the playbook again after a renewal to refresh the copies; vmauth reads them again every second, so it needs no restart. |
 | `vmauth_extra_args` | `[]` | More command-line flags. |
 | `vmauth_env` | `{}` | Container environment. |
 

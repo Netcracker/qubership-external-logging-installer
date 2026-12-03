@@ -11,9 +11,18 @@
       victorialogs_env a mapping.
     quiet: true
 
+- name: Find the VictoriaLogs storage directory
+  ansible.builtin.stat:
+    path: "{{ victorialogs_storage_dir }}"
+    follow: true
+  register: victorialogs_storage_stat
+  when: victorialogs_check_legacy_data | bool
+
+# follow: a legacy path that is a symbolic link to the storage directory holds no other data.
 - name: Find VictoriaLogs data from the VictoriaLogs playbooks
   ansible.builtin.stat:
     path: "{{ item.path }}"
+    follow: true
   register: victorialogs_legacy_stat
   loop: "{{ victorialogs_legacy_data }}"
   loop_control:
@@ -35,6 +44,10 @@
     - item.stat is defined
     - item.stat.exists
     - victorialogs_storage_dir | regex_replace('/+$', '') != item.item.path
+    - >-
+      not (victorialogs_storage_stat.stat.exists | default(false)
+           and victorialogs_storage_stat.stat.dev == item.stat.dev
+           and victorialogs_storage_stat.stat.inode == item.stat.inode)
 
 - name: Create the VictoriaLogs storage directory
   ansible.builtin.file:

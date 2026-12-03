@@ -54,6 +54,7 @@
       ansible.builtin.package:
         name: "{{ compose_stack_package }}"
         state: present
+      register: compose_stack_package_result
 
     # A skipped task would overwrite a shared result, so the second check registers its own.
     - name: Check the Docker Compose plugin again
@@ -63,16 +64,23 @@
       failed_when: false
       check_mode: false
 
-- name: Stop when the Docker Compose plugin is missing
+# community.docker.docker_compose_v2 needs Compose 2.18.0 or later. In check mode the plugin is not installed, so a
+# planned installation does not stop the run.
+- name: Stop when the Docker Compose plugin is missing or too old
   ansible.builtin.fail:
     msg: >-
-      `docker compose version` failed: {{ compose_stack_check.stderr | default('', true) | trim }}. Install the
-      Docker Compose plugin (docker-compose-v2 on Ubuntu, docker-compose-plugin from the Docker repository), or set
-      compose_stack_install to true.
+      `docker compose version` returned "{{ (compose_stack_check.stdout | default('', true) + ' '
+      + compose_stack_check.stderr | default('', true)) | trim }}". Compose mode needs the Docker Compose plugin
+      2.18.0 or later: install docker-compose-v2 on Ubuntu or docker-compose-plugin from the Docker repository, or
+      set compose_stack_install to true.
   vars:
     compose_stack_check: >-
       {{ compose_stack_version_installed if compose_stack_version_installed.rc is defined else compose_stack_version }}
-  when: compose_stack_check.rc != 0
+    compose_stack_plugin_version: >-
+      {{ compose_stack_check.stdout | default('') | regex_search('[0-9]+[.][0-9]+[.][0-9]+') | default('0.0.0', true) }}
+  when:
+    - compose_stack_check.rc != 0 or compose_stack_plugin_version is version('2.18.0', '<')
+    - not (ansible_check_mode and compose_stack_package_result is changed)
 
 - name: Start an empty service list
   ansible.builtin.set_fact:
