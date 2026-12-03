@@ -32,7 +32,8 @@ victorialogs_container: >-
        ]
        + (['-retention.maxDiskUsagePercent=' ~ victorialogs_retention_max_disk_usage_percent]
           if victorialogs_retention_max_disk_usage_percent | int > 0
-             and victorialogs_extra_args | select('match', '^-+retention[.]maxDiskSpaceUsageBytes=') | list | length == 0
+             and victorialogs_extra_args | join(' ')
+                 is not search('(^| )-+retention[.]maxDiskSpaceUsageBytes[= ]+(?!0+( |$))[^ ]')
           else [])
        + [
          '-storage.minFreeDiskSpaceBytes=' ~ victorialogs_min_free_disk_space,

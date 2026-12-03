@@ -58,8 +58,15 @@
       ansible.builtin.command: "{{ engine }} exec vmauth wget -qO- {{ vmalert_url }}/api/v1/rules"
       register: rules
       changed_when: false
-      until: rules.rc == 0
-      retries: 15
+      # Every rule must finish an evaluation without an error, which needs a working datasource.
+      until: >-
+        rules.rc == 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten | length > 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten
+            | rejectattr('lastError', 'eq', '') | list | length == 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten
+            | map(attribute='lastEvaluation') | select('match', '^0001-') | list | length == 0
+      retries: 30
       delay: 2
 
     # Both rule sets in the old format load. After side_effect.yml, vmalert must run the rules file that a failed run
@@ -126,6 +133,7 @@
         that:
           - info.HostConfig.RestartPolicy.Name == 'always'
           - "'-retentionPeriod=30d' in info.Config.Cmd"
+          - victorialogs_extra_args | default([]) is subset(info.Config.Cmd)
           - >-
             ('-retention.maxDiskUsagePercent=80' in info.Config.Cmd)
             != (victorialogs_extra_args | default([]) | select('match', '^-retention.maxDiskSpaceUsageBytes=') | list
@@ -141,6 +149,34 @@
       ansible.builtin.command: "{{ engine }} inspect vmauth"
       register: vmauth_container
       changed_when: false
+
+    - name: Read the image defaults of the roles
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../../roles/{{ item }}/defaults/main.yml"
+        name: "defaults_{{ item }}"
+      loop: [victorialogs, vmalert, vmauth]
+
+    - name: Read the vmalert container
+      ansible.builtin.command: "{{ engine }} inspect vmalert"
+      register: vmalert_container
+      changed_when: false
+
+    # The podman host sets the images in the old format, with vl_registry and versions.
+    - name: Check the images
+      ansible.builtin.assert:
+        that:
+          - (container.stdout | from_json | first).Config.Image == defaults_victorialogs.victorialogs_default_image
+          - (vmalert_container.stdout | from_json | first).Config.Image == defaults_vmalert.vmalert_default_image
+          - (vmauth_container.stdout | from_json | first).Config.Image == defaults_vmauth.vmauth_default_image
+        quiet: true
+
+    # The certificate and key are copies in the config directory, so no other host directory is mounted.
+    - name: Check the vmauth mounts
+      ansible.builtin.assert:
+        that:
+          - (vmauth_container.stdout | from_json | first).Mounts | map(attribute='Destination') | list
+            == ['/etc/vmauth']
+        quiet: true
 
     - name: Read the vmauth config
       ansible.builtin.stat:

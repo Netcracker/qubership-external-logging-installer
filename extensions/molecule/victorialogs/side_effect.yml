@@ -20,7 +20,7 @@
                               else 'http://victorialogs:9428' }}"
         vmalert_rule_groups: >-
           {{ vmalert_rules | map(attribute='groups') | flatten
-             + [{'name': 'molecule-side-effect',
+             + [{'name': 'molecule-side-effect', 'interval': '10s',
                  'rules': [{'alert': 'MoleculeSideEffect', 'expr': 'level:fatal | stats count() as fatal'}]}] }}
 
     - name: Mark the host for verify.yml

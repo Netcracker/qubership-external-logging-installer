@@ -37,8 +37,8 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmalert_extra_args` | `[]` | More command-line flags. |
 | `vmalert_env` | `{}` | Container environment. |
 
-The role writes all groups to one `rules.yml`. The container carries the file's checksum in a label, so a changed
-file recreates vmalert. See
+The role writes all groups to one `rules.yml` with mode `0640`, because group `headers` can hold credentials. The
+container carries the file's checksum in a label, so a changed file recreates vmalert. See
 [the vmalert guide for VictoriaLogs](https://docs.victoriametrics.com/victorialogs/vmalert/) for the rule format.
 
 The old `vmalert_rules` list of the VictoriaLogs playbooks, with a `groups` list in each item, still works: the role

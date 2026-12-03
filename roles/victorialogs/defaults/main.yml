@@ -38,7 +38,7 @@ victorialogs_retention_period: "{{ vlsingle_retention_period | default('30d') }}
 
 # Disk usage of the storage volume at which VictoriaLogs drops the oldest partitions, in percent. 0 turns it off.
 # VictoriaLogs rejects it together with -retention.maxDiskSpaceUsageBytes, so the role leaves it out when
-# victorialogs_extra_args sets that flag.
+# victorialogs_extra_args sets that flag to a nonzero size.
 victorialogs_retention_max_disk_usage_percent: 80
 
 # Free disk space below which VictoriaLogs switches to read-only mode and rejects new logs. The upstream default of

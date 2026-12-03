@@ -42,6 +42,7 @@
     path: "{{ vmauth_config_dir }}"
     state: directory
     mode: "0750"
+  register: vmauth_config_dir_result
 
 # vmauth gets copies in its own config directory, so the mount relabels no shared directory on SELinux hosts, and a
 # symbolic link to a file elsewhere still works. Each run refreshes the copies; vmauth reads them again every second.
@@ -56,7 +57,10 @@
     - { src: "{{ vmauth_tls_key_file }}", dest: tls.key, mode: "0600" }
   loop_control:
     label: "{{ item.dest }}"
-  when: vmauth_tls | bool
+  # In check mode a new directory is not created, and the copy needs it.
+  when:
+    - vmauth_tls | bool
+    - not (ansible_check_mode and vmauth_config_dir_result is changed)
 
 - name: Remove the vmauth certificate copies
   ansible.builtin.file:

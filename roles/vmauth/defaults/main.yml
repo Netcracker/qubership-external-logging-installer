@@ -36,7 +36,14 @@ vmauth_config_dir: >-
 # elsewhere.
 vmauth_backend_url: >-
   {{ 'http://victorialogs:9428' if vmauth_network_mode == 'bridge'
-     else 'http://127.0.0.1:' ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+     else 'http://' ~ vmauth_victorialogs_host ~ ':' ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+# In host mode, the address VictoriaLogs listens on, or loopback when it listens on all addresses.
+vmauth_victorialogs_host: >-
+  {{ '127.0.0.1' if vmauth_victorialogs_listen in ['0.0.0.0', '::', '[::]']
+     else '[' ~ vmauth_victorialogs_listen ~ ']' if ':' in vmauth_victorialogs_listen
+          and not vmauth_victorialogs_listen.startswith('[')
+     else vmauth_victorialogs_listen }}
+vmauth_victorialogs_listen: "{{ victorialogs_listen_address | default('127.0.0.1', true) }}"
 
 # The default user. Set the password; keep it in a vault.
 vmauth_username: admin

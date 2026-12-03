@@ -30,7 +30,14 @@ vmalert_config_dir: >-
 # Datasource that the rules query. The default is VictoriaLogs on the same host, as for vmauth_backend_url.
 vmalert_datasource_url: >-
   {{ 'http://victorialogs:9428' if vmalert_network_mode == 'bridge'
-     else 'http://127.0.0.1:' ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+     else 'http://' ~ vmalert_victorialogs_host ~ ':' ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+# In host mode, the address VictoriaLogs listens on, or loopback when it listens on all addresses.
+vmalert_victorialogs_host: >-
+  {{ '127.0.0.1' if vmalert_victorialogs_listen in ['0.0.0.0', '::', '[::]']
+     else '[' ~ vmalert_victorialogs_listen ~ ']' if ':' in vmalert_victorialogs_listen
+          and not vmalert_victorialogs_listen.startswith('[')
+     else vmalert_victorialogs_listen }}
+vmalert_victorialogs_listen: "{{ victorialogs_listen_address | default('127.0.0.1', true) }}"
 
 # Query language of groups without a `type`: vlogs for VictoriaLogs, prometheus for VictoriaMetrics.
 vmalert_default_rule_type: vlogs

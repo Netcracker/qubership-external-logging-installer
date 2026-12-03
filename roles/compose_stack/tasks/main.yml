@@ -24,6 +24,7 @@
   register: compose_stack_version
   changed_when: false
   failed_when: false
+  check_mode: false
 
 # Only a missing plugin gets installed: on EL8 the package module needs the platform Python 3.6, which ansible-core
 # 2.19 cannot run, so a host with the plugin must not reach it.
@@ -32,9 +33,26 @@
     - compose_stack_version.rc != 0
     - compose_stack_install | bool
   block:
+    - name: Stop on EL8
+      ansible.builtin.fail:
+        msg: >-
+          The Docker Compose plugin is missing, and Ansible cannot install packages on EL8. Install
+          docker-compose-plugin from the Docker repository before the run, and set compose_stack_install to false.
+      when:
+        - ansible_facts['os_family'] == 'RedHat'
+        - ansible_facts['distribution_major_version'] == '8'
+
+    - name: Check for Docker CE
+      ansible.builtin.command: dpkg-query -W -f=${Status} docker-ce
+      register: compose_stack_docker_ce
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: ansible_facts['os_family'] == 'Debian'
+
     - name: Install the Docker Compose plugin package
       ansible.builtin.package:
-        name: "{{ compose_stack_packages[ansible_facts['os_family']] }}"
+        name: "{{ compose_stack_package }}"
         state: present
 
     # A skipped task would overwrite a shared result, so the second check registers its own.
@@ -43,13 +61,14 @@
       register: compose_stack_version_installed
       changed_when: false
       failed_when: false
+      check_mode: false
 
 - name: Stop when the Docker Compose plugin is missing
   ansible.builtin.fail:
     msg: >-
       `docker compose version` failed: {{ compose_stack_check.stderr | default('', true) | trim }}. Install the
       Docker Compose plugin (docker-compose-v2 on Ubuntu, docker-compose-plugin from the Docker repository), or set
-      compose_stack_install to true. On EL8, install it before the run: Ansible cannot run the package module there.
+      compose_stack_install to true.
   vars:
     compose_stack_check: >-
       {{ compose_stack_version_installed if compose_stack_version_installed.rc is defined else compose_stack_version }}
@@ -103,7 +122,9 @@
   register: compose_stack_file
   diff: false
 
+# In check mode a changed compose file is not written, so Compose would read the old one or none.
 - name: Start the stack
+  when: not (ansible_check_mode and compose_stack_file is changed)
   community.docker.docker_compose_v2:
     project_src: "{{ compose_stack_dir }}"
     state: present
@@ -118,4 +139,6 @@
     project_src: "{{ compose_stack_dir }}"
     state: restarted
     services: "{{ compose_stack_restart_services }}"
-  when: compose_stack_restart_services | length > 0
+  when:
+    - compose_stack_restart_services | length > 0
+    - not (ansible_check_mode and compose_stack_file is changed)

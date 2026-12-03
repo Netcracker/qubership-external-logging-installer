@@ -27,9 +27,20 @@ Before the first run on a host that the VictoriaLogs playbooks installed:
    keep data on a fuller volume. An absolute limit in `vlsingle_extra_args`, `-retention.maxDiskSpaceUsageBytes`,
    replaces the percentage: VictoriaLogs rejects both, so the role leaves the percentage out.
 3. Set `vmauth_password`. The old default user `admin` with password `admin` is gone; the role stops without a
-   password. To keep the old credentials for the agents, set `vmauth_password: admin`, and change it afterwards.
-4. Set `observability_tls_cert_source: selfsigned`, or another source, to keep HTTPS. The VictoriaLogs playbooks
-   defaulted to a self-signed certificate; the collection defaults to none.
+   password. Set a new password and give it to the agents at the cutover. Keep `admin` only while the port is
+   reachable from trusted clients alone, and change it soon after.
+4. Keep HTTPS. The VictoriaLogs playbooks defaulted to a self-signed certificate; the collection defaults to none.
+   To keep the certificate that the agents trust, point vmauth at the old pair:
+
+   ```yaml
+   vmauth_tls: true
+   vmauth_tls_cert_file: /var/lib/vl/nginx/ssl/{{ ansible_host }}.crt
+   vmauth_tls_key_file: /var/lib/vl/nginx/ssl/{{ ansible_host }}.pem
+   ```
+
+   Use the old `global_data_dir` instead of `/var/lib/vl` if the inventory changed it. With
+   `observability_tls_cert_source: selfsigned` or another source, vmauth gets a new certificate: give it to the agents
+   and check that they connect before the next step.
 5. Check the image versions. The roles pass flags that older images reject at startup, such as
    `-retention.maxDiskUsagePercent` and `-maxQueueDuration`, and the inventory may still pin an old version with
    `vlsingle_version`, `vmalert_version`, `vmauth_version`, or a tagged image name. Remove those pins to run the
@@ -42,7 +53,12 @@ Before the first run on a host that the VictoriaLogs playbooks installed:
    docker compose -f /opt/vl/docker-compose.yml down
    # After vl-individual.yaml
    docker rm -f vlsingle vmalert vmauth nginx-proxy
+   # After vl-individual.yaml on Podman, as the user that ran the containers
+   podman rm -f vlsingle vmalert vmauth nginx-proxy
    ```
+
+   Check with `docker ps` or `podman ps` that no old container is left: a running `vlsingle` keeps the lock on the
+   data directory, and the new VictoriaLogs cannot start.
 
 What changes for clients:
 
@@ -50,11 +66,11 @@ What changes for clients:
   when a certificate source is set. The URL paths stay the same, such as `/insert/jsonline` and `/select/vmui/`.
 - VictoriaLogs and vmalert publish no ports in bridge mode. Set `victorialogs_publish_port: true` and
   `victorialogs_listen_address: 0.0.0.0` for direct access from other hosts, and the same for vmalert.
-- vmauth serves `/health`, `/metrics`, and `/-/reload` on `127.0.0.1:8426` instead of its proxy port. Set
-  `vmauth_internal_listen_address` to scrape `/metrics` from elsewhere.
+- vmauth serves `/health`, `/metrics`, and `/-/reload` on `127.0.0.1:8426` instead of its proxy port. See
+  [What runs on a host](victorialogs.md#what-runs-on-a-host) for how a collector scrapes `/metrics`.
 - The containers are named `victorialogs`, `vmalert`, and `vmauth`, and join the `victorialogs` network. A custom
   `vmauth_config` or `vmalert_datasource_url` that points to `http://vlsingle:9428` needs the new backend address:
-  `http://victorialogs:9428` in bridge mode, and `http://127.0.0.1:<victorialogs_port>` in host mode
+  `http://victorialogs:9428` in bridge mode, and `http://<victorialogs_listen_address>:<victorialogs_port>` in host mode
   (`observability_container_network_mode: host` or the old `vlsingle_network_mode: host`), such as
   `http://127.0.0.1:9428`.
 - vmalert sends no alerts unless `vmalert_notifier_url` is set. It used to point at a nonexistent

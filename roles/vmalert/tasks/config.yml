@@ -14,11 +14,12 @@
   ansible.builtin.file:
     path: "{{ vmalert_config_dir }}"
     state: directory
-    mode: "0755"
+    mode: "0750"
 
 - name: Write the vmalert rules
   ansible.builtin.template:
     src: rules.yml.j2
     dest: "{{ vmalert_config_dir }}/rules.yml"
-    mode: "0644"
+    # Rule groups can carry credentials in their headers.
+    mode: "0640"
   register: vmalert_rules_result

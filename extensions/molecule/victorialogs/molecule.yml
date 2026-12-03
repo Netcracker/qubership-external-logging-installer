@@ -53,14 +53,14 @@ provisioner:
           - name: errors
             groups:
               - name: molecule-errors
-                interval: 1m
+                interval: 10s
                 rules:
                   - alert: MoleculeErrors
                     expr: 'level:error | stats count() as errors | filter errors:>100'
           - name: warnings
             groups:
               - name: molecule-warnings
-                interval: 1m
+                interval: 10s
                 rules:
                   - alert: MoleculeWarnings
                     expr: 'level:warn | stats count() as warnings | filter warnings:>100'
@@ -78,6 +78,12 @@ provisioner:
         # An absolute limit replaces the percentage, which VictoriaLogs rejects together with it.
         victorialogs_extra_args:
           - -retention.maxDiskSpaceUsageBytes=10GiB
+        # Image settings in the old format: verify.yml expects the same images as the defaults give.
+        vl_registry: docker.io
+        vlsingle_image: victoriametrics/victoria-logs
+        vlsingle_version: "{{ victorialogs_default_image | regex_replace('^.*:', '') }}"
+        vmalert_version: "{{ vmalert_default_image | regex_replace('^.*:', '') }}"
+        vmauth_version: "{{ vmauth_default_image | regex_replace('^.*:', '') }}"
     host_vars:
       vl-containers-docker:
         observability_tls_cert_source: selfsigned
@@ -85,6 +91,7 @@ provisioner:
         victorialogs_container_name: vl-main
       vl-compose-docker:
         victorialogs_deploy_mode: compose
+        observability_tls_cert_source: selfsigned
         # vmalert and vmauth must follow the VictoriaLogs network.
         victorialogs_network: vl-test
         # prepare.yml seeds data in the layout of vl-compose.yaml; the old setting must keep using it.

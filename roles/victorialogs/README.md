@@ -18,11 +18,11 @@ same.
 | `observability_container_network_mode` | `bridge` | `bridge` or `host`, read as `victorialogs_network_mode`. |
 | `victorialogs_network` | `victorialogs` | Network in bridge mode. `vmalert` and `vmauth` join the same network when the inventory sets it. |
 | `victorialogs_publish_port` | `false` | Publish the API port in bridge mode. The API has no authentication, so clients go through `vmauth`. |
-| `victorialogs_listen_address` | `127.0.0.1` | Host address of the API when published, and in host mode. |
+| `victorialogs_listen_address` | `127.0.0.1` | Host address of the API when published, and in host mode. In host mode, `vmauth` and `vmalert` connect to it when the inventory sets it, or to `127.0.0.1` for `0.0.0.0`. |
 | `victorialogs_port` | `9428` | Host port of the API. In host mode, `vmauth` and `vmalert` use it when the inventory sets it. |
 | `victorialogs_storage_dir` | `<observability_data_dir>/victorialogs/data` | Directory of the log data. |
 | `victorialogs_retention_period` | `30d` | Age at which logs are deleted: months as a number, or a duration such as `30d` or `1y`. |
-| `victorialogs_retention_max_disk_usage_percent` | `80` | Disk usage of the storage volume at which the oldest partitions are dropped, also before the retention period ends. `0` turns it off. The role leaves it out when `victorialogs_extra_args` sets `-retention.maxDiskSpaceUsageBytes`, which VictoriaLogs does not accept together with it. |
+| `victorialogs_retention_max_disk_usage_percent` | `80` | Disk usage of the storage volume at which the oldest partitions are dropped, also before the retention period ends. `0` turns it off. The role leaves it out when `victorialogs_extra_args` sets a nonzero `-retention.maxDiskSpaceUsageBytes`, which VictoriaLogs does not accept together with it. |
 | `victorialogs_min_free_disk_space` | `5GiB` | Free space below which VictoriaLogs turns read-only. Keep it below the space that the disk usage percentage leaves free; see [Disk space](../../docs/victorialogs.md#disk-space). |
 | `victorialogs_max_concurrent_inserts` | 4 per CPU | Concurrent insert requests. Keep it at or below `vmauth_max_concurrent_per_user_requests`. |
 | `victorialogs_insert_max_queue_duration` | `30s` | How long an insert waits for a slot. Keep it below `vmauth_max_queue_duration`. |
