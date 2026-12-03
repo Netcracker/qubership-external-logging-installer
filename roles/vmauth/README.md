@@ -28,7 +28,7 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_config` | one user | The whole `auth.yml`, see [the vmauth documentation](https://docs.victoriametrics.com/victoriametrics/vmauth/). Every user with a `username` needs a nonempty `password`; users with `bearer_token` or `jwt` need none. |
 | `vmauth_max_concurrent_requests` | `1000` | Concurrent requests for all users. |
 | `vmauth_max_concurrent_per_user_requests` | 8 per CPU | Concurrent requests per user. Keep it at or above `victorialogs_max_concurrent_inserts`. |
-| `vmauth_max_queue_duration` | `60s` | How long a request waits for a slot. Keep it above `victorialogs_insert_max_queue_duration`. |
+| `vmauth_max_queue_duration` | `60s` | How long a request waits for a slot in vmauth. Keep it above `victorialogs_insert_max_queue_duration`. The wait for the backend's response is a separate limit, `-responseTimeout`, 5 minutes by default; set it in `vmauth_extra_args` when VictoriaLogs can queue requests longer. |
 | `vmauth_max_idle_conns_per_backend` | twice the per-user limit | Idle keep-alive connections to the backend. |
 | `vmauth_tls` | `true` when `observability_tls_cert_source` is not `none` | Serve HTTPS. |
 | `vmauth_tls_cert_file`, `vmauth_tls_key_file` | the `host_prepare` certificate | Certificate and key on the host. See [Certificate copies](#certificate-copies). |

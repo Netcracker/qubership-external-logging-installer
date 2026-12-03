@@ -63,7 +63,7 @@ Before the components, the playbook runs `host_prepare` (limits, sysctl, NTP, th
 | `victorialogs_target_hosts` | `victorialogs` | Inventory group or pattern of the play. |
 | `victorialogs_deploy_mode` | `containers` | `containers` runs each component with `container_runtime`. `compose` runs them as one Docker Compose project, see [compose_stack](../roles/compose_stack/README.md). |
 | `victorialogs_topology` | `single` | Only `single` is implemented. `ha` and `cluster` come in a later release. |
-| `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. Remove one to skip it. |
+| `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
 | `observability_container_runtime` | `docker` | `docker` or `podman`. Compose mode needs Docker. |
 | `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
 | `observability_tls_cert_source` | `none` | Host certificate for vmauth: `selfsigned`, `content`, `local_file`, or `existing`. See [host_prepare](../roles/host_prepare/README.md). |

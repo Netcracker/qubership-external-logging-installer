@@ -180,7 +180,11 @@ new name that already names a registry: the reference would hold two registries.
 | `vmalert_version` | `vmalert_image` | V |
 | `vmalert_http_port` | `vmalert_port` | V |
 | `vmalert_rules_host_dir` | `vmalert_config_dir` | V |
-| `vmalert_rules` | `vmalert_rule_groups` | V |
+| `vmalert_rules` | `vmalert_rule_groups` | V, see below |
+
+`vmalert_rules` keeps working and needs no change. Its items wrap the groups in a `groups` list, and
+`vmalert_rule_groups` lists the groups themselves, so a renamed list must drop that level: move the items of each
+`groups` list up into `vmalert_rule_groups`.
 
 ### vmauth
 

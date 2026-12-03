@@ -94,6 +94,9 @@ provisioner:
         observability_tls_cert_source: selfsigned
         # vmauth and vmalert must still reach VictoriaLogs through its network alias.
         victorialogs_container_name: vl-main
+        # side_effect.yml turns publishing off, and the rerun must remove the published ports.
+        victorialogs_publish_port: true
+        vmalert_publish_port: true
       vl-compose-docker:
         victorialogs_deploy_mode: compose
         observability_tls_cert_source: selfsigned

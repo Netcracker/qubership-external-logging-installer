@@ -11,7 +11,8 @@
     # by name in bridge mode and on the loopback interface in host mode.
     victorialogs_url: "{{ 'http://127.0.0.1:9428' if host_network else 'http://victorialogs:9428' }}"
     vmalert_url: "{{ 'http://127.0.0.1:8880' if host_network else 'http://vmalert:8880' }}"
-    marker: "molecule-{{ inventory_hostname }}"
+    # A different record after side_effect.yml, so that the second search cannot find the first one.
+    marker: "molecule-{{ inventory_hostname }}-{{ 'after-side-effect' if side_effect.stat.exists else 'first' }}"
   tasks:
     - name: Find out whether side_effect.yml ran
       ansible.builtin.stat:
@@ -46,10 +47,13 @@
       loop: ["{{ victorialogs_container_name | default('victorialogs') }}", vmalert]
       when: not host_network
 
-    - name: Check that VictoriaLogs and vmalert publish no ports
+    # vl-containers-docker publishes both ports until side_effect.yml turns publishing off.
+    - name: Check the published ports of VictoriaLogs and vmalert
       ansible.builtin.assert:
         that:
-          - published.results | map(attribute='stdout') | map('trim') | select | list | length == 0
+          - >-
+            published.results | map(attribute='stdout') | map('trim') | select | list | length
+            == (2 if victorialogs_publish_port | default(false) and not side_effect.stat.exists else 0)
         fail_msg: "{{ published.results | map(attribute='stdout') | list }}"
         quiet: true
       when: not host_network

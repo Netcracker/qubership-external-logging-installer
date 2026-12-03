@@ -6,8 +6,10 @@
   gather_facts: true
   become: true
   tasks:
-    - name: Add a user and a rule group
+    - name: Add a user and a rule group, and stop publishing the backend ports
       ansible.builtin.set_fact:
+        victorialogs_publish_port: false
+        vmalert_publish_port: false
         vmauth_config:
           users:
             - username: admin

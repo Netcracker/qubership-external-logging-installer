@@ -20,7 +20,7 @@ Run `host_prepare` and `container_runtime` first: the role uses the registry log
 | `compose_stack_project` | required | Compose project name: lowercase letters, digits, dashes, and underscores. |
 | `compose_stack_components` | required | Component roles, in the order the role prepares them. Each role provides `tasks_from: compose_service`. Compose starts the services in the order of their `depends_on`, not of this list. |
 | `compose_stack_dir` | `<observability_config_dir>/compose/<project>` | Directory of `compose.yml` on the host. |
-| `compose_stack_install` | `container_runtime_install` | Install the Docker Compose plugin when it is missing: `docker-compose-plugin` from the Docker repository with Docker CE and on RHEL-like hosts, `docker-compose-v2` with Ubuntu's Docker. On EL8, install it before the run instead. See [the supported distributions](../../README.md#supported-operating-systems). |
+| `compose_stack_install` | `container_runtime_install` | Install the Docker Compose plugin when it is missing: `docker-compose-plugin` from the Docker repository with Docker CE and on RHEL-like hosts, `docker-compose-v2` with Ubuntu's Docker. On EL8, install it before the run instead. See [the supported distributions](../host_prepare/README.md). |
 | `compose_stack_wait_timeout` | `120` | Seconds that `up` waits for the services to run. |
 | `compose_stack_default_restart_policy` | `container_runtime_default_restart_policy`, or `always` | Restart policy of a service that sets none. |
 | `compose_stack_default_security_opts` | `container_runtime_default_security_opts`, or `[no-new-privileges]` | Security options of a service that sets none. |
@@ -40,7 +40,7 @@ same containers.
 5. Runs `docker compose up` with `remove_orphans`, so a component removed from the list stops. `up` recreates a
    service whose definition changed. In check mode, this step and the next are skipped when the compose file would
    change.
-6. Restarts the services that report changed config files.
+6. Restarts the services that report changed config files, and waits until they run or are healthy.
 
 ## The `compose_service` contract
 

@@ -135,6 +135,8 @@
   when: not (ansible_check_mode and compose_stack_file is changed)
   community.docker.docker_compose_v2:
     project_src: "{{ compose_stack_dir }}"
+    # Another compose file in the directory, such as compose.yaml, must not be read.
+    files: [compose.yml]
     state: present
     remove_orphans: true
     wait: true
@@ -145,8 +147,23 @@
 - name: Restart the services whose config changed
   community.docker.docker_compose_v2:
     project_src: "{{ compose_stack_dir }}"
+    # Another compose file in the directory, such as compose.yaml, must not be read.
+    files: [compose.yml]
     state: restarted
     services: "{{ compose_stack_restart_services }}"
+  when:
+    - compose_stack_restart_services | length > 0
+    - not (ansible_check_mode and compose_stack_file is changed)
+
+# `restart` does not wait, and the old process can pass the wait of `up` before the restart.
+- name: Wait for the restarted services
+  community.docker.docker_compose_v2:
+    project_src: "{{ compose_stack_dir }}"
+    files: [compose.yml]
+    services: "{{ compose_stack_restart_services }}"
+    state: present
+    wait: true
+    wait_timeout: "{{ compose_stack_wait_timeout | int }}"
   when:
     - compose_stack_restart_services | length > 0
     - not (ansible_check_mode and compose_stack_file is changed)

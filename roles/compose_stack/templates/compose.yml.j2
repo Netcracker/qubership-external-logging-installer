@@ -11,7 +11,11 @@
        'restart': c.restart_policy | default(compose_stack_default_restart_policy),
        'security_opt': c.security_opts | default(compose_stack_default_security_opts) | list,
      }) %}
-{%   for key in ['command', 'entrypoint', 'ports', 'volumes', 'user', 'read_only', 'tmpfs', 'privileged', 'labels',
+{#   Compose takes `user` only as a string, and containers mode also accepts a number. #}
+{%   if c.user is defined %}
+{%     set svc.value = svc.value | combine({'user': c.user | string}) %}
+{%   endif %}
+{%   for key in ['command', 'entrypoint', 'ports', 'volumes', 'read_only', 'tmpfs', 'privileged', 'labels',
                  'healthcheck', 'depends_on', 'network_mode'] %}
 {%     if c[key] is defined %}
 {%       set svc.value = svc.value | combine({key: c[key]}) %}

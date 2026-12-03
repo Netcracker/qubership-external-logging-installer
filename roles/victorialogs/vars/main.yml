@@ -51,5 +51,6 @@ victorialogs_container: >-
        'env': victorialogs_env,
      } | combine({'network_mode': 'host'} if victorialogs_host_network else {
        'networks': [{'name': victorialogs_network, 'aliases': ['victorialogs']}],
-     } | combine({'ports': [victorialogs_listen_address ~ ':' ~ victorialogs_port ~ ':9428']}
-                 if victorialogs_publish_port | bool else {})) }}
+       'ports': [victorialogs_listen_address ~ ':' ~ victorialogs_port ~ ':9428']
+                if victorialogs_publish_port | bool else [],
+     }) }}
