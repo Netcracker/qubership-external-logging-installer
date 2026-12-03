@@ -31,12 +31,21 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_max_queue_duration` | `60s` | How long a request waits for a slot. Keep it above `victorialogs_insert_max_queue_duration`. |
 | `vmauth_max_idle_conns_per_backend` | twice the per-user limit | Idle keep-alive connections to the backend. |
 | `vmauth_tls` | `true` when `observability_tls_cert_source` is not `none` | Serve HTTPS. |
-| `vmauth_tls_cert_file`, `vmauth_tls_key_file` | the `host_prepare` certificate | Certificate and key on the host. The role copies them into `vmauth_config_dir` as `vmauth-tls.crt` and `vmauth-tls.key`, the key with mode `0600`, so the container mounts no shared directory. It removes the copies when TLS is off, and stops when a certificate path names one of them. Run the playbook again after a renewal to refresh the copies; vmauth reads them again every second, so it needs no restart. |
+| `vmauth_tls_cert_file`, `vmauth_tls_key_file` | the `host_prepare` certificate | Certificate and key on the host. See [Certificate copies](#certificate-copies). |
 | `vmauth_extra_args` | `[]` | More command-line flags. |
 | `vmauth_env` | `{}` | Container environment. |
 
 The role writes `auth.yml` with mode `0640`. The container carries the file's checksum in a label, so a changed file
 recreates vmauth, also on a later run when the run that changed it failed earlier.
+
+## Certificate copies
+
+The role copies the certificate and key into `vmauth_config_dir` as `vmauth-tls.crt` and `vmauth-tls.key`, the key
+with mode `0600`, so the container mounts no shared directory. It removes the copies when TLS is off, and stops when a
+certificate path names one of them. Run the playbook again after a renewal to refresh the copies; vmauth reads them
+again every second, so it needs no restart.
+
+## Separate ingestion and queries
 
 One user shares one concurrency budget, so a query burst can starve ingestion. To separate them, list an ingestion
 user and a query user in `vmauth_config`, each with its own `max_concurrent_requests`:
@@ -53,6 +62,8 @@ vmauth_config:
       url_prefix: http://victorialogs:9428
       max_concurrent_requests: 16
 ```
+
+## Old variable names
 
 The old names from the VictoriaLogs playbooks, such as `vmauth_http_port`, still work. `vars/deprecated.yml` lists
 them.
