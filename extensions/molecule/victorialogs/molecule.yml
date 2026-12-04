@@ -48,6 +48,13 @@ provisioner:
       victorialogs:
         container_runtime_install: true
         vmauth_password: molecule-secret
+        # Fluent Bit sends the host logs to the local VictoriaLogs. A dummy input adds a record that verify.yml finds.
+        victorialogs_components: [victorialogs, vmalert, vmauth, fluentbit]
+        fluentbit_custom_input_conf: |
+          [INPUT]
+              Name   dummy
+              Tag    parsed.molecule
+              Dummy  {"log": "fluentbit-{{ inventory_hostname }}-first"}
         # Two rule sets in the old format of the VictoriaLogs playbooks: both groups must load.
         vmalert_rules:
           - name: errors

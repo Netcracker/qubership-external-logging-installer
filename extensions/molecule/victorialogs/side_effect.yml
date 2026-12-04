@@ -1,6 +1,6 @@
 ---
-# Simulates a run that wrote new vmauth and vmalert config files and failed before the containers picked them up. The
-# next run finds the files unchanged, so only the checksum labels can make it recreate the containers.
+# Simulates a run that wrote new vmauth, vmalert, and Fluent Bit config files and failed before the containers picked
+# them up. The next run finds the files unchanged, so only the checksum labels can make it recreate the containers.
 - name: Write new config files without touching the containers
   hosts: victorialogs
   gather_facts: true
@@ -20,6 +20,11 @@
               password: probe-secret
               url_prefix: "{{ 'http://127.0.0.1:9428' if observability_container_network_mode | default('bridge') == 'host'
                               else 'http://victorialogs:9428' }}"
+        fluentbit_custom_input_conf: |
+          [INPUT]
+              Name   dummy
+              Tag    parsed.molecule
+              Dummy  {"log": "fluentbit-{{ inventory_hostname }}-after-side-effect"}
         vmalert_rule_groups: >-
           {{ vmalert_rules | map(attribute='groups') | flatten
              + [{'name': 'molecule-side-effect', 'interval': '10s',
@@ -40,6 +45,13 @@
       ansible.builtin.include_role:
         name: vmalert
         tasks_from: config.yml
+
+    - name: Write the Fluent Bit config only
+      ansible.builtin.include_role:
+        name: fluentbit
+        tasks_from: config.yml
+      vars:
+        fluentbit_stack: victorialogs
 
 - name: Run the playbook again
   ansible.builtin.import_playbook: ../../../playbooks/victorialogs.yml

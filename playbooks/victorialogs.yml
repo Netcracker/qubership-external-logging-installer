@@ -3,6 +3,9 @@
   hosts: "{{ victorialogs_target_hosts | default('victorialogs') }}"
   gather_facts: true
   become: true
+  vars:
+    # fluentbit, when listed in victorialogs_components, sends the host logs to the local VictoriaLogs.
+    fluentbit_stack: victorialogs
   # No collections keyword, as in graylog.yml: roles resolve from roles_path in a checkout and from this collection
   # when run as qubership.observability.victorialogs.
   tasks:

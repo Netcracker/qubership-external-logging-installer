@@ -127,6 +127,32 @@
       retries: 15
       delay: 2
 
+    - name: Check the Fluent Bit health endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:2020/api/v1/health
+        return_content: true
+      register: fluentbit_health
+      until: fluentbit_health.status == 200
+      retries: 15
+      delay: 2
+
+    # After side_effect.yml, only the checksum label can make Fluent Bit run the new input.
+    - name: Find the record of the Fluent Bit input through vmauth
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query={{ fluentbit_marker | urlencode }}&limit=1"
+        url_username: admin
+        url_password: molecule-secret
+        force_basic_auth: true
+        validate_certs: false
+        return_content: true
+      register: fluentbit_query
+      until: fluentbit_marker in fluentbit_query.content
+      retries: 20
+      delay: 3
+      vars:
+        fluentbit_marker: >-
+          fluentbit-{{ inventory_hostname }}-{{ 'after-side-effect' if side_effect.stat.exists else 'first' }}
+
     - name: Read the VictoriaLogs container
       ansible.builtin.command: "{{ engine }} inspect {{ victorialogs_container_name | default('victorialogs') }}"
       register: container
@@ -240,7 +266,7 @@
       ansible.builtin.assert:
         that:
           - projects.stdout | from_json | selectattr('Name', 'eq', 'victorialogs') | map(attribute='Status')
-            | first is search('running\\(3\\)')
+            | first == 'running(' ~ victorialogs_components | length ~ ')'
         fail_msg: "{{ projects.stdout }}"
         quiet: true
       when: victorialogs_deploy_mode | default('containers') == 'compose'

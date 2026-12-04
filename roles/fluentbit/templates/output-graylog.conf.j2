@@ -1,3 +1,4 @@
+# {{ ansible_managed }}
 [OUTPUT]
     Name                      gelf
     Match                     parsed.**
@@ -9,21 +10,19 @@
     Gelf_Host_Key             hostname
     storage.total_limit_size  {{ fluentbit_graylog_total_limit_size }}
     Retry_Limit               32
-{% if fluentbit_tls_enabled is defined and fluentbit_tls_enabled is not none and fluentbit_tls_enabled | lower | trim == 'true' %}
+{% if fluentbit_tls_enabled | default(false, true) | string | lower | trim == 'true' %}
     tls                       On
-{% if fluentbit_tls_verify is defined and fluentbit_tls_verify is not none %}
-    tls.verify                {{ fluentbit_tls_verify }}
+    tls.verify                {{ 'On' if fluentbit_tls_verify | default(true, true) | bool else 'Off' }}
+{% if fluentbit_tls_ca | default('', true) | length > 0 %}
+    tls.ca_file               {{ fluentbit_container_certs_dir }}/{{ fluentbit_tls_ca }}
 {% endif %}
-{% if fluentbit_tls_ca is defined and fluentbit_tls_ca is not none %}
-    tls.ca_file               "/fluent-bit/etc/certs/{{ fluentbit_tls_ca }}"
+{% if fluentbit_tls_cert | default('', true) | length > 0 %}
+    tls.crt_file              {{ fluentbit_container_certs_dir }}/{{ fluentbit_tls_cert }}
 {% endif %}
-{% if fluentbit_tls_cert is defined and fluentbit_tls_cert is not none %}
-    tls.crt_file              "/fluent-bit/etc/certs/{{ fluentbit_tls_cert }}"
+{% if fluentbit_tls_key | default('', true) | length > 0 %}
+    tls.key_file              {{ fluentbit_container_certs_dir }}/{{ fluentbit_tls_key }}
 {% endif %}
-{% if fluentbit_tls_key is defined and fluentbit_tls_key is not none %}
-    tls.key_file              "/fluent-bit/etc/certs/{{ fluentbit_tls_key }}"
-{% endif %}
-{% if fluentbit_tls_key_passwd is defined and fluentbit_tls_key_passwd is not none %}
-    tls.key_passwd            "/fluent-bit/etc/certs/{{ fluentbit_tls_key_passwd }}"
+{% if fluentbit_tls_key_passwd | default('', true) | length > 0 %}
+    tls.key_passwd            {{ fluentbit_tls_key_passwd }}
 {% endif %}
 {% endif %}

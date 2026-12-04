@@ -1,0 +1,18 @@
+---
+- name: Remove the Fluent Bit container
+  ansible.builtin.include_role:
+    name: container_runtime
+    tasks_from: run_container
+  vars:
+    container_runtime_container:
+      name: "{{ fluentbit_container_name }}"
+      image: "{{ fluentbit_image_ref }}"
+      state: absent
+
+# The data directory holds the read positions, so a later install reads every log file again from the start.
+- name: Remove the Fluent Bit directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ [fluentbit_config_dir, fluentbit_certs_dir, fluentbit_data_dir] | unique }}"
+  when: not fluentbit_keep_custom_config | bool

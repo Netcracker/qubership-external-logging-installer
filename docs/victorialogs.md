@@ -63,7 +63,7 @@ Before the components, the playbook runs `host_prepare` (limits, sysctl, NTP, th
 | `victorialogs_target_hosts` | `victorialogs` | Inventory group or pattern of the play. |
 | `victorialogs_deploy_mode` | `containers` | `containers` runs each component with `container_runtime`. `compose` runs them as one Docker Compose project, see [compose_stack](../roles/compose_stack/README.md). |
 | `victorialogs_topology` | `single` | Only `single` is implemented. `ha` and `cluster` come in a later release. |
-| `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
+| `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. Add `fluentbit` to send the logs of the VictoriaLogs host to the local VictoriaLogs. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
 | `observability_container_runtime` | `docker` | `docker` or `podman`. Compose mode needs Docker. |
 | `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
 | `observability_tls_cert_source` | `none` | Host certificate for vmauth: `selfsigned`, `content`, `local_file`, or `existing`. See [host_prepare](../roles/host_prepare/README.md). |
@@ -85,11 +85,36 @@ volume.
 
 ## Sending logs
 
-Agents send logs to vmauth with the vmauth credentials. For Fluent Bit, use the `http` output. With TLS, the agent must
-trust the vmauth certificate: for the self-signed one, copy `<observability_config_dir>/tls/<host>.crt` from the
-VictoriaLogs host to the agent and point `tls.ca_file` at it. `host` must be a name or address in the certificate:
-the self-signed one covers `ansible_host` and `inventory_hostname`, see `host_prepare_tls_san`. Without a certificate
-source, drop the `tls` lines.
+Agents send logs to vmauth with the vmauth credentials. `playbooks/log_agents.yml` runs Fluent Bit on the hosts of
+the `log_agents` group; its `victorialogs` output sends every record to each target in
+`fluentbit_victorialogs_targets`. See [the `fluentbit` role](../roles/fluentbit/README.md) for the other settings.
+
+```yaml
+# inventory.yml
+log_agents:
+  hosts:
+    app-1: { ansible_host: 10.0.0.21 }
+  vars:
+    observability_container_runtime: docker
+    fluentbit_output: victorialogs
+    fluentbit_victorialogs_password: "{{ vault_vmauth_password }}"
+    fluentbit_victorialogs_targets:
+      - host: 10.0.0.10
+        tls: true
+        # The self-signed certificate of the VictoriaLogs host, copied to the agent.
+        ca_file: /etc/pki/victorialogs/10.0.0.10.crt
+```
+
+```bash
+ANSIBLE_ROLES_PATH=roles ansible-playbook -i inventory.yml playbooks/log_agents.yml
+```
+
+With TLS, the agent must trust the vmauth certificate: for the self-signed one, copy
+`<observability_config_dir>/tls/<host>.crt` from the VictoriaLogs host to the agent and set `ca_file` to it. `host`
+must be a name or address in the certificate: the self-signed one covers `ansible_host` and `inventory_hostname`, see
+`host_prepare_tls_san`. Without a certificate source, leave out `tls` and `ca_file`.
+
+Another agent uses the same endpoint. For Fluent Bit without the role, the `http` output looks like this:
 
 ```text
 [OUTPUT]
@@ -109,8 +134,6 @@ source, drop the `tls` lines.
     json_date_format   iso8601
     compress           gzip
 ```
-
-The collection's `fluentbit` role gets a VictoriaLogs output in a later release.
 
 ## Deploy modes
 
