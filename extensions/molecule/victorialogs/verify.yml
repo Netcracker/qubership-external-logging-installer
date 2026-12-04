@@ -184,16 +184,17 @@
     - name: Check the vmalert notifier and remote storage
       ansible.builtin.assert:
         that:
-          - (vmalert_notifier_url is defined) == ('-notifier.url=' ~ vmalert_notifier_url | default('') in args)
-          - (vmalert_notifier_url is defined) != ('-notifier.blackhole' in args)
+          - (vmalert_notifier_url is defined) == ('-notifier.url=' ~ vmalert_notifier_url | default('') in vmalert_args)
+          - (vmalert_notifier_url is defined) != ('-notifier.blackhole' in vmalert_args)
           - (vmalert_remote_write_url is defined)
-            == ('-remoteWrite.url=' ~ vmalert_remote_write_url | default('') in args)
+            == ('-remoteWrite.url=' ~ vmalert_remote_write_url | default('') in vmalert_args)
           - (vmalert_remote_write_url is defined)
-            == ('-remoteRead.url=' ~ vmalert_remote_write_url | default('') in args)
-          - (vmalert_remote_write_url is defined) or (args | select('match', '-remote(Write|Read)[.]') | list == [])
+            == ('-remoteRead.url=' ~ vmalert_remote_write_url | default('') in vmalert_args)
+          - (vmalert_remote_write_url is defined)
+            or (vmalert_args | select('match', '-remote(Write|Read)[.]') | list == [])
         quiet: true
       vars:
-        args: "{{ (vmalert_container.stdout | from_json | first).Config.Cmd }}"
+        vmalert_args: "{{ (vmalert_container.stdout | from_json | first).Config.Cmd }}"
 
     # The certificate and key are copies in the config directory, so no other host directory is mounted.
     - name: Check the vmauth mounts
