@@ -1,0 +1,90 @@
+---
+- name: Verify
+  hosts: log_agents
+  gather_facts: false
+  become: true
+  vars:
+    engine: "{{ observability_container_runtime }}"
+    marker: "fluentbit-{{ inventory_hostname }}"
+  tasks:
+    - name: Find out whether side_effect.yml ran
+      ansible.builtin.stat:
+        path: /etc/molecule-side-effect
+      register: side_effect
+
+    - name: Check the running agent
+      when: not side_effect.stat.exists
+      block:
+        - name: Check the Fluent Bit health endpoint
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ fluentbit_port | default(2020) }}/api/v1/health"
+          register: health
+          until: health.status == 200
+          retries: 15
+          delay: 2
+
+        # Every receiver gets every record: the victorialogs output has one HTTP output per target.
+        - name: Find the record of the dummy input in each receiver
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ item.port }}/select/logsql/query?query={{ marker | urlencode }}&limit=1"
+            return_content: true
+          register: receiver_query
+          until: marker in receiver_query.content
+          retries: 20
+          delay: 3
+          loop: "{{ molecule_receivers }}"
+          loop_control:
+            label: "{{ item.name }}"
+
+        - name: Read the Fluent Bit container
+          ansible.builtin.command: "{{ engine }} container inspect fluentbit"
+          register: container
+          changed_when: false
+
+        - name: Check the Fluent Bit container
+          ansible.builtin.assert:
+            that:
+              - info.Config.Labels['org.qubership.observability.config-sha1'] | length == 40
+              - >-
+                (fluentbit_network is defined) == ('molecule-logs' in (info.NetworkSettings.Networks | default({})))
+              # Podman keeps its container logs elsewhere, so only Docker hosts mount them.
+              - >-
+                (engine == 'docker')
+                == ('/var/lib/docker/containers' in (info.Mounts | map(attribute='Destination') | list))
+            quiet: true
+          vars:
+            info: "{{ container.stdout | from_json | first }}"
+
+        - name: Read the outputs of Fluent Bit
+          ansible.builtin.slurp:
+            src: /var/lib/observability/fluent-bit/conf/fluent-bit.conf
+          register: main_config
+
+        - name: Check that only the configured output is included
+          ansible.builtin.assert:
+            that:
+              - ('output-victorialogs.conf' in config) == (fluentbit_output == 'victorialogs')
+              - ('custom-output.conf' in config) == (fluentbit_output == 'custom')
+              - "'output-graylog.conf' not in config"
+            quiet: true
+          vars:
+            config: "{{ main_config.content | b64decode }}"
+
+    - name: Check the uninstall
+      when: side_effect.stat.exists
+      block:
+        - name: Look for the Fluent Bit container
+          ansible.builtin.command: "{{ engine }} container inspect fluentbit"
+          register: container
+          changed_when: false
+          failed_when: container.rc == 0
+
+        - name: Look for the Fluent Bit directory
+          ansible.builtin.stat:
+            path: /var/lib/observability/fluent-bit
+          register: data_dir
+
+        - name: Check that the uninstall removed the directory
+          ansible.builtin.assert:
+            that: not data_dir.stat.exists
+            quiet: true

@@ -1,13 +1,96 @@
-# FluentBit
+# fluentbit
 
-This role deploys:
+Runs [Fluent Bit](https://fluentbit.io) in a container on Docker or Podman. It reads the container logs and the host
+logs in `/var/log`, and sends them to Graylog, to VictoriaLogs, or to an output of your own.
 
-* [FluentBit](https://fluentbit.io) - collect self logs from containers on the VM
+Three playbooks run it:
 
-Parameters are described in the ["Installation guide"](/docs/installation.md#fluentbit)
+- `playbooks/log_agents.yml` on the `log_agents` inventory group, after `host_prepare` and `container_runtime`.
+- `playbooks/victorialogs.yml` when `victorialogs_components` lists `fluentbit`. It sends the logs of the
+  VictoriaLogs host to the local VictoriaLogs, in containers mode or as a compose service.
+- `playbooks/graylog.yml`, as the `graylog_fluentbit_1` container that sends the Graylog host logs to Graylog.
+
+```yaml
+- ansible.builtin.include_role:
+    name: qubership.observability.fluentbit
+  vars:
+    fluentbit_output: victorialogs
+    fluentbit_victorialogs_targets:
+      - { host: logs-1.example.com, tls: true, ca_file: /etc/pki/logs-ca.crt }
+      - { host: logs-2.example.com, tls: true, ca_file: /etc/pki/logs-ca.crt }
+    fluentbit_victorialogs_password: "{{ vault_vmauth_password }}"
+```
 
 ```mermaid
 graph TD;
-  VM-->|read container logs|FluentBit;
-  FluentBit-->|GELF: send logs|Graylog;
+  Host[Container and host logs]-->|tail|FluentBit;
+  FluentBit-->|GELF|Graylog;
+  FluentBit-->|HTTP, one output per target|VictoriaLogs;
 ```
+
+On Podman hosts, Fluent Bit reads only the host logs: Podman does not write container logs to
+`/var/lib/docker/containers`.
+
+## Settings
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `fluentbit_install` | `true` | Run Fluent Bit. |
+| `fluentbit_uninstall` | `false` | With `fluentbit_install: false`, remove the container, and its directories unless `fluentbit_keep_custom_config` is true. Removing the data directory loses the read positions, so a later install reads every log file again. |
+| `fluentbit_keep_custom_config` | `false` | Write no config files and keep the files in `fluentbit_config_dir` as they are. A changed file still recreates the container. |
+| `fluentbit_image` | `docker.io/fluent/fluent-bit:5.2.1` | Image reference. A reference without a tag gets the tag of `fluentbit_default_image`. The old `docker_registry` and `vl_registry` still prefix it, and the old `fluentbit_version` sets the tag of the default image. |
+| `fluentbit_container_name` | `fluentbit` | Container name. `graylog_fluentbit_1` in the Graylog stack. |
+| `fluentbit_network_mode` | `observability_container_network_mode`, or `bridge` | `bridge` or `host`. The Graylog stack stays in `bridge` unless you set `fluentbit_network_mode`: Fluent Bit reaches Graylog by container name on the `logging` network. |
+| `fluentbit_network` | empty | Network to join in bridge mode, with the alias `fluentbit`. Empty joins the default bridge network. `logging` in the Graylog stack and `victorialogs_network` on a VictoriaLogs host. |
+| `fluentbit_publish_port` | `true` | Publish the HTTP server port in bridge mode. |
+| `fluentbit_listen_address` | `0.0.0.0` | Host address of the HTTP server when published, and in host mode. |
+| `fluentbit_port` | `2020` | Port of the HTTP server, which serves `/api/v1/health` and `/api/v2/metrics/prometheus`. In bridge mode, the host port that the container port `2020` is published to. |
+| `fluentbit_log_level` | `warn` | Log level of Fluent Bit. |
+| `fluentbit_uid`, `fluentbit_gid` | unset | Owner and group of the directories and config files, for an image that does not run as root. |
+| `fluentbit_data_dir` | `<observability_data_dir>/fluent-bit` | Directory of the read positions and the buffer. The Graylog stack keeps `<graylog_volume>/fluent-bit`. |
+| `fluentbit_config_dir` | `<fluentbit_data_dir>/conf` | Directory of the config files. |
+| `fluentbit_certs_dir` | `<fluentbit_data_dir>/certs` | Directory of the files that the TLS settings of the `graylog` output name. |
+| `fluentbit_output` | `graylog`, or `victorialogs` on a VictoriaLogs host | `graylog`, `victorialogs`, or `custom`. `custom` adds no output of the role, so `fluentbit_custom_output_conf` must hold one. |
+| `fluentbit_custom_input_conf` | unset | Extra `[INPUT]` sections. |
+| `fluentbit_custom_filter_conf` | unset | Extra `[FILTER]` sections. |
+| `fluentbit_custom_output_conf` | unset | Extra `[OUTPUT]` sections, added to the output of the role. |
+
+Records reach the outputs with tags that start with `parsed.`. A custom input with such a tag, such as
+`parsed.myapp`, passes the filters and reaches the outputs of the role.
+
+### graylog output
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `fluentbit_graylog_host` | `graylog_graylog_1` | Host of the Graylog GELF TCP input. |
+| `fluentbit_graylog_port` | `12201` | Port of the input. |
+| `fluentbit_graylog_total_limit_size` | `512M` | Buffer size of the output on disk. |
+| `fluentbit_tls_enabled` | `false` | Connect over TLS. |
+| `fluentbit_tls_verify` | `true` | Check the certificate of Graylog. |
+| `fluentbit_tls_ca`, `fluentbit_tls_cert`, `fluentbit_tls_key` | unset | Files in `fluentbit_certs_dir`: the CA, and the client certificate and key. |
+| `fluentbit_tls_key_passwd` | unset | Password of an encrypted client key. |
+
+### victorialogs output
+
+The output sends each record to every target, through vmauth or directly to VictoriaLogs, as JSON lines.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `fluentbit_victorialogs_targets` | the local VictoriaLogs on a VictoriaLogs host, or the old `fluentbit_http_host`, otherwise `[]` | List of targets. Each is a mapping with `host` (required), `port` (`8427`, the vmauth port), `tls` (`false`), `tls_verify` (`true`), `ca_file` (full path on the host, which the role copies), `user`, and `password`. |
+| `fluentbit_victorialogs_user` | `admin` | vmauth user of the targets that set none. |
+| `fluentbit_victorialogs_password` | unset | vmauth password of the targets that set none. Without a password, the output sends no credentials. |
+| `fluentbit_victorialogs_match` | `parsed.**` | Tags of the records to send. |
+| `fluentbit_victorialogs_uri` | `/insert/jsonline?_stream_fields=stream&_msg_field=log&_time_field=date` | Ingestion path and its parameters. |
+| `fluentbit_victorialogs_compress` | `gzip` | Request compression. |
+| `fluentbit_victorialogs_total_limit_size` | `512M` | Buffer size of each target on disk. |
+| `fluentbit_victorialogs_workers` | `2` | Requests in flight to each target. Keep the total over all agents below `vmauth_max_concurrent_per_user_requests`. |
+| `fluentbit_victorialogs_keepalive` | `on` | Reuse connections. |
+| `fluentbit_victorialogs_keepalive_idle_timeout` | `30` | Seconds before an idle connection closes, below the vmauth idle timeout of 50 seconds. |
+| `fluentbit_victorialogs_keepalive_max_recycle` | `100` | Requests on one connection before Fluent Bit opens a new one. |
+| `fluentbit_victorialogs_retry_limit` | `5` | Retries of a failed chunk. `false` retries forever, up to the buffer size. |
+
+A target with `tls: true` and `tls_verify: true` checks that the certificate covers `host`. The self-signed
+certificate of `host_prepare` covers the host's `ansible_host` and `inventory_hostname`.
+
+The old names, such as `fluentbit_http_host` of the VictoriaLogs playbooks and `fluentbit_config_host_path` of the
+monitoring installer, still work. `vars/deprecated.yml` lists them.

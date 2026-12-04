@@ -48,6 +48,13 @@ provisioner:
       victorialogs:
         container_runtime_install: true
         vmauth_password: molecule-secret
+        # Fluent Bit sends the host logs to the local VictoriaLogs. A dummy input adds a record that verify.yml finds.
+        victorialogs_components: [victorialogs, vmalert, vmauth, fluentbit]
+        fluentbit_custom_input_conf: |
+          [INPUT]
+              Name   dummy
+              Tag    parsed.molecule
+              Dummy  {"log": "fluentbit-{{ inventory_hostname }}-first"}
         # Two rule sets in the old format of the VictoriaLogs playbooks: both groups must load.
         vmalert_rules:
           - name: errors
@@ -92,6 +99,14 @@ provisioner:
     host_vars:
       vl-containers-docker:
         observability_tls_cert_source: selfsigned
+        # Fluent Bit sends through vmauth over HTTPS with the vmauth password, and checks the certificate and its
+        # name: vmauth is the container name on the network, so the certificate must cover it.
+        host_prepare_tls_san: ["{{ ansible_host | default(inventory_hostname) }}", vmauth]
+        fluentbit_victorialogs_password: "{{ vmauth_password }}"
+        fluentbit_victorialogs_targets:
+          - host: vmauth
+            tls: true
+            ca_file: /etc/observability/tls/{{ ansible_host | default(inventory_hostname) }}.crt
         # vmauth and vmalert must still reach VictoriaLogs through its network alias.
         victorialogs_container_name: vl-main
         # side_effect.yml turns publishing off, and the rerun must remove the published ports.

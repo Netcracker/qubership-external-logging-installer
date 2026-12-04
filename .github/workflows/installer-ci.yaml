@@ -135,6 +135,7 @@ jobs:
           - graylog_stack
           - host_prepare
           - keepalived
+          - log_agents
           - victorialogs
     steps:
       - name: Checkout

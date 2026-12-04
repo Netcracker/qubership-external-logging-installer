@@ -20,6 +20,10 @@
     # Self-logging
     - role: fluentd
     - role: fluentbit
+      vars:
+        # The defaults of the Graylog stack: the graylog_fluentbit_1 container on the logging network, and the
+        # graylog output.
+        fluentbit_stack: graylog
     # Monitoring
     - role: node_exporter
     - role: mongodb_exporter

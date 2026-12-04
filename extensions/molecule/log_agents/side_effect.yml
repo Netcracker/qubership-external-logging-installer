@@ -1,0 +1,17 @@
+---
+- name: Uninstall Fluent Bit
+  ansible.builtin.import_playbook: ../../../playbooks/log_agents.yml
+  vars:
+    fluentbit_install: false
+    fluentbit_uninstall: true
+
+- name: Mark the hosts for verify.yml
+  hosts: log_agents
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Mark the host
+      ansible.builtin.copy:
+        dest: /etc/molecule-side-effect
+        content: done
+        mode: "0644"

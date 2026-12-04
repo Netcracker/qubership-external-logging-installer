@@ -1,0 +1,41 @@
+# {{ ansible_managed }}
+[SERVICE]
+    Flush         1
+    Log_Level     {{ fluentbit_log_level | default('warn', true) | lower }}
+    Daemon        off
+    Parsers_File  /fluent-bit/etc/parsers.conf
+    HTTP_Server   On
+    HTTP_Listen   {{ fluentbit_listen_address if fluentbit_host_network else '0.0.0.0' }}
+    HTTP_Port     {{ fluentbit_port if fluentbit_host_network else fluentbit_container_port }}
+    Health_Check  On
+    storage.path              {{ fluentbit_container_db_dir }}/flb-storage/
+    storage.sync              normal
+    storage.checksum          off
+    storage.backlog.mem_limit 5M
+    storage.type              filesystem
+    storage.max_chunks_up     1000
+
+{% for input in fluentbit_inputs %}
+@INCLUDE {{ fluentbit_container_config_dir }}/{{ input }}
+{% endfor %}
+{% if fluentbit_custom_files['custom-input.conf'] | trim | length > 0 %}
+@INCLUDE {{ fluentbit_container_config_dir }}/custom-input.conf
+{% endif %}
+
+@INCLUDE {{ fluentbit_container_config_dir }}/filter-log-transformer.conf
+@INCLUDE {{ fluentbit_container_config_dir }}/filter-concat.conf
+@INCLUDE {{ fluentbit_container_config_dir }}/filter-empty-log.conf
+@INCLUDE {{ fluentbit_container_config_dir }}/filter-log-parser.conf
+@INCLUDE {{ fluentbit_container_config_dir }}/filter-audit.conf
+@INCLUDE {{ fluentbit_container_config_dir }}/filter-add.conf
+{% if fluentbit_custom_files['custom-filter.conf'] | trim | length > 0 %}
+@INCLUDE {{ fluentbit_container_config_dir }}/custom-filter.conf
+{% endif %}
+
+@INCLUDE {{ fluentbit_container_config_dir }}/output-null.conf
+{% if fluentbit_output in ['graylog', 'victorialogs'] %}
+@INCLUDE {{ fluentbit_container_config_dir }}/output-{{ fluentbit_output }}.conf
+{% endif %}
+{% if fluentbit_custom_files['custom-output.conf'] | trim | length > 0 %}
+@INCLUDE {{ fluentbit_container_config_dir }}/custom-output.conf
+{% endif %}
