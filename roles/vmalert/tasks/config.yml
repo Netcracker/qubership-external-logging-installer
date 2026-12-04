@@ -1,0 +1,26 @@
+---
+- name: Check the vmalert settings
+  ansible.builtin.assert:
+    that:
+      - vmalert_network_mode in ['bridge', 'host']
+      - vmalert_rule_groups is sequence and vmalert_rule_groups is not string
+      - vmalert_datasource_url | length > 0
+    fail_msg: >-
+      vmalert_rule_groups must be a list and vmalert_datasource_url must be set. observability_container_network_mode
+      must be bridge or host.
+    quiet: true
+
+- name: Create the vmalert config directory
+  ansible.builtin.file:
+    path: "{{ vmalert_config_dir }}"
+    state: directory
+    mode: "0750"
+
+- name: Write the vmalert rules
+  ansible.builtin.template:
+    src: rules.yml.j2
+    dest: "{{ vmalert_config_dir }}/rules.yml"
+    # Rule groups can carry credentials in their headers.
+    mode: "0640"
+  register: vmalert_rules_result
+  diff: false

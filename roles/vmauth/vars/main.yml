@@ -1,0 +1,38 @@
+---
+# The image to run: vl_registry in front, and a tag when vmauth_image has none. The earlier playbooks set the
+# repository and the version separately.
+vmauth_image_ref: >-
+  {{ (vl_registry ~ '/' if vl_registry | default('', true) | length > 0 else '') ~ vmauth_image
+     ~ ('' if vmauth_image is search('[:@][^/]*$')
+        else ':' ~ vmauth_version | default(vmauth_default_image | regex_replace('^.*:', ''))) }}
+
+vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
+vmauth_container_config_dir: /etc/vmauth
+# The config directory is mounted, not auth.yml: a mounted file keeps the old content when the file on the host is
+# replaced. The directory also holds the copies of the certificate and key.
+
+# The label holds the checksum of auth.yml. A changed label makes Docker, Podman, and Compose recreate the
+# container, also on a later run when the run that changed the file failed before the restart.
+vmauth_container: >-
+  {{ {
+       'name': vmauth_container_name,
+       'image': vmauth_image_ref,
+       'command': [
+         '-auth.config=' ~ vmauth_container_config_dir ~ '/auth.yml',
+         '-httpListenAddr=' ~ ((vmauth_listen_address ~ ':' ~ vmauth_port) if vmauth_host_network else ':8427'),
+         '-httpInternalListenAddr=' ~ vmauth_internal_listen_address ~ ':' ~ vmauth_internal_port,
+         '-maxConcurrentRequests=' ~ vmauth_max_concurrent_requests,
+         '-maxConcurrentPerUserRequests=' ~ vmauth_max_concurrent_per_user_requests,
+         '-maxQueueDuration=' ~ vmauth_max_queue_duration,
+         '-maxIdleConnsPerBackend=' ~ vmauth_max_idle_conns_per_backend,
+       ]
+       + (['-tls', '-tlsCertFile=' ~ vmauth_container_config_dir ~ '/vmauth-tls.crt',
+           '-tlsKeyFile=' ~ vmauth_container_config_dir ~ '/vmauth-tls.key'] if vmauth_tls | bool else [])
+       + vmauth_extra_args,
+       'volumes': [vmauth_config_dir ~ ':' ~ vmauth_container_config_dir ~ ':ro,z'],
+       'env': vmauth_env,
+       'labels': {'org.qubership.observability.config-sha1': vmauth_config_result.checksum | default('')},
+     } | combine({'network_mode': 'host'} if vmauth_host_network else {
+       'networks': [{'name': vmauth_network}],
+       'ports': [vmauth_listen_address ~ ':' ~ vmauth_port ~ ':8427'],
+     }) }}

@@ -1,0 +1,67 @@
+# {{ ansible_managed }}
+{#
+  Maps the run_container keys of each service to the compose file format. README.md lists the keys.
+#}
+{% set ns = namespace(services={}) %}
+{% for c in compose_stack_services %}
+{#   A set inside a for loop does not reach the enclosing scope, so the service builds up in a namespace. #}
+{%   set svc = namespace(value={
+       'container_name': c.name,
+       'image': c.image,
+       'restart': c.restart_policy | default(compose_stack_default_restart_policy),
+       'security_opt': c.security_opts | default(compose_stack_default_security_opts) | list,
+     }) %}
+{#   Compose takes `user` only as a string, and containers mode also accepts a number. #}
+{%   if c.user is defined %}
+{%     set svc.value = svc.value | combine({'user': c.user | string}) %}
+{%   endif %}
+{%   for key in ['command', 'entrypoint', 'ports', 'volumes', 'read_only', 'tmpfs', 'privileged', 'labels',
+                 'healthcheck', 'depends_on', 'network_mode'] %}
+{%     if c[key] is defined %}
+{%       set svc.value = svc.value | combine({key: c[key]}) %}
+{%     endif %}
+{%   endfor %}
+{%   if c.env | default({}) | length > 0 %}
+{#     Compose takes strings, numbers, or null as values, and rejects booleans. #}
+{%     set environment = namespace(value={}) %}
+{%     for key, value in c.env.items() %}
+{%       set environment.value = environment.value | combine({key: value | string}) %}
+{%     endfor %}
+{%     set svc.value = svc.value | combine({'environment': environment.value}) %}
+{%   endif %}
+{%   if c.capabilities is defined %}
+{%     set svc.value = svc.value | combine({'cap_add': c.capabilities}) %}
+{%   endif %}
+{%   if c.etc_hosts is defined %}
+{%     set svc.value = svc.value | combine({'extra_hosts': c.etc_hosts}) %}
+{%   endif %}
+{%   if c.ulimits is defined %}
+{%     set limits = namespace(value={}) %}
+{%     for ulimit in c.ulimits %}
+{%       set parts = ulimit.split(':') %}
+{%       set limits.value = limits.value | combine({parts[0]: (parts[1] | int) if parts | length == 2
+                                                    else {'soft': parts[1] | int, 'hard': parts[2] | int}}) %}
+{%     endfor %}
+{%     set svc.value = svc.value | combine({'ulimits': limits.value}) %}
+{%   endif %}
+{%   if c.networks is defined %}
+{%     set networks = namespace(value={}) %}
+{%     for network in c.networks %}
+{%       set networks.value = networks.value | combine({network.name: {'aliases': network.aliases}
+                                                        if network.aliases is defined else none}) %}
+{%     endfor %}
+{%     set svc.value = svc.value | combine({'networks': networks.value}) %}
+{%   endif %}
+{%   set ns.services = ns.services | combine({c.name: svc.value}) %}
+{% endfor %}
+{% set external = namespace(value={}) %}
+{% for network in compose_stack_networks %}
+{%   set external.value = external.value | combine({network: {'name': network, 'external': true}}) %}
+{% endfor %}
+{#
+  Compose replaces $NAME and ${NAME} in every value, and run_container passes values unchanged. Doubling each $
+  keeps a literal dollar sign, such as in a password, the same in both modes.
+#}
+{{ {'name': compose_stack_project, 'services': ns.services}
+   | combine({'networks': external.value} if external.value | length > 0 else {})
+   | to_nice_yaml(indent=2, sort_keys=false) | replace('$', '$$') }}

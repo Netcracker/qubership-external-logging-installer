@@ -1,0 +1,7 @@
+---
+# Old variable names that defaults/main.yml still reads. host_prepare warns when the inventory sets one.
+vmalert_deprecated_variables:
+  vmalert_version: { new: vmalert_image, source: "V" }
+  vmalert_http_port: { new: vmalert_port, source: "V" }
+  vmalert_rules_host_dir: { new: vmalert_config_dir, source: "V" }
+  vmalert_rules: { new: vmalert_rule_groups, source: "V" }

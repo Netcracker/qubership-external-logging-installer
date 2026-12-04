@@ -1,0 +1,61 @@
+---
+# Image reference, registry included, such as registry.example.com/victoriametrics/vmalert:<tag>. A reference
+# without a tag gets vmalert_version or the tag of vmalert_default_image. The old vl_registry still prefixes the
+# reference, for every VictoriaLogs component.
+vmalert_image: >-
+  {{ vmalert_default_image | regex_replace(':[^:/]+$', '')
+     | regex_replace('^docker[.]io/', '' if vl_registry | default('', true) | length > 0 else 'docker.io/') }}
+# The pinned image, which Renovate updates. Set vmalert_image instead.
+vmalert_default_image: "docker.io/victoriametrics/vmalert:v1.157.0"
+
+vmalert_container_name: vmalert
+
+# bridge or host, as for victorialogs_network_mode. In bridge mode vmalert joins vmalert_network, which follows
+# victorialogs_network.
+vmalert_network_mode: >-
+  {{ observability_container_network_mode | default(victorialogs_network_mode | default(vlsingle_network_mode
+     | default('bridge'))) }}
+vmalert_network: "{{ victorialogs_network | default(vl_network_name | default('victorialogs')) }}"
+
+# The API and UI have no authentication. In bridge mode the role publishes no port unless vmalert_publish_port is
+# true, as for victorialogs_publish_port. In host mode vmalert listens on vmalert_listen_address.
+vmalert_publish_port: false
+vmalert_listen_address: 127.0.0.1
+vmalert_port: "{{ vmalert_http_port | default(8880) }}"
+
+# Directory on the host for the rule file.
+vmalert_config_dir: >-
+  {{ vmalert_rules_host_dir | default((observability_config_dir | default('/etc/observability')) ~ '/vmalert') }}
+
+# Datasource that the rules query. The default is VictoriaLogs on the same host, as for vmauth_backend_url.
+vmalert_datasource_url: >-
+  {{ 'http://victorialogs:9428' if vmalert_network_mode == 'bridge'
+     else 'http://' ~ vmalert_victorialogs_host ~ ':' ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+# In host mode, the IPv4 address VictoriaLogs listens on, or loopback when it listens on all addresses.
+vmalert_victorialogs_host: >-
+  {{ '127.0.0.1' if victorialogs_listen_address | default('127.0.0.1', true) == '0.0.0.0'
+     else victorialogs_listen_address | default('127.0.0.1', true) }}
+
+# Query language of groups without a `type`: vlogs for VictoriaLogs, prometheus for VictoriaMetrics.
+vmalert_default_rule_type: vlogs
+
+# Alertmanager URL. Empty sends alerts nowhere: vmalert still evaluates the rules and shows the alerts in its UI.
+vmalert_notifier_url: ""
+
+# Remote-write target for recording rules and alert state, such as a VictoriaMetrics URL. Empty turns it off.
+vmalert_remote_write_url: ""
+
+vmalert_evaluation_interval: 30s
+
+# URL of vmalert that the alerts link to, such as https://logs.example.com/vmalert. Empty uses the default.
+vmalert_external_url: ""
+
+# Rule groups, in the format of the `groups` list of a vmalert rule file. The old vmalert_rules list, with
+# a `groups` list per item, still works.
+vmalert_rule_groups: "{{ vmalert_rules | default([]) | map(attribute='groups') | flatten }}"
+
+# More command-line flags. A flag given twice takes the last value.
+vmalert_extra_args: []
+
+# Environment variables of the container.
+vmalert_env: {}

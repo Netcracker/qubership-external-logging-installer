@@ -1,0 +1,199 @@
+# Migration guide
+
+The collection replaces four installers: this repository's earlier playbook (Q), the internal logging installer (L),
+the internal VictoriaLogs playbooks (V), and the internal monitoring installer (M). Its roles take new variable names,
+and still read the old ones for two minor releases after the release that renamed them.
+
+When the inventory sets an old name, `host_prepare` prints one warning that lists each old name with its new one.
+Rename the variables where they are set, such as the inventory or extra vars. While `playbooks/graylog.yml` uses an
+inventory, keep the old names there too: the Graylog roles still read them.
+
+## VictoriaLogs playbooks
+
+`playbooks/victorialogs.yml` replaces `vl-individual.yaml` and `vl-compose.yaml`. Set `victorialogs_deploy_mode` to
+`containers` for the first or `compose` for the second.
+
+Before the first run on a host that the VictoriaLogs playbooks installed:
+
+1. Keep the data. The new default storage directory is `/var/lib/observability/victorialogs/data`. An inventory that
+   sets `vlsingle_data_dir` or `vl_stack_data_dir` keeps its directory: `vl_stack_data_dir` maps to
+   `<vl_stack_data_dir>/vlsingle/data`. Otherwise set `victorialogs_storage_dir` to the old directory:
+   `/var/lib/vl/vlsingle/data` after `vl-compose.yaml`, or `/var/lib/vlsingle/data` after `vl-individual.yaml`. The
+   `victorialogs` role stops when it finds data in one of these default paths outside `victorialogs_storage_dir`.
+2. Keep the retention. The default period is `30d`, and `vl-individual.yaml` kept 12 months. A shorter period deletes
+   the older data when VictoriaLogs starts, so set `victorialogs_retention_period: "12"` if you rely on that data.
+   VictoriaLogs also drops the oldest partitions when the storage volume is more than 80% full, which
+   `vl-compose.yaml` did and `vl-individual.yaml` did not. Raise `victorialogs_retention_max_disk_usage_percent` to
+   keep data on a fuller volume. An absolute limit in `vlsingle_extra_args`, `-retention.maxDiskSpaceUsageBytes`,
+   replaces the percentage: VictoriaLogs rejects both, so the role leaves the percentage out.
+3. Set `vmauth_password`. The old default user `admin` with password `admin` is gone; the role stops without a
+   password. Set a new password and give it to the agents at the cutover. Keep `admin` only while the port is
+   reachable from trusted clients alone, and change it soon after.
+4. Keep HTTPS. The VictoriaLogs playbooks defaulted to a self-signed certificate; the collection defaults to none.
+   To keep the certificate that the agents trust, point vmauth at the old pair:
+
+   ```yaml
+   vmauth_tls: true
+   vmauth_tls_cert_file: /var/lib/vl/nginx/ssl/{{ ansible_host }}.crt
+   vmauth_tls_key_file: /var/lib/vl/nginx/ssl/{{ ansible_host }}.pem
+   ```
+
+   Use the old `global_data_dir` instead of `/var/lib/vl` if the inventory changed it. With
+   `observability_tls_cert_source: selfsigned` or another source, vmauth gets a new certificate: give it to the agents
+   and check that they connect before the next step.
+5. Check the image versions. The roles pass flags that older images reject at startup, such as
+   `-retention.maxDiskUsagePercent` and `-maxQueueDuration`, and the inventory may still pin an old version with
+   `vlsingle_version`, `vmalert_version`, `vmauth_version`, or a tagged image name. Remove those pins to run the
+   versions the collection is tested with, or check that each pinned version has every flag in the role defaults.
+   For compose mode, also check that `docker compose version` reports 2.18.0 or later. Do this before the next
+   step, so the new containers start where the old ones stop.
+6. Remove the old containers, because the new ones use the same ports. Stop them first and give `vlsingle` time to
+   flush the logs it received to disk: `rm -f` kills it without the flush.
+
+   ```bash
+   # After vl-compose.yaml
+   docker compose -f /opt/vl/docker-compose.yml down -t 60
+   # After vl-individual.yaml
+   docker stop -t 60 vlsingle vmalert vmauth nginx-proxy
+   docker rm vlsingle vmalert vmauth nginx-proxy
+   # After vl-compose.yaml on Podman, as the user that ran the containers
+   podman-compose -f /opt/vl/docker-compose.yml down -t 60
+   # After vl-individual.yaml on Podman, as the user that ran the containers
+   podman stop -t 60 vlsingle vmalert vmauth nginx-proxy
+   podman rm vlsingle vmalert vmauth nginx-proxy
+   ```
+
+   On Podman, deploy in containers mode: compose mode needs Docker. Containers mode uses the same storage settings.
+
+   Check with `docker ps` or `podman ps` that no old container is left: a running `vlsingle` keeps the lock on the
+   data directory, and the new VictoriaLogs cannot start.
+
+What changes for clients:
+
+- Agents and users connect to vmauth on port `8427` instead of nginx on `80` and `443`. vmauth serves HTTPS on `8427`
+  when a certificate source is set. The URL paths stay the same, such as `/insert/jsonline` and `/select/vmui/`.
+- VictoriaLogs and vmalert publish no ports in bridge mode. Set `victorialogs_publish_port: true` and
+  `victorialogs_listen_address: 0.0.0.0` for direct access from other hosts, and the same for vmalert.
+- vmauth serves `/health`, `/metrics`, and `/-/reload` on `127.0.0.1:8426` instead of its proxy port. See
+  [What runs on a host](victorialogs.md#what-runs-on-a-host) for how a collector scrapes `/metrics`.
+- The containers are named `victorialogs`, `vmalert`, and `vmauth`, and join the `victorialogs` network. A custom
+  `vmauth_config` or `vmalert_datasource_url` that points to `http://vlsingle:9428` needs the new backend address:
+  `http://victorialogs:9428` in bridge mode, and `http://<victorialogs_listen_address>:<victorialogs_port>` in host mode
+  (`observability_container_network_mode: host` or the old `vlsingle_network_mode: host`), such as
+  `http://127.0.0.1:9428`.
+- vmalert sends no alerts unless `vmalert_notifier_url` is set. It used to point at a nonexistent
+  `http://alertmanager:9093`.
+
+Variables that keep their names but change their meaning:
+
+- `vmalert_image` and `vmauth_image` take a full image reference, registry included. A value without a tag, as
+  `vl-individual.yaml` used with `vmalert_version` and `vmauth_version`, still gets that version and `vl_registry`.
+- `vmauth_config_dir` is the directory of `auth.yml` on the host. In `vl-individual.yaml` it was the directory inside
+  the container, and `vmauth_config_host_dir` was the host one. Remove `vmauth_config_dir` from the inventory, or the
+  config moves to that path on the host.
+- `vl_network_name` maps to `victorialogs_network`, which vmalert and vmauth also follow.
+
+Not in this release:
+
+- nginx and Fluent Bit in the VictoriaLogs stack, and the `*_enabled` switches; use `victorialogs_components` to choose
+  components.
+- Compose mode on Podman. Podman hosts run in containers mode.
+- The exporters of `vl-individual.yaml`. The collection's exporter roles move to `playbooks/exporters.yml` in a later
+  release.
+
+## Renamed variables
+
+`vl_registry` still prefixes the images of all three VictoriaLogs components. Its replacement is the registry inside
+each image reference: `victorialogs_image`, `vmalert_image`, and `vmauth_image`. Do not combine `vl_registry` with a
+new name that already names a registry: the reference would hold two registries.
+
+### artifact_fetch
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `raw_artifacts_registry` | `observability_artifacts_url` | Q, L, V, M |
+| `raw_artifacts_registry_username` | `observability_artifacts_username` | Q, L, M |
+| `raw_artifacts_registry_password` | `observability_artifacts_password` | Q, L, M |
+| `raw_artifacts_registry_validate_certs` | `observability_artifacts_validate_certs` | Q, L, M |
+| `raw_artifacts_registry_ca_cert_file` | `observability_artifacts_ca_file` (full path on the host) | Q, L, M |
+
+### container_runtime
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `configure_docker` | `container_runtime_docker_configure` | Q, L, V |
+| `docker_additional_options` | `container_runtime_docker_daemon_options` | M |
+| `docker_registry` | `observability_image_registry` | Q, L, M |
+| `docker_registry_validate_certs` | `container_runtime_registry_validate_certs` | Q, L, M |
+| `docker_registry_ca_cert_file` | `container_runtime_registry_ca_file` (full path on the host) | Q, L, M |
+| `docker_registry_username` | `container_runtime_registry_username` | Q, L, M |
+| `docker_registry_password` | `container_runtime_registry_password` | Q, L, M |
+| `docker_container_timeout` | `container_runtime_container_timeout` | Q, L, V, M |
+| `vl_container_runtime` | `observability_container_runtime` | V |
+
+### host_prepare
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `exporters_system_user` | `host_prepare_exporters_user` | Q, L, V, M |
+| `exporters_system_group` | `host_prepare_exporters_group` | Q, L, V, M |
+| `ntp_server` | `host_prepare_ntp_servers` | Q, L, V |
+| `chrony_ntp_servers` | `host_prepare_ntp_servers` | M |
+| `global_data_dir` | `observability_data_dir` | V |
+| `graylog_volume` | `observability_data_dir` | Q, L |
+| `graylog_default_volume` | `observability_data_dir` | Q, L |
+| `global_ssl_cert_source` | `observability_tls_cert_source` | V |
+| `global_ssl_cert_content` | `host_prepare_tls_cert_content` | V |
+| `global_ssl_key_content` | `host_prepare_tls_key_content` | V |
+| `global_ssl_cert_file` | `host_prepare_tls_cert_file` | V |
+| `global_ssl_key_file` | `host_prepare_tls_key_file` | V |
+
+### keepalived
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `keepalived_virtual_ip_address` | `observability_vip` | Q, L |
+| `keepalived_network_interface` | `observability_vip_interface` | Q, L |
+
+### victorialogs
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `vl_registry` | `victorialogs_image` | V |
+| `vlsingle_image` | `victorialogs_image` | V |
+| `vlsingle_version` | `victorialogs_image`, as a full reference: `v1.54.0` becomes `docker.io/victoriametrics/victoria-logs:v1.54.0` | V |
+| `vlsingle_container_name` | `victorialogs_container_name` | V |
+| `vlsingle_network_mode` | `observability_container_network_mode` | V |
+| `vl_network_name` | `victorialogs_network` | V |
+| `vlsingle_http_port` | `victorialogs_port` | V |
+| `vlsingle_data_dir` | `victorialogs_storage_dir` | V |
+| `vl_stack_data_dir` | `victorialogs_storage_dir`, with `/vlsingle/data` appended: `/srv/logging` becomes `/srv/logging/vlsingle/data` | V |
+| `vlsingle_retention_period` | `victorialogs_retention_period` | V |
+| `vlsingle_min_free_disk_space_bytes` | `victorialogs_min_free_disk_space` | V |
+| `vlsingle_max_concurrent_inserts` | `victorialogs_max_concurrent_inserts` | V |
+| `vlsingle_insert_max_queue_duration` | `victorialogs_insert_max_queue_duration` | V |
+| `vlsingle_search_max_queue_duration` | `victorialogs_search_max_queue_duration` | V |
+| `vlsingle_extra_args` | `victorialogs_extra_args` | V |
+| `vlsingle_env` | `victorialogs_env` | V |
+
+### vmalert
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `vmalert_version` | `vmalert_image`, as a full reference: `v1.156.0` becomes `docker.io/victoriametrics/vmalert:v1.156.0` | V |
+| `vmalert_http_port` | `vmalert_port` | V |
+| `vmalert_rules_host_dir` | `vmalert_config_dir` | V |
+| `vmalert_rules` | `vmalert_rule_groups` | V, see below |
+
+`vmalert_rules` keeps working and needs no change. Its items wrap the groups in a `groups` list, and
+`vmalert_rule_groups` lists the groups themselves, so a renamed list must drop that level: move the items of each
+`groups` list up into `vmalert_rule_groups`.
+
+### vmauth
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `vmauth_version` | `vmauth_image`, as a full reference: `v1.156.0` becomes `docker.io/victoriametrics/vmauth:v1.156.0` | V |
+| `vmauth_http_port` | `vmauth_port` | V |
+| `vmauth_config_host_dir` | `vmauth_config_dir` | V |
+| `global_enable_ssl` | `vmauth_tls` | V |

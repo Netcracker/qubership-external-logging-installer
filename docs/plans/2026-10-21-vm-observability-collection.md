@@ -182,7 +182,8 @@ Each stage ends with a tagged release and updated docs.
       `tasks_from: run_container` and `tasks_from: network`.
 - [x] Create `artifact_fetch` with `tasks_from: binary`: a fresh staging directory per run, credentials, CA, and
       binary or tarball input.
-- [ ] Introduce the `observability_*` variables, including the network and VIP settings, and the alias mechanism.
+- [x] Introduce the `observability_*` variables, including the VIP settings, and the alias mechanism. The network
+      settings arrive with their first users in stages 5 and 7.
 - [x] Extract keepalived from `prepare_environment` into a shared `keepalived` role. Keep the Graylog health-check
       script as the Graylog stack's check.
 - [ ] Move the remaining Graylog-only parts of `prepare_environment` (duplicator ports, container checks) into the
@@ -234,20 +235,28 @@ Each stage ends with a tagged release and updated docs.
 
 ### Stage 5: VictoriaLogs single node
 
-- [ ] Port `victorialogs` (from `vlsingle`), `vmalert`, and `vmauth`. Each role owns its defaults and templates.
-- [ ] Make `vmalert` and `vmauth` stack-neutral: datasource, remote-write target, and routes are settings.
-- [ ] Create `compose_stack`. It takes `compose_stack_components` (a list of role names), calls each role's
-      `tasks_from: compose_service`, and renders one `docker-compose.yml` per host. It defines no service settings of
-      its own and owns the Docker and Podman compose handling.
-- [ ] Add `tasks_from: compose_service` to `victorialogs`, `vmalert`, `vmauth`, `nginx`, and `fluentbit`.
-- [ ] Add `victorialogs_deploy_mode: containers | compose` and `victorialogs_topology` with only `single` implemented.
-- [ ] Unify defaults: retention `30d`, network `victorialogs`, the same host paths in both modes.
-- [ ] Make TLS work in both modes through `host_prepare` certificates.
-- [ ] Make the vmalert notifier URL optional.
+- [x] Port `victorialogs` (from `vlsingle`), `vmalert`, and `vmauth`. Each role owns its defaults and templates.
+- [x] Make `vmalert` and `vmauth` stack-neutral: datasource, remote-write target, and routes are settings.
+- [x] Create `compose_stack`. It takes `compose_stack_components` (a list of role names), calls each role's
+      `tasks_from: compose_service`, and renders one compose file per host. It defines no service settings of
+      its own. Each role's container definition is the `run_container` dict, so both modes run the same container.
+- [x] Add `tasks_from: compose_service` to `victorialogs`, `vmalert`, and `vmauth`.
+- [ ] Add `tasks_from: compose_service` to `nginx` and `fluentbit`. Both are still Graylog roles, so this waits for
+      the stage 4 `fluentbit` rework and a generic `nginx`. Until then, vmauth is the entry point and terminates TLS.
+- [ ] Podman in compose mode. V ran `podman-compose up`, which does not recreate changed services; compose mode stops
+      on Podman, and Podman hosts use containers mode.
+- [x] Add `victorialogs_deploy_mode: containers | compose` and `victorialogs_topology` with only `single` implemented.
+- [x] Unify defaults: retention `30d`, network `victorialogs`, the same host paths in both modes.
+- [x] Make TLS work in both modes through `host_prepare` certificates.
+- [x] Make the vmalert notifier URL optional.
 - [ ] Reuse the `fluentbit` role templates for the compose-mode Fluent Bit container.
-- [ ] Add `playbooks/victorialogs.yml`.
-- [ ] Add Molecule scenarios `containers` and `compose` on Docker, and `containers` on rootful Podman (Rocky 9).
-      Verify `/health`.
+- [x] Add `playbooks/victorialogs.yml`.
+- [x] Add a Molecule scenario that runs containers mode on Docker with TLS, compose mode on Docker, and containers
+      mode in the host network on rootful Podman (Rocky 9). It checks `/health`, a record sent and found through
+      vmauth, and the vmalert rules.
+- [x] Introduce `observability_container_network_mode` with its first user. `observability_advertise_address` waits for
+      stage 7, the first stage that needs the addresses of other hosts.
+- [x] Publish the renamed variables in `docs/migration.md`.
 
 ### Stage 6: internal overlay and cut-over
 

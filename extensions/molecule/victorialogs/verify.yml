@@ -1,0 +1,276 @@
+---
+- name: Verify
+  hosts: victorialogs
+  gather_facts: false
+  become: true
+  vars:
+    engine: "{{ observability_container_runtime }}"
+    host_network: "{{ observability_container_network_mode | default('bridge') == 'host' }}"
+    vmauth_url: "{{ 'https' if observability_tls_cert_source | default('none') != 'none' else 'http' }}://127.0.0.1:8427"
+    # VictoriaLogs and vmalert publish no ports, so the checks run wget inside the vmauth container, which reaches them
+    # by name in bridge mode and on the loopback interface in host mode.
+    victorialogs_url: "{{ 'http://127.0.0.1:9428' if host_network else 'http://victorialogs:9428' }}"
+    vmalert_url: "{{ 'http://127.0.0.1:8880' if host_network else 'http://vmalert:8880' }}"
+    # A different record after side_effect.yml, so that the second search cannot find the first one.
+    marker: "molecule-{{ inventory_hostname }}-{{ 'after-side-effect' if side_effect.stat.exists else 'first' }}"
+  tasks:
+    - name: Find out whether side_effect.yml ran
+      ansible.builtin.stat:
+        path: /etc/molecule-side-effect
+      register: side_effect
+
+    - name: Check the VictoriaLogs health endpoint
+      ansible.builtin.command: "{{ engine }} exec vmauth wget -qO- {{ victorialogs_url }}/health"
+      register: health
+      changed_when: false
+      until: health.rc == 0
+      retries: 15
+      delay: 2
+
+    - name: Check the vmauth health endpoint on the internal listener
+      # With TLS, the internal listener serves HTTPS too.
+      ansible.builtin.command: >-
+        {{ engine }} exec vmauth wget -qO- --no-check-certificate
+        {{ vmauth_url | regex_replace(':8427$', ':8426') }}/health
+      changed_when: false
+
+    - name: Check that the proxy listener does not serve the internal API
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/metrics"
+        validate_certs: false
+        status_code: 401
+
+    - name: Read the published ports of VictoriaLogs and vmalert
+      ansible.builtin.command: "{{ engine }} port {{ item }}"
+      register: published
+      changed_when: false
+      loop: ["{{ victorialogs_container_name | default('victorialogs') }}", vmalert]
+      when: not host_network
+
+    # vl-containers-docker publishes both ports until side_effect.yml turns publishing off.
+    - name: Check the published ports of VictoriaLogs and vmalert
+      ansible.builtin.assert:
+        that:
+          - >-
+            published.results | map(attribute='stdout') | map('trim') | select | list | length
+            == (2 if victorialogs_publish_port | default(false) and not side_effect.stat.exists else 0)
+        fail_msg: "{{ published.results | map(attribute='stdout') | list }}"
+        quiet: true
+      when: not host_network
+
+    - name: Read the vmalert rule groups
+      ansible.builtin.command: "{{ engine }} exec vmauth wget -qO- {{ vmalert_url }}/api/v1/rules"
+      register: rules
+      changed_when: false
+      # Every rule must finish an evaluation without an error, which needs a working datasource.
+      until: >-
+        rules.rc == 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten | length > 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten
+            | rejectattr('lastError', 'eq', '') | list | length == 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten
+            | map(attribute='lastEvaluation') | select('match', '^0001-') | list | length == 0
+      retries: 30
+      delay: 2
+
+    # Both rule sets in the old format load. After side_effect.yml, vmalert must run the rules file that a failed run
+    # left behind.
+    - name: Check the vmalert rule groups
+      ansible.builtin.assert:
+        that:
+          - (rules.stdout | from_json).data.groups | map(attribute='name') | sort == expected
+        fail_msg: "{{ rules.stdout }}"
+        quiet: true
+      vars:
+        expected: >-
+          {{ (['molecule-errors', 'molecule-warnings'] + (['molecule-side-effect'] if side_effect.stat.exists else []))
+             | sort }}
+
+    - name: Check that vmauth runs the config that a failed run left behind
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query=*&limit=1"
+        url_username: probe
+        url_password: probe-secret
+        force_basic_auth: true
+        validate_certs: false
+      when: side_effect.stat.exists
+
+    - name: Check that vmauth rejects requests without credentials
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query=*"
+        validate_certs: false
+        status_code: 401
+
+    - name: Send a log record through vmauth
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/insert/jsonline?_msg_field=msg"
+        method: POST
+        url_username: admin
+        url_password: molecule-secret
+        force_basic_auth: true
+        validate_certs: false
+        body_format: raw
+        headers:
+          Content-Type: application/stream+json
+        body: '{"msg": "{{ marker }}"}'
+
+    - name: Find the log record through vmauth
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query={{ marker | urlencode }}"
+        url_username: admin
+        url_password: molecule-secret
+        force_basic_auth: true
+        validate_certs: false
+        return_content: true
+      register: logsql_query
+      until: marker in logsql_query.content
+      retries: 15
+      delay: 2
+
+    - name: Read the VictoriaLogs container
+      ansible.builtin.command: "{{ engine }} inspect {{ victorialogs_container_name | default('victorialogs') }}"
+      register: container
+      changed_when: false
+
+    - name: Check the container settings
+      ansible.builtin.assert:
+        that:
+          - info.HostConfig.RestartPolicy.Name == 'always'
+          - "'-retentionPeriod=30d' in info.Config.Cmd"
+          - victorialogs_extra_args | default([]) is subset(info.Config.Cmd)
+          - >-
+            ('-retention.maxDiskUsagePercent=80' in info.Config.Cmd)
+            != (victorialogs_extra_args | default([]) | select('match', '^-retention.maxDiskSpaceUsageBytes=') | list
+                | length > 0)
+          - >-
+            info.HostConfig.NetworkMode == 'host' if observability_container_network_mode | default('bridge') == 'host'
+            else victorialogs_network | default('victorialogs') in info.NetworkSettings.Networks
+        quiet: true
+      vars:
+        info: "{{ container.stdout | from_json | first }}"
+
+    - name: Read the vmauth container
+      ansible.builtin.command: "{{ engine }} inspect vmauth"
+      register: vmauth_container
+      changed_when: false
+
+    - name: Read the image defaults of the roles
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../../roles/{{ item }}/defaults/main.yml"
+        name: "defaults_{{ item }}"
+      loop: [victorialogs, vmalert, vmauth]
+
+    - name: Read the vmalert container
+      ansible.builtin.command: "{{ engine }} inspect vmalert"
+      register: vmalert_container
+      changed_when: false
+
+    # The podman host sets the images in the old format, with vl_registry and versions.
+    - name: Check the images
+      ansible.builtin.assert:
+        that:
+          - (container.stdout | from_json | first).Config.Image == expected.victorialogs
+          - (vmalert_container.stdout | from_json | first).Config.Image == expected.vmalert
+          - (vmauth_container.stdout | from_json | first).Config.Image == expected.vmauth
+        quiet: true
+      vars:
+        expected: >-
+          {{ molecule_expected_images | default({'victorialogs': defaults_victorialogs.victorialogs_default_image,
+                                                 'vmalert': defaults_vmalert.vmalert_default_image,
+                                                 'vmauth': defaults_vmauth.vmauth_default_image}) }}
+
+    # Without vmalert_notifier_url, vmalert evaluates the rules and drops the alerts; without vmalert_remote_write_url,
+    # it neither writes nor restores the alert state.
+    - name: Check the vmalert notifier and remote storage
+      ansible.builtin.assert:
+        that:
+          - (vmalert_notifier_url is defined) == ('-notifier.url=' ~ vmalert_notifier_url | default('') in vmalert_args)
+          - (vmalert_notifier_url is defined) != ('-notifier.blackhole' in vmalert_args)
+          - (vmalert_remote_write_url is defined)
+            == ('-remoteWrite.url=' ~ vmalert_remote_write_url | default('') in vmalert_args)
+          - (vmalert_remote_write_url is defined)
+            == ('-remoteRead.url=' ~ vmalert_remote_write_url | default('') in vmalert_args)
+          - (vmalert_remote_write_url is defined)
+            or (vmalert_args | select('match', '-remote(Write|Read)[.]') | list == [])
+        quiet: true
+      vars:
+        vmalert_args: "{{ (vmalert_container.stdout | from_json | first).Config.Cmd }}"
+
+    # The certificate and key are copies in the config directory, so no other host directory is mounted.
+    - name: Check the vmauth mounts
+      ansible.builtin.assert:
+        that:
+          - (vmauth_container.stdout | from_json | first).Mounts | map(attribute='Destination') | list
+            == ['/etc/vmauth']
+        quiet: true
+
+    - name: Read the vmauth config
+      ansible.builtin.stat:
+        path: /etc/observability/vmauth/auth.yml
+      register: auth_file
+
+    - name: Check that the vmauth label holds the checksum of its config
+      ansible.builtin.assert:
+        that:
+          - (vmauth_container.stdout | from_json | first).Config.Labels['org.qubership.observability.config-sha1']
+            == auth_file.stat.checksum
+        quiet: true
+
+    - name: Read the copy of the vmauth key
+      ansible.builtin.stat:
+        path: /etc/observability/vmauth/vmauth-tls.key
+      register: vmauth_key
+
+    - name: Check that vmauth uses a private copy of the key
+      ansible.builtin.assert:
+        that:
+          - vmauth_key.stat.exists
+          - vmauth_key.stat.mode == '0600'
+          - "'-tlsKeyFile=/etc/vmauth/vmauth-tls.key' in (vmauth_container.stdout | from_json | first).Config.Cmd"
+        quiet: true
+      when: observability_tls_cert_source | default('none') != 'none'
+
+    - name: Read the compose projects
+      ansible.builtin.command: docker compose ls --format json
+      register: projects
+      changed_when: false
+      when: victorialogs_deploy_mode | default('containers') == 'compose'
+
+    - name: Check that the compose project runs
+      ansible.builtin.assert:
+        that:
+          - projects.stdout | from_json | selectattr('Name', 'eq', 'victorialogs') | map(attribute='Status')
+            | first is search('running\\(3\\)')
+        fail_msg: "{{ projects.stdout }}"
+        quiet: true
+      when: victorialogs_deploy_mode | default('containers') == 'compose'
+
+    - name: Check that VictoriaLogs uses the data of vl-compose.yaml
+      ansible.builtin.assert:
+        that:
+          - >-
+            (container.stdout | from_json | first).Mounts | selectattr('Destination', 'eq', '/victoria-logs-data')
+            | map(attribute='Source') | list == ['/var/lib/vl/vlsingle/data']
+        quiet: true
+      when: vl_stack_data_dir is defined
+
+    - name: Run the VictoriaLogs checks with the new default storage directory
+      when: vl_stack_data_dir is defined
+      block:
+        - name: Prepare VictoriaLogs with storage away from the old data
+          ansible.builtin.include_role:
+            name: victorialogs
+            tasks_from: config.yml
+          vars:
+            victorialogs_storage_dir: /var/lib/observability/victorialogs/data
+
+        - name: Fail because the legacy data check let the run through
+          ansible.builtin.fail:
+            msg: The victorialogs role did not stop although /var/lib/vl/vlsingle/data holds data.
+      rescue:
+        - name: Check that the legacy data check stopped the run
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result | to_json is search('/var/lib/vl/vlsingle/data exists')
+            fail_msg: "{{ ansible_failed_result.msg | default(ansible_failed_result) }}"
+            quiet: true

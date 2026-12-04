@@ -1,0 +1,101 @@
+---
+- name: Check the vmauth settings
+  ansible.builtin.assert:
+    that:
+      - vmauth_network_mode in ['bridge', 'host']
+      - vmauth_network_mode != 'host' or vmauth_port | int != vmauth_internal_port | int
+      - vmauth_config is mapping
+      - vmauth_config.users | default([]) | length > 0 or vmauth_config.unauthorized_user is defined
+      # vmauth accepts a username without a password. Users that authenticate with bearer_token or jwt need none.
+      - >-
+        vmauth_config.users | default([]) | selectattr('username', 'defined')
+        | rejectattr('password', 'defined') | list | length == 0
+      - >-
+        vmauth_config.users | default([]) | selectattr('username', 'defined')
+        | map(attribute='password') | map('default', '', true) | map('string') | select('eq', '') | list | length == 0
+    fail_msg: >-
+      Set vmauth_password, or give every user with a username in vmauth_config a nonempty password. vmauth_config needs users or
+      unauthorized_user, and observability_container_network_mode must be bridge or host. In host mode, vmauth_port and
+      vmauth_internal_port must differ.
+    quiet: true
+
+- name: Check the vmauth certificate
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: vmauth_tls_stat
+  loop: ["{{ vmauth_tls_cert_file }}", "{{ vmauth_tls_key_file }}"]
+  when: vmauth_tls | bool
+
+- name: Stop when the vmauth certificate is missing
+  ansible.builtin.fail:
+    msg: >-
+      vmauth_tls is on, but {{ item.item }} does not exist. Set observability_tls_cert_source so that host_prepare
+      creates the certificate, point vmauth_tls_cert_file and vmauth_tls_key_file at existing files, or set vmauth_tls
+      to false.
+  loop: "{{ vmauth_tls_stat.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item | default('') }}"
+  # In check mode, host_prepare does not write the certificate that it plans to create.
+  when:
+    - item.stat is defined
+    - not item.stat.exists
+    - not (ansible_check_mode and observability_tls_cert_source | default('none') in ['selfsigned', 'content', 'local_file'])
+
+# The role owns its copies and removes them when TLS is off, so they must not be the files they copy.
+- name: Stop when a vmauth certificate path is a copy of the role
+  ansible.builtin.fail:
+    msg: >-
+      {{ item.item }} is a file that the vmauth role creates and removes. Keep the certificate and key outside
+      {{ vmauth_config_dir }}, or name them other than vmauth-tls.crt and vmauth-tls.key.
+  loop: "{{ vmauth_tls_stat.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item | default('') }}"
+  when:
+    - item.stat is defined
+    - >-
+      (item.stat.lnk_source | default(item.item, true)) | regex_replace('/+', '/')
+      in [vmauth_config_dir ~ '/vmauth-tls.crt', vmauth_config_dir ~ '/vmauth-tls.key'] | map('regex_replace', '/+', '/')
+
+- name: Create the vmauth config directory
+  ansible.builtin.file:
+    path: "{{ vmauth_config_dir }}"
+    state: directory
+    mode: "0750"
+  register: vmauth_config_dir_result
+
+# vmauth gets copies in its own config directory, so the mount relabels no shared directory on SELinux hosts, and a
+# symbolic link to a file elsewhere still works. Each run refreshes the copies; vmauth reads them again every second.
+# setype keeps a refreshed copy readable by the running container on SELinux hosts, and is ignored elsewhere.
+- name: Copy the vmauth certificate and key
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ vmauth_config_dir }}/{{ item.dest }}"
+    remote_src: true
+    mode: "{{ item.mode }}"
+    setype: container_file_t
+  loop:
+    - { src: "{{ vmauth_tls_cert_file }}", dest: vmauth-tls.crt, mode: "0644" }
+    - { src: "{{ vmauth_tls_key_file }}", dest: vmauth-tls.key, mode: "0600" }
+  loop_control:
+    label: "{{ item.dest }}"
+  # In check mode a new directory or a planned certificate is not created, and the copy needs both.
+  when:
+    - vmauth_tls | bool
+    - not (ansible_check_mode and vmauth_config_dir_result is changed)
+    - vmauth_tls_stat.results | map(attribute='stat.exists', default=false) is all
+
+- name: Remove the vmauth certificate copies
+  ansible.builtin.file:
+    path: "{{ vmauth_config_dir }}/{{ item }}"
+    state: absent
+  loop: [vmauth-tls.crt, vmauth-tls.key]
+  when: not vmauth_tls | bool
+
+# The file holds passwords.
+- name: Write the vmauth config
+  ansible.builtin.template:
+    src: auth.yml.j2
+    dest: "{{ vmauth_config_dir }}/auth.yml"
+    mode: "0640"
+  register: vmauth_config_result
+  no_log: true

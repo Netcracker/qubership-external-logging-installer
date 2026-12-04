@@ -1,0 +1,19 @@
+---
+# Runs vmauth as a container. For a compose deployment, compose_stack calls tasks_from: compose_service.
+- name: Prepare vmauth
+  ansible.builtin.import_tasks: config.yml
+
+- name: Create the vmauth network
+  ansible.builtin.include_role:
+    name: container_runtime
+    tasks_from: network
+  vars:
+    container_runtime_networks: ["{{ vmauth_network }}"]
+  when: not vmauth_host_network
+
+- name: Run the vmauth container
+  ansible.builtin.include_role:
+    name: container_runtime
+    tasks_from: run_container
+  vars:
+    container_runtime_container: "{{ vmauth_container }}"

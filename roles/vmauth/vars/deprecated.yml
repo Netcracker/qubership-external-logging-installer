@@ -1,0 +1,7 @@
+---
+# Old variable names that defaults/main.yml still reads. host_prepare warns when the inventory sets one.
+vmauth_deprecated_variables:
+  vmauth_version: { new: vmauth_image, source: "V" }
+  vmauth_http_port: { new: vmauth_port, source: "V" }
+  vmauth_config_host_dir: { new: vmauth_config_dir, source: "V" }
+  global_enable_ssl: { new: vmauth_tls, source: "V" }

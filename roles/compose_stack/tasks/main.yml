@@ -1,0 +1,169 @@
+---
+- name: Check the compose stack settings
+  ansible.builtin.assert:
+    that:
+      - compose_stack_project is match('^[a-z0-9][a-z0-9_-]*$')
+      - compose_stack_components is sequence and compose_stack_components is not string
+      - compose_stack_components | length > 0
+    fail_msg: >-
+      compose_stack_project must be a compose project name (lowercase letters, digits, dashes, and underscores), and
+      compose_stack_components a nonempty list of role names.
+    quiet: true
+
+- name: Stop on Podman
+  ansible.builtin.assert:
+    that:
+      - compose_stack_engine == 'docker'
+    fail_msg: >-
+      Compose mode supports Docker only, and the container engine is {{ compose_stack_engine }}. Deploy in containers
+      mode on Podman hosts: the components run the same containers there.
+    quiet: true
+
+- name: Check the Docker Compose plugin
+  ansible.builtin.command: docker compose version
+  register: compose_stack_version
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Only a missing plugin gets installed: on EL8 the package module needs the platform Python 3.6, which ansible-core
+# 2.19 cannot run, so a host with the plugin must not reach it.
+- name: Install the Docker Compose plugin
+  when:
+    - compose_stack_version.rc != 0
+    - compose_stack_install | bool
+  block:
+    - name: Stop on EL8
+      ansible.builtin.fail:
+        msg: >-
+          The Docker Compose plugin is missing, and Ansible cannot install packages on EL8. Install
+          docker-compose-plugin from the Docker repository before the run, and set compose_stack_install to false.
+      when:
+        - ansible_facts['os_family'] == 'RedHat'
+        - ansible_facts['distribution_major_version'] == '8'
+
+    - name: Check for Docker CE
+      ansible.builtin.command: dpkg-query -W -f=${Status} docker-ce
+      register: compose_stack_docker_ce
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Install the Docker Compose plugin package
+      ansible.builtin.package:
+        name: "{{ compose_stack_package }}"
+        state: present
+      register: compose_stack_package_result
+
+    # A skipped task would overwrite a shared result, so the second check registers its own.
+    - name: Check the Docker Compose plugin again
+      ansible.builtin.command: docker compose version
+      register: compose_stack_version_installed
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+# community.docker.docker_compose_v2 needs Compose 2.18.0 or later. In check mode the plugin is not installed, so a
+# planned installation does not stop the run.
+- name: Stop when the Docker Compose plugin is missing or too old
+  ansible.builtin.fail:
+    msg: >-
+      `docker compose version` returned "{{ (compose_stack_check.stdout | default('', true) + ' '
+      + compose_stack_check.stderr | default('', true)) | trim }}". Compose mode needs the Docker Compose plugin
+      2.18.0 or later: install docker-compose-v2 on Ubuntu or docker-compose-plugin from the Docker repository, or
+      set compose_stack_install to true.
+  vars:
+    compose_stack_check: >-
+      {{ compose_stack_version_installed if compose_stack_version_installed.rc is defined else compose_stack_version }}
+    compose_stack_plugin_version: >-
+      {{ compose_stack_check.stdout | default('') | regex_search('[0-9]+[.][0-9]+[.][0-9]+') | default('0.0.0', true) }}
+  when:
+    - compose_stack_check.rc != 0 or compose_stack_plugin_version is version('2.18.0', '<')
+    - not (ansible_check_mode and compose_stack_package_result is changed)
+
+- name: Start an empty service list
+  ansible.builtin.set_fact:
+    compose_stack_services: []
+
+- name: Collect the services of the components
+  ansible.builtin.include_role:
+    name: "{{ compose_stack_component }}"
+    tasks_from: compose_service
+  loop: "{{ compose_stack_components }}"
+  loop_control:
+    loop_var: compose_stack_component
+
+- name: Check the service definitions
+  ansible.builtin.assert:
+    that:
+      - compose_stack_services | map(attribute='name', default='') | select | list | length
+        == compose_stack_services | length
+      - compose_stack_services | map(attribute='image', default='') | select | list | length
+        == compose_stack_services | length
+      - compose_stack_services | map(attribute='name') | unique | list | length == compose_stack_services | length
+    fail_msg: >-
+      Every compose service needs a `name` and an `image`, and the names must be unique. The services:
+      {{ compose_stack_services | map(attribute='name', default='?') | join(', ') }}.
+    quiet: true
+
+- name: Create the networks of the stack
+  ansible.builtin.include_role:
+    name: container_runtime
+    tasks_from: network
+  vars:
+    container_runtime_networks: "{{ compose_stack_networks }}"
+  when: compose_stack_networks | length > 0
+
+- name: Create the compose directory
+  ansible.builtin.file:
+    path: "{{ compose_stack_dir }}"
+    state: directory
+    mode: "0750"
+
+# The file can hold secrets from the services' environment and arguments, so the task shows no diff.
+- name: Write the compose file
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ compose_stack_dir }}/compose.yml"
+    mode: "0640"
+  register: compose_stack_file
+  diff: false
+
+# In check mode a changed compose file is not written, so Compose would read the old one or none.
+- name: Start the stack
+  when: not (ansible_check_mode and compose_stack_file is changed)
+  community.docker.docker_compose_v2:
+    project_src: "{{ compose_stack_dir }}"
+    # Another compose file in the directory, such as compose.yaml, must not be read.
+    files: [compose.yml]
+    state: present
+    remove_orphans: true
+    wait: true
+    wait_timeout: "{{ compose_stack_wait_timeout | int }}"
+  register: compose_stack_up
+
+# `up` recreates a service whose definition changed, but not one whose mounted config files changed.
+- name: Restart the services whose config changed
+  community.docker.docker_compose_v2:
+    project_src: "{{ compose_stack_dir }}"
+    # Another compose file in the directory, such as compose.yaml, must not be read.
+    files: [compose.yml]
+    state: restarted
+    services: "{{ compose_stack_restart_services }}"
+  when:
+    - compose_stack_restart_services | length > 0
+    - not (ansible_check_mode and compose_stack_file is changed)
+
+# `restart` does not wait, and the old process can pass the wait of `up` before the restart.
+- name: Wait for the restarted services
+  community.docker.docker_compose_v2:
+    project_src: "{{ compose_stack_dir }}"
+    files: [compose.yml]
+    services: "{{ compose_stack_restart_services }}"
+    state: present
+    wait: true
+    wait_timeout: "{{ compose_stack_wait_timeout | int }}"
+  when:
+    - compose_stack_restart_services | length > 0
+    - not (ansible_check_mode and compose_stack_file is changed)
