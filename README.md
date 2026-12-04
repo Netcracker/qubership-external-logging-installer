@@ -120,6 +120,18 @@ on virtual machines.
 The repository is also the Ansible collection `qubership.observability`. It needs ansible-core 2.19 or later and the
 `jmespath` Python package on the controller.
 
+Starting with 0.29.0, each [GitHub release](https://github.com/Netcracker/qubership-external-logging-installer/releases)
+has the collection archive attached. Earlier releases have none. Download the archive and install it with its
+dependencies, using the name of the file you downloaded:
+
+```bash
+pip3 install "ansible-core>=2.19" jmespath
+# --force replaces an installed build of the same version, such as one built from source
+ansible-galaxy collection install --force qubership-observability-0.29.0.tar.gz
+ansible-playbook -i inventory.yml qubership.observability.graylog
+```
+
+To install an unreleased commit, build the archive yourself.
 `ansible-galaxy collection build` packs every file that `build_ignore` in `galaxy.yml` does not exclude, Git-ignored
 files included, so an in-place build can pick up local files such as private keys. Build from an export of the tracked
 files instead, then install the archive and run the playbook by its collection name:
