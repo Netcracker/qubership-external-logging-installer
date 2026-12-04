@@ -17,7 +17,7 @@
       block:
         - name: Check the Fluent Bit health endpoint
           ansible.builtin.uri:
-            url: http://127.0.0.1:2020/api/v1/health
+            url: "http://127.0.0.1:{{ fluentbit_port | default(2020) }}/api/v1/health"
           register: health
           until: health.status == 200
           retries: 15

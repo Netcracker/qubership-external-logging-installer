@@ -38,14 +38,15 @@ On Podman hosts, Fluent Bit reads only the host logs: Podman does not write cont
 | `fluentbit_install` | `true` | Run Fluent Bit. |
 | `fluentbit_uninstall` | `false` | With `fluentbit_install: false`, remove the container, and its directories unless `fluentbit_keep_custom_config` is true. Removing the data directory loses the read positions, so a later install reads every log file again. |
 | `fluentbit_keep_custom_config` | `false` | Write no config files and keep the files in `fluentbit_config_dir` as they are. A changed file still recreates the container. |
-| `fluentbit_image` | `docker.io/fluent/fluent-bit` | Image reference. A reference without a tag gets the tag of `fluentbit_default_image`, `5.2.1`. The old `docker_registry` and `vl_registry` still prefix it. |
+| `fluentbit_image` | `docker.io/fluent/fluent-bit:5.2.1` | Image reference. A reference without a tag gets the tag of `fluentbit_default_image`. The old `docker_registry` and `vl_registry` still prefix it, and the old `fluentbit_version` sets the tag of the default image. |
 | `fluentbit_container_name` | `fluentbit` | Container name. `graylog_fluentbit_1` in the Graylog stack. |
-| `observability_container_network_mode` | `bridge` | `bridge` or `host`, read as `fluentbit_network_mode`. |
+| `fluentbit_network_mode` | `observability_container_network_mode`, or `bridge` | `bridge` or `host`. The Graylog stack stays in `bridge` unless you set `fluentbit_network_mode`: Fluent Bit reaches Graylog by container name on the `logging` network. |
 | `fluentbit_network` | empty | Network to join in bridge mode, with the alias `fluentbit`. Empty joins the default bridge network. `logging` in the Graylog stack and `victorialogs_network` on a VictoriaLogs host. |
 | `fluentbit_publish_port` | `true` | Publish the HTTP server port in bridge mode. |
 | `fluentbit_listen_address` | `0.0.0.0` | Host address of the HTTP server when published, and in host mode. |
-| `fluentbit_port` | `2020` | Port of the HTTP server, which serves `/api/v1/health` and `/api/v2/metrics/prometheus`. |
+| `fluentbit_port` | `2020` | Port of the HTTP server, which serves `/api/v1/health` and `/api/v2/metrics/prometheus`. In bridge mode, the host port that the container port `2020` is published to. |
 | `fluentbit_log_level` | `warn` | Log level of Fluent Bit. |
+| `fluentbit_uid`, `fluentbit_gid` | unset | Owner and group of the directories and config files, for an image that does not run as root. |
 | `fluentbit_data_dir` | `<observability_data_dir>/fluent-bit` | Directory of the read positions and the buffer. The Graylog stack keeps `<graylog_volume>/fluent-bit`. |
 | `fluentbit_config_dir` | `<fluentbit_data_dir>/conf` | Directory of the config files. |
 | `fluentbit_certs_dir` | `<fluentbit_data_dir>/certs` | Directory of the files that the TLS settings of the `graylog` output name. |
@@ -75,7 +76,7 @@ The output sends each record to every target, through vmauth or directly to Vict
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `fluentbit_victorialogs_targets` | the local VictoriaLogs on a VictoriaLogs host, otherwise `[]` | List of targets. Each is a mapping with `host` (required), `port` (`8427`, the vmauth port), `tls` (`false`), `tls_verify` (`true`), `ca_file` (full path on the host, which the role copies), `user`, and `password`. |
+| `fluentbit_victorialogs_targets` | the local VictoriaLogs on a VictoriaLogs host, or the old `fluentbit_http_host`, otherwise `[]` | List of targets. Each is a mapping with `host` (required), `port` (`8427`, the vmauth port), `tls` (`false`), `tls_verify` (`true`), `ca_file` (full path on the host, which the role copies), `user`, and `password`. |
 | `fluentbit_victorialogs_user` | `admin` | vmauth user of the targets that set none. |
 | `fluentbit_victorialogs_password` | unset | vmauth password of the targets that set none. Without a password, the output sends no credentials. |
 | `fluentbit_victorialogs_match` | `parsed.**` | Tags of the records to send. |

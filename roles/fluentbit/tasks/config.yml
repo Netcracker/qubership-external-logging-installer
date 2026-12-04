@@ -20,21 +20,17 @@
 
 - name: Check the CA files of the VictoriaLogs targets
   ansible.builtin.stat:
-    path: "{{ item.ca_file }}"
+    path: "{{ item }}"
   register: fluentbit_ca_stat
-  loop: "{{ fluentbit_victorialogs_targets | selectattr('ca_file', 'defined') | selectattr('ca_file') | list }}"
-  loop_control:
-    label: "{{ item.ca_file }}"
-  when:
-    - fluentbit_output == 'victorialogs'
-    - not fluentbit_keep_custom_config | bool
+  loop: "{{ fluentbit_victorialogs_ca_files | map('last') | unique | list }}"
+  when: not fluentbit_keep_custom_config | bool
 
 - name: Stop when a CA file of a VictoriaLogs target is missing
   ansible.builtin.fail:
-    msg: "{{ item.item.ca_file }} in fluentbit_victorialogs_targets does not exist on the host."
+    msg: "{{ item.item }} in fluentbit_victorialogs_targets does not exist on the host."
   loop: "{{ fluentbit_ca_stat.results | default([]) }}"
   loop_control:
-    label: "{{ item.item.ca_file | default('') }}"
+    label: "{{ item.item | default('') }}"
   when:
     - item.stat is defined
     - not item.stat.exists
@@ -44,6 +40,8 @@
     path: "{{ item.path }}"
     state: directory
     mode: "{{ item.mode }}"
+    owner: "{{ fluentbit_uid | default(omit) }}"
+    group: "{{ fluentbit_gid | default(omit) }}"
   loop:
     - { path: "{{ fluentbit_data_dir }}", mode: "0755" }
     - { path: "{{ fluentbit_data_dir }}/db", mode: "0750" }
@@ -61,6 +59,8 @@
         src: "{{ item }}"
         dest: "{{ fluentbit_config_dir }}/"
         mode: "0640"
+        owner: "{{ fluentbit_uid | default(omit) }}"
+        group: "{{ fluentbit_gid | default(omit) }}"
       loop: >-
         {{ query('ansible.builtin.fileglob', role_path ~ '/files/conf/*', role_path ~ '/files/conf/inputs/*',
                  role_path ~ '/files/conf/filters/*', role_path ~ '/files/conf/outputs/*') }}
@@ -72,14 +72,19 @@
         src: fluent-bit.conf.j2
         dest: "{{ fluentbit_config_dir }}/fluent-bit.conf"
         mode: "0640"
+        owner: "{{ fluentbit_uid | default(omit) }}"
+        group: "{{ fluentbit_gid | default(omit) }}"
 
-    # The victorialogs output can hold passwords.
+    # Both outputs can hold passwords: the vmauth passwords and the passphrase of the Graylog client key.
     - name: Write the output config of {{ fluentbit_output }}
       ansible.builtin.template:
         src: output-{{ fluentbit_output }}.conf.j2
         dest: "{{ fluentbit_config_dir }}/output-{{ fluentbit_output }}.conf"
         mode: "0640"
-      no_log: "{{ fluentbit_output == 'victorialogs' }}"
+        owner: "{{ fluentbit_uid | default(omit) }}"
+        group: "{{ fluentbit_gid | default(omit) }}"
+      diff: false
+      no_log: true
       when: fluentbit_output != 'custom'
 
     - name: Remove the outputs that are not in use
@@ -88,15 +93,20 @@
         state: absent
       loop: "{{ ['graylog', 'victorialogs'] | reject('eq', fluentbit_output) | list }}"
 
+    # A custom output can hold credentials.
     - name: Write the custom config files
       ansible.builtin.copy:
         content: "{{ item.value | replace('\\n', '\n') }}"
         dest: "{{ fluentbit_config_dir }}/{{ item.key }}"
         mode: "0640"
+        owner: "{{ fluentbit_uid | default(omit) }}"
+        group: "{{ fluentbit_gid | default(omit) }}"
       loop: "{{ fluentbit_custom_files | dict2items }}"
       loop_control:
         label: "{{ item.key }}"
       when: item.value | trim | length > 0
+      diff: false
+      no_log: true
 
     - name: Remove the custom config files that are not set
       ansible.builtin.file:
@@ -110,15 +120,15 @@
     # Fluent Bit gets copies in its own config directory, so the mount relabels no shared directory on SELinux hosts.
     - name: Copy the CA files of the VictoriaLogs targets
       ansible.builtin.copy:
-        src: "{{ item.ca_file }}"
-        dest: "{{ fluentbit_config_dir }}/victorialogs-{{ index + 1 }}-ca.crt"
+        src: "{{ item.1 }}"
+        dest: "{{ fluentbit_config_dir }}/victorialogs-{{ item.0 }}-ca.crt"
         remote_src: true
         mode: "0644"
-      loop: "{{ fluentbit_victorialogs_targets if fluentbit_output == 'victorialogs' else [] }}"
+        owner: "{{ fluentbit_uid | default(omit) }}"
+        group: "{{ fluentbit_gid | default(omit) }}"
+      loop: "{{ fluentbit_victorialogs_ca_files }}"
       loop_control:
-        index_var: index
-        label: "{{ item.ca_file | default('') }}"
-      when: item.ca_file | default('', true) | length > 0
+        label: "{{ item.1 }}"
 
     - name: Find the CA copies of earlier targets
       ansible.builtin.find:
@@ -135,19 +145,17 @@
            | difference(fluentbit_ca_names) | map('regex_replace', '^', fluentbit_config_dir ~ '/') | list }}
       vars:
         fluentbit_ca_names: >-
-          {{ range(1, fluentbit_victorialogs_targets | length + 1)
-             | zip(fluentbit_victorialogs_targets)
-             | selectattr('1.ca_file', 'defined') | selectattr('1.ca_file')
-             | map(attribute='0') | map('string') | map('regex_replace', '^', 'victorialogs-')
-             | map('regex_replace', '$', '-ca.crt') | list
-             if fluentbit_output == 'victorialogs' else [] }}
+          {{ fluentbit_victorialogs_ca_files | map('first') | map('string') | map('regex_replace', '^', 'victorialogs-')
+             | map('regex_replace', '$', '-ca.crt') | list }}
 
 # The checksum covers every file that Fluent Bit reads from the config and certificate directories, also the files
-# that an operator keeps with fluentbit_keep_custom_config, so that a changed file recreates the container.
+# that an operator keeps with fluentbit_keep_custom_config and those in subdirectories, so that a changed file
+# recreates the container.
 - name: Find the Fluent Bit config files
   ansible.builtin.find:
     paths: ["{{ fluentbit_config_dir }}", "{{ fluentbit_certs_dir }}"]
     file_type: file
+    recurse: true
     get_checksum: true
   register: fluentbit_config_files
 

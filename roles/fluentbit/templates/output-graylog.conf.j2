@@ -12,7 +12,7 @@
     Retry_Limit               32
 {% if fluentbit_tls_enabled | default(false, true) | string | lower | trim == 'true' %}
     tls                       On
-    tls.verify                {{ 'On' if fluentbit_tls_verify | default(true, true) | bool else 'Off' }}
+    tls.verify                {{ 'On' if fluentbit_tls_verify | default(true) | bool else 'Off' }}
 {% if fluentbit_tls_ca | default('', true) | length > 0 %}
     tls.ca_file               {{ fluentbit_container_certs_dir }}/{{ fluentbit_tls_ca }}
 {% endif %}

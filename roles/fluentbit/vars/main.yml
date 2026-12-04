@@ -20,6 +20,15 @@ fluentbit_engine: "{{ observability_container_runtime | default(vl_container_run
 fluentbit_container_config_dir: /fluent-bit/etc/conf
 fluentbit_container_db_dir: /fluent-bit/etc/db
 fluentbit_container_certs_dir: /fluent-bit/etc/certs
+# Port of the HTTP server inside the container in bridge mode; fluentbit_port is published to it.
+fluentbit_container_port: 2020
+
+# The CA files of the VictoriaLogs targets as [number of the target, path on the host]. The tasks that handle them see
+# only these pairs, not the targets with their passwords.
+fluentbit_victorialogs_ca_files: >-
+  {{ range(1, fluentbit_victorialogs_targets | length + 1)
+     | zip(fluentbit_victorialogs_targets | map(attribute='ca_file', default=''))
+     | selectattr('1') | list if fluentbit_output == 'victorialogs' else [] }}
 
 # Config files of the role, by name in fluentbit_config_dir. The custom files are written only when their setting is
 # not empty.
@@ -58,7 +67,7 @@ fluentbit_container: >-
        'volumes': fluentbit_volumes,
        'labels': {'org.qubership.observability.config-sha1': fluentbit_config_checksum | default('')},
      } | combine({'network_mode': 'host'} if fluentbit_host_network else {
-       'ports': [fluentbit_listen_address ~ ':' ~ fluentbit_port ~ ':' ~ fluentbit_port]
+       'ports': [fluentbit_listen_address ~ ':' ~ fluentbit_port ~ ':' ~ fluentbit_container_port]
                 if fluentbit_publish_port | bool else [],
      })
        | combine({'networks': [{'name': fluentbit_network, 'aliases': ['fluentbit']}]}

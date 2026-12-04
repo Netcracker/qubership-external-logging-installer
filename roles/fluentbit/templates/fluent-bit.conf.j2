@@ -6,7 +6,7 @@
     Parsers_File  /fluent-bit/etc/parsers.conf
     HTTP_Server   On
     HTTP_Listen   {{ fluentbit_listen_address if fluentbit_host_network else '0.0.0.0' }}
-    HTTP_Port     {{ fluentbit_port if fluentbit_host_network else 2020 }}
+    HTTP_Port     {{ fluentbit_port if fluentbit_host_network else fluentbit_container_port }}
     Health_Check  On
     storage.path              {{ fluentbit_container_db_dir }}/flb-storage/
     storage.sync              normal

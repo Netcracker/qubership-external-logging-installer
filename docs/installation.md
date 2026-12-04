@@ -1086,8 +1086,9 @@ all:
 | `fluentbit_tls_key_passwd`           | string  | no        | `-`                                 | Password of an encrypted client key                            |
 <!-- markdownlint-enable line-length -->
 
-`fluentbit_uid`, `fluentbit_gid`, and `fluentbit_total_limit_size` have no effect: Fluent Bit runs as root, and it
-ignored the total limit. The limit of each output still applies.
+`fluentbit_uid` and `fluentbit_gid` are unset by default, because the default image runs as root. Set them for an image
+that runs as another user: they then own the Fluent Bit directories and config files. `fluentbit_total_limit_size` has
+no effect: Fluent Bit ignored it. The limit of each output still applies.
 
 [Back to TOC](#table-of-content)
 

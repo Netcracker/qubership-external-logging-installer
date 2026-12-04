@@ -142,10 +142,10 @@ stack keeps its container, network, and directories.
 | Old name | New name | Used by |
 | --- | --- | --- |
 | `fluentbit_custom_image` | `fluentbit_image` | M |
-| `fluentbit_version` | `fluentbit_image` | V |
+| `fluentbit_version` | `fluentbit_image`; the old name still sets the tag of the default image | V |
 | `fluentbit_config_host_path` | `fluentbit_config_dir` | M |
 | `fluentbit_storage_host_path` | `fluentbit_data_dir` | M |
-| `fluentbit_http_host`, `fluentbit_http_port` | `fluentbit_victorialogs_targets`, as `[{host: <host>, port: <port>}]` | V |
+| `fluentbit_http_host`, `fluentbit_http_port` | `fluentbit_victorialogs_targets`, as `[{host: <host>, port: <port>}]`; `vlsingle` on a VictoriaLogs host means the local VictoriaLogs | V |
 | `fluentbit_http_match` | `fluentbit_victorialogs_match` | V |
 | `fluentbit_http_uri` | `fluentbit_victorialogs_uri` | V |
 | `fluentbit_http_compress` | `fluentbit_victorialogs_compress` | V |
@@ -156,7 +156,8 @@ stack keeps its container, network, and directories.
 | `fluentbit_http_retry_limit` | `fluentbit_victorialogs_retry_limit` | V |
 
 `fluentbit_http_format` and `fluentbit_http_json_date_key` are gone: the output always sends JSON lines with the
-`date` field. `fluentbit_uid`, `fluentbit_gid`, and `fluentbit_total_limit_size` have no effect.
+`date` field. `fluentbit_uid` and `fluentbit_gid` are unset by default; set them for an image that does not run as
+root. `fluentbit_total_limit_size` has no effect.
 `fluentbit_tls_key_passwd` takes the password of the key; it used to be rendered as a path in the certificate
 directory, which Fluent Bit read as the password.
 

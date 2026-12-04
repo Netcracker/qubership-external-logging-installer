@@ -56,6 +56,8 @@ provisioner:
         # Two receivers on a network of their own, which Fluent Bit joins.
         fluentbit_output: victorialogs
         fluentbit_network: molecule-logs
+        # A port other than 2020 in bridge mode: the published port must still reach the HTTP server.
+        fluentbit_port: 2021
         fluentbit_victorialogs_targets:
           - { host: receiver-a, port: 9428 }
           - { host: receiver-b, port: 9428 }

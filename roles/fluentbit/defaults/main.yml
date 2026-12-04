@@ -13,10 +13,11 @@ fluentbit_uninstall: false
 fluentbit_keep_custom_config: false
 
 # Image reference, such as registry.example.com/fluent/fluent-bit:5.2.1. The old docker_registry and vl_registry still
-# prefix it.
+# prefix it, and the old fluentbit_version replaces the tag of the default image.
 fluentbit_image: >-
   {{ fluentbit_custom_image | default(fluentbit_default_image
-     | regex_replace('^docker[.]io/', '' if fluentbit_registry_prefix | length > 0 else 'docker.io/')) }}
+     | regex_replace('^docker[.]io/', '' if fluentbit_registry_prefix | length > 0 else 'docker.io/')
+     | regex_replace(':[^:/]*$', ':' ~ fluentbit_version | default(fluentbit_default_image | regex_replace('^.*:', '')))) }}
 # The pinned image, which Renovate updates. Set fluentbit_image instead.
 fluentbit_default_image: "docker.io/fluent/fluent-bit:5.2.1"
 
@@ -24,9 +25,11 @@ fluentbit_container_name: "{{ 'graylog_fluentbit_1' if fluentbit_stack == 'grayl
 
 # bridge or host. In bridge mode the container joins fluentbit_network, or the default bridge network when it is
 # empty, and publishes fluentbit_port on fluentbit_listen_address. In host mode Fluent Bit listens there.
+# The Graylog stack stays in bridge mode: Fluent Bit reaches graylog_graylog_1 by name on the logging network.
 fluentbit_network_mode: >-
-  {{ observability_container_network_mode | default(vlsingle_network_mode | default('bridge')
-     if fluentbit_stack == 'victorialogs' else 'bridge') }}
+  {{ 'bridge' if fluentbit_stack == 'graylog'
+     else observability_container_network_mode | default(vlsingle_network_mode | default('bridge')
+          if fluentbit_stack == 'victorialogs' else 'bridge') }}
 fluentbit_network: >-
   {{ 'logging' if fluentbit_stack == 'graylog'
      else (victorialogs_network | default(vl_network_name | default('victorialogs')))
@@ -39,11 +42,19 @@ fluentbit_port: 2020
 
 fluentbit_log_level: warn
 
+# Owner and group of the directories and config files, for an image that does not run as root. Unset leaves the
+# owner of existing directories alone and writes new files as root.
+# fluentbit_uid: 110
+# fluentbit_gid: 110
+
 # Directories on the host. The data directory holds the read positions of the inputs and the buffered chunks.
-# The defaults keep the paths of the earlier installers, so Fluent Bit does not read the logs again from the start.
+# The defaults keep the paths of the earlier installers, so Fluent Bit does not read the logs again from the start:
+# the Graylog stack keeps <graylog_volume>/fluent-bit even when observability_data_dir is set.
 fluentbit_data_dir: >-
-  {{ fluentbit_storage_host_path | default((observability_data_dir | default(graylog_volume
-     | default(global_data_dir | default('/var/lib/observability', true), true), true)) ~ '/fluent-bit') }}
+  {{ fluentbit_storage_host_path | default(((graylog_volume
+     if fluentbit_stack == 'graylog' and graylog_volume | default('', true) | length > 0
+     else observability_data_dir | default(graylog_volume
+          | default(global_data_dir | default('/var/lib/observability', true), true), true)) ~ '/fluent-bit')) }}
 fluentbit_config_dir: "{{ fluentbit_config_host_path | default(fluentbit_data_dir ~ '/conf') }}"
 # Files that the TLS settings of the graylog output name.
 fluentbit_certs_dir: "{{ fluentbit_data_dir }}/certs"
@@ -87,11 +98,13 @@ fluentbit_tls_verify: true
 #   ca_file     full path on the host of the CA that signed the certificate. The role copies it.
 #   user        basic authentication user of vmauth, default fluentbit_victorialogs_user
 #   password    its password, default fluentbit_victorialogs_password
-# On a VictoriaLogs host the default target is the local VictoriaLogs, which needs no password.
+# On a VictoriaLogs host the default target is the local VictoriaLogs, which needs no password. The old
+# fluentbit_http_host and fluentbit_http_port name one target instead; vlsingle, the local VictoriaLogs of the
+# VictoriaLogs playbooks, means the local target.
 fluentbit_victorialogs_targets: >-
-  {{ [fluentbit_victorialogs_local_target] if fluentbit_stack == 'victorialogs'
-     else ([{'host': fluentbit_http_host, 'port': fluentbit_http_port | default(8427)}]
-           if fluentbit_http_host is defined else []) }}
+  {{ [{'host': fluentbit_http_host, 'port': fluentbit_http_port | default(8427)}]
+     if fluentbit_http_host is defined and not (fluentbit_stack == 'victorialogs' and fluentbit_http_host == 'vlsingle')
+     else [fluentbit_victorialogs_local_target] if fluentbit_stack == 'victorialogs' else [] }}
 fluentbit_victorialogs_local_target: >-
   {{ {'host': 'victorialogs', 'port': 9428} if fluentbit_network_mode != 'host'
      else {'host': victorialogs_listen_address | default('127.0.0.1'),

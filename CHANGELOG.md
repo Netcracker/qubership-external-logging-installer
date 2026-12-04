@@ -40,7 +40,8 @@ All notable changes to this project are documented in this file. The format foll
 - `playbooks/log_agents.yml` runs Fluent Bit on the `log_agents` inventory group, on Docker or Podman.
 - The `fluentbit` role has three outputs, chosen with `fluentbit_output`: `graylog`, `victorialogs`, and `custom`. The
   `victorialogs` output sends every record to each target in `fluentbit_victorialogs_targets`, with optional TLS and
-  vmauth credentials. `fluentbit_uninstall` removes Fluent Bit.
+  vmauth credentials. `fluentbit_uninstall` removes Fluent Bit. `fluentbit_uid` and `fluentbit_gid`, when set, own
+  its directories and config files.
 - `victorialogs_components` accepts `fluentbit`, in containers and compose mode, to send the logs of a VictoriaLogs
   host to the local VictoriaLogs.
 

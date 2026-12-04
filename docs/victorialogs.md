@@ -38,13 +38,16 @@ playbooks/victorialogs.yml`.
 | VictoriaLogs | `victorialogs` | none; `127.0.0.1:9428` in host mode | [victorialogs](../roles/victorialogs/README.md) |
 | vmalert | `vmalert` | none; `127.0.0.1:8880` in host mode | [vmalert](../roles/vmalert/README.md) |
 | vmauth | `vmauth` | `0.0.0.0:8427` | [vmauth](../roles/vmauth/README.md) |
+| Fluent Bit, when `victorialogs_components` lists `fluentbit` | `fluentbit` | `0.0.0.0:2020` | [fluentbit](../roles/fluentbit/README.md) |
 
 VictoriaLogs and vmalert have no authentication, so in bridge mode they publish no port. Clients reach VictoriaLogs
 through vmauth. The default vmauth user routes only to VictoriaLogs, so the vmalert UI and API are reachable only from
 the container network, such as with `docker exec vmauth wget -qO- http://vmalert:8880/api/v1/rules`, or through a
 vmauth user that you add to `vmauth_config` with a `url_prefix` of `http://vmalert:8880`. Docker before 28.0 lets other
 hosts on the same network reach ports published on `127.0.0.1`. To publish the ports anyway, set
-`victorialogs_publish_port` or `vmalert_publish_port` to `true`.
+`victorialogs_publish_port` or `vmalert_publish_port` to `true`. Fluent Bit publishes its health and metrics server,
+which has no authentication either; set `fluentbit_publish_port: false` to keep it unpublished, or
+`fluentbit_listen_address` to limit it to one host address.
 
 vmauth serves `/health`, `/metrics`, and `/-/reload` on `127.0.0.1:8426` inside its container, or on the host in host
 mode, not on `8427`. To scrape `/metrics`, in bridge mode set `vmauth_internal_listen_address: 0.0.0.0` and run the
@@ -65,7 +68,7 @@ Before the components, the playbook runs `host_prepare` (limits, sysctl, NTP, th
 | `victorialogs_topology` | `single` | Only `single` is implemented. `ha` and `cluster` come in a later release. |
 | `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. Add `fluentbit` to send the logs of the VictoriaLogs host to the local VictoriaLogs. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
 | `observability_container_runtime` | `docker` | `docker` or `podman`. Compose mode needs Docker. |
-| `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
+| `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port, and the Fluent Bit port when Fluent Bit runs; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
 | `observability_tls_cert_source` | `none` | Host certificate for vmauth: `selfsigned`, `content`, `local_file`, or `existing`. See [host_prepare](../roles/host_prepare/README.md). |
 | `observability_data_dir` | `/var/lib/observability` | Data root. VictoriaLogs keeps its data in `<root>/victorialogs/data`. |
 | `observability_config_dir` | `/etc/observability` | Config root for `vmauth`, `vmalert`, `compose`, and `tls`. |
@@ -90,7 +93,7 @@ the `log_agents` group; its `victorialogs` output sends every record to each tar
 `fluentbit_victorialogs_targets`. See [the `fluentbit` role](../roles/fluentbit/README.md) for the other settings.
 
 ```yaml
-# inventory.yml
+# inventory.yml, next to the victorialogs group of the quick start
 log_agents:
   hosts:
     app-1: { ansible_host: 10.0.0.21 }
@@ -106,8 +109,11 @@ log_agents:
 ```
 
 ```bash
-ANSIBLE_ROLES_PATH=roles ansible-playbook -i inventory.yml playbooks/log_agents.yml
+ansible-playbook -i inventory.yml --ask-vault-pass qubership.observability.log_agents
 ```
+
+The agents read `vault_vmauth_password` too, so define it where both groups see it, such as
+`group_vars/all/vault.yml` created with `ansible-vault create`, instead of `group_vars/victorialogs/vault.yml`.
 
 With TLS, the agent must trust the vmauth certificate: for the self-signed one, copy
 `<observability_config_dir>/tls/<host>.crt` from the VictoriaLogs host to the agent and set `ca_file` to it. `host`
@@ -142,7 +148,7 @@ Before you switch, remove the containers of the other mode. Stop them first and 
 logs it received to disk: `docker rm -f` kills it without the flush. With the default names and paths:
 
 ```bash
-# Before compose mode
+# Before compose mode; add fluentbit to both commands when victorialogs_components lists it
 docker stop -t 60 victorialogs vmalert vmauth
 docker rm victorialogs vmalert vmauth
 # Before containers mode
@@ -150,7 +156,8 @@ docker compose -f /etc/observability/compose/victorialogs/compose.yml down -t 60
 ```
 
 If the inventory changes `victorialogs_container_name`, `vmalert_container_name`, `vmauth_container_name`,
-`observability_config_dir`, or `compose_stack_dir`, use the deployed names and path instead.
+`fluentbit_container_name`, `observability_config_dir`, or `compose_stack_dir`, use the deployed names and path
+instead.
 
 Compose mode needs the Docker Compose plugin 2.18.0 or later. Check it with `docker compose version` before you remove
 the old containers:
