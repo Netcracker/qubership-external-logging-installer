@@ -1,0 +1,122 @@
+name: Release
+run-name: "Release from ${{ github.ref_name }}${{ inputs.dry-run && ' (dry run)' || '' }}"
+
+# Releases the version in galaxy.yml: builds the collection, tags the commit with the bare version, such as 0.29.0,
+# publishes the GitHub release with notes from release-drafter, and attaches the collection archive.
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Build the collection and check the version, without a tag or a release
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the collection
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The tags, to check that the version is not released yet.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the version from galaxy.yml
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version:[[:space:]]*["'\'']\{0,1\}\([^"'\'' ]*\).*$/\1/p' galaxy.yml)"
+          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=galaxy.yml::Cannot read a version such as 1.2.3 from galaxy.yml: got '${version}'."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/${version}" >/dev/null; then
+            echo "::error file=galaxy.yml::Tag ${version} already exists. Raise the version in galaxy.yml first."
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+      - name: Install Ansible
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/release
+          /tmp/release/bin/pip install --upgrade pip
+          /tmp/release/bin/pip install -r tests/requirements-ci.txt
+          echo /tmp/release/bin >> "${GITHUB_PATH}"
+      - name: Build the collection
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          ansible-galaxy collection build --output-path "${RUNNER_TEMP}/dist"
+          test -f "${RUNNER_TEMP}/dist/qubership-observability-${VERSION}.tar.gz"
+      - name: Upload the collection archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: collection
+          path: ${{ runner.temp }}/dist/qubership-observability-${{ steps.version.outputs.version }}.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Tag and publish ${{ needs.build.outputs.version }}
+    needs: build
+    if: ${{ !inputs.dry-run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # Push the tag, publish the release, and upload the archive.
+      contents: write
+      # release-drafter lists the pull requests merged since the last release.
+      pull-requests: read
+    steps:
+      - name: Check that the tag is free
+        uses: netcracker/qubership-workflow-hub/actions/tag-action@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a # v3.0.1
+        with:
+          ref: ${{ github.sha }}
+          tag-name: ${{ needs.build.outputs.version }}
+          check-tag: true
+          create-tag: false
+      - name: Create the tag
+        uses: netcracker/qubership-workflow-hub/actions/tag-action@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a # v3.0.1
+        with:
+          ref: ${{ github.sha }}
+          tag-name: ${{ needs.build.outputs.version }}
+          tag-message: Release ${{ needs.build.outputs.version }}
+          create-tag: true
+          skip-checkout: true
+      - name: Publish the release
+        uses: netcracker/release-drafter@130c08399304912ffe90e9604e4328f2fdcd7619 # v1.0.1
+        with:
+          config-name: release-drafter-config.yml
+          name: ${{ needs.build.outputs.version }}
+          tag: ${{ needs.build.outputs.version }}
+          version: ${{ needs.build.outputs.version }}
+          commitish: ${{ github.ref_name }}
+          publish: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download the collection archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: collection
+          path: dist
+      - name: Attach the collection archive
+        uses: netcracker/qubership-workflow-hub/actions/assets-action@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a # v3.0.1
+        with:
+          tag: ${{ needs.build.outputs.version }}
+          item-path: dist/qubership-observability-${{ needs.build.outputs.version }}.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
