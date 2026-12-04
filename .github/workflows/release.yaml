@@ -14,8 +14,10 @@ on:
 
 permissions: {}
 
+# A new run in a group replaces the run that waits in it, so dry runs wait in a group of their own and never replace a
+# waiting release.
 concurrency:
-  group: release
+  group: release-${{ inputs.dry-run && 'dry-run' || 'publish' }}
   cancel-in-progress: false
 
 jobs:
@@ -85,6 +87,16 @@ jobs:
       # release-drafter lists the pull requests merged since the last release.
       pull-requests: read
     steps:
+      # A second guard after the job condition: a dry run stops here, before any write, even if that condition changes.
+      - name: Stop a dry run
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          if [[ "${DRY_RUN}" != false ]]; then
+            echo "::error::A dry run reached the release job. Check its if condition."
+            exit 1
+          fi
+
       - name: Check the tag and the release
         id: state
         env:

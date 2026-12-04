@@ -23,5 +23,6 @@ The `version` in `galaxy.yml` is the version of the next release. To release it:
 
 The workflow tags the commit with the bare version, such as `0.29.0`, drafts the GitHub release, attaches the
 collection archive, and then publishes the release. The release notes list the pull requests merged since the last
-release, grouped by their labels. If a run fails, run the workflow again on the same commit: it reuses the tag and
-the draft release.
+release, grouped by their labels. If a run fails, open it and choose **Re-run all jobs**: the rerun builds the archive
+again from the same commit, and reuses the tag and the draft release. **Re-run failed jobs** works only while the
+archive of the first build is kept, for seven days.
