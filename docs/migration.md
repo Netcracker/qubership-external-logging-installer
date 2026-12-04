@@ -47,17 +47,20 @@ Before the first run on a host that the VictoriaLogs playbooks installed:
    versions the collection is tested with, or check that each pinned version has every flag in the role defaults.
    For compose mode, also check that `docker compose version` reports 2.18.0 or later. Do this before the next
    step, so the new containers start where the old ones stop.
-6. Remove the old containers, because the new ones use the same ports:
+6. Remove the old containers, because the new ones use the same ports. Stop them first and give `vlsingle` time to
+   flush the logs it received to disk: `rm -f` kills it without the flush.
 
    ```bash
    # After vl-compose.yaml
-   docker compose -f /opt/vl/docker-compose.yml down
+   docker compose -f /opt/vl/docker-compose.yml down -t 60
    # After vl-individual.yaml
-   docker rm -f vlsingle vmalert vmauth nginx-proxy
+   docker stop -t 60 vlsingle vmalert vmauth nginx-proxy
+   docker rm vlsingle vmalert vmauth nginx-proxy
    # After vl-compose.yaml on Podman, as the user that ran the containers
-   podman-compose -f /opt/vl/docker-compose.yml down
+   podman-compose -f /opt/vl/docker-compose.yml down -t 60
    # After vl-individual.yaml on Podman, as the user that ran the containers
-   podman rm -f vlsingle vmalert vmauth nginx-proxy
+   podman stop -t 60 vlsingle vmalert vmauth nginx-proxy
+   podman rm vlsingle vmalert vmauth nginx-proxy
    ```
 
    On Podman, deploy in containers mode: compose mode needs Docker. Containers mode uses the same storage settings.
@@ -158,13 +161,13 @@ new name that already names a registry: the reference would hold two registries.
 | --- | --- | --- |
 | `vl_registry` | `victorialogs_image` | V |
 | `vlsingle_image` | `victorialogs_image` | V |
-| `vlsingle_version` | `victorialogs_image` | V |
+| `vlsingle_version` | `victorialogs_image`, as a full reference: `v1.54.0` becomes `docker.io/victoriametrics/victoria-logs:v1.54.0` | V |
 | `vlsingle_container_name` | `victorialogs_container_name` | V |
 | `vlsingle_network_mode` | `observability_container_network_mode` | V |
 | `vl_network_name` | `victorialogs_network` | V |
 | `vlsingle_http_port` | `victorialogs_port` | V |
 | `vlsingle_data_dir` | `victorialogs_storage_dir` | V |
-| `vl_stack_data_dir` | `victorialogs_storage_dir` | V |
+| `vl_stack_data_dir` | `victorialogs_storage_dir`, with `/vlsingle/data` appended: `/srv/logging` becomes `/srv/logging/vlsingle/data` | V |
 | `vlsingle_retention_period` | `victorialogs_retention_period` | V |
 | `vlsingle_min_free_disk_space_bytes` | `victorialogs_min_free_disk_space` | V |
 | `vlsingle_max_concurrent_inserts` | `victorialogs_max_concurrent_inserts` | V |
@@ -177,7 +180,7 @@ new name that already names a registry: the reference would hold two registries.
 
 | Old name | New name | Used by |
 | --- | --- | --- |
-| `vmalert_version` | `vmalert_image` | V |
+| `vmalert_version` | `vmalert_image`, as a full reference: `v1.156.0` becomes `docker.io/victoriametrics/vmalert:v1.156.0` | V |
 | `vmalert_http_port` | `vmalert_port` | V |
 | `vmalert_rules_host_dir` | `vmalert_config_dir` | V |
 | `vmalert_rules` | `vmalert_rule_groups` | V, see below |
@@ -190,7 +193,7 @@ new name that already names a registry: the reference would hold two registries.
 
 | Old name | New name | Used by |
 | --- | --- | --- |
-| `vmauth_version` | `vmauth_image` | V |
+| `vmauth_version` | `vmauth_image`, as a full reference: `v1.156.0` becomes `docker.io/victoriametrics/vmauth:v1.156.0` | V |
 | `vmauth_http_port` | `vmauth_port` | V |
 | `vmauth_config_host_dir` | `vmauth_config_dir` | V |
 | `global_enable_ssl` | `vmauth_tls` | V |

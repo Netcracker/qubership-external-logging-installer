@@ -104,6 +104,9 @@ provisioner:
         victorialogs_network: vl-test
         # prepare.yml seeds data in the layout of vl-compose.yaml; the old setting must keep using it.
         vl_stack_data_dir: /var/lib/vl
+        # Nothing listens on these URLs: vmalert only logs the failed requests, and verify.yml checks the arguments.
+        vmalert_notifier_url: http://127.0.0.1:9093
+        vmalert_remote_write_url: http://127.0.0.1:8428
 scenario:
   test_sequence:
     - dependency

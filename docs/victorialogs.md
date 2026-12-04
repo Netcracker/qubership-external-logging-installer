@@ -115,13 +115,15 @@ The collection's `fluentbit` role gets a VictoriaLogs output in a later release.
 ## Deploy modes
 
 Both modes run the same containers with the same settings, directories, and networks, so a host can switch modes.
-Before you switch, remove the containers of the other mode. With the default names and paths:
+Before you switch, remove the containers of the other mode. Stop them first and give VictoriaLogs time to flush the
+logs it received to disk: `docker rm -f` kills it without the flush. With the default names and paths:
 
 ```bash
 # Before compose mode
-docker rm -f victorialogs vmalert vmauth
+docker stop -t 60 victorialogs vmalert vmauth
+docker rm victorialogs vmalert vmauth
 # Before containers mode
-docker compose -f /etc/observability/compose/victorialogs/compose.yml down
+docker compose -f /etc/observability/compose/victorialogs/compose.yml down -t 60
 ```
 
 If the inventory changes `victorialogs_container_name`, `vmalert_container_name`, `vmauth_container_name`,
