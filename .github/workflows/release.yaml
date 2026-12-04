@@ -103,6 +103,13 @@ jobs:
             echo "::error::Draft releases of other tags exist: ${other_drafts}. Finish or delete them first."
             exit 1
           fi
+          # A rerun of an older version after a newer release would mark the older one as Latest.
+          newest="$(awk -F '\t' '$2 == "false" { print $1 }' <<< "${releases}" | sort -V | tail -n 1)"
+          if [[ -n "${newest}" && "${newest}" != "${VERSION}" \
+                && "$(printf '%s\n' "${newest}" "${VERSION}" | sort -V | tail -n 1)" == "${newest}" ]]; then
+            echo "::error::Release ${newest} is newer than ${VERSION}. Raise the version in galaxy.yml."
+            exit 1
+          fi
           release="$(awk -F '\t' -v version="${VERSION}" '$1 == version { print $2 }' <<< "${releases}")"
           if [[ "${release}" == false ]]; then
             echo "::error::Release ${VERSION} is already published. Raise the version in galaxy.yml."
