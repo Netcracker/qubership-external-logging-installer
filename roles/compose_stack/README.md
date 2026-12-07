@@ -48,12 +48,13 @@ A component role that supports compose mode has `tasks/compose_service.yml`. It 
 
 1. Do everything the container needs on the host before it starts: checks, directories, and config files. Share
    these tasks with containers mode, usually as `tasks/config.yml`.
-2. Append one container definition to `compose_stack_services`, and change nothing else:
+2. Append its container definitions to `compose_stack_services`, and change nothing else. Most roles add one; the
+   `victorialogs` role adds two on a host that runs a storage node and an insert or select node of a cluster:
 
    ```yaml
    - name: Add VictoriaLogs to the compose services
      ansible.builtin.set_fact:
-       compose_stack_services: "{{ compose_stack_services + [victorialogs_container] }}"
+       compose_stack_services: "{{ compose_stack_services + victorialogs_containers }}"
    ```
 
 3. Not start, stop, or pull anything.

@@ -6,7 +6,7 @@
       - victorialogs_network_mode in ['bridge', 'host']
       - victorialogs_extra_args is sequence and victorialogs_extra_args is not string
       - victorialogs_env is mapping
-      - victorialogs_topology in ['single', 'ha']
+      - victorialogs_topology in ['single', 'ha', 'cluster']
       - victorialogs_topology == 'single' or victorialogs_http_auth
       # VictoriaLogs checks no credentials when the username is empty, whatever the password.
       - not victorialogs_http_auth or victorialogs_http_auth_username | default('', true) | length > 0
@@ -24,20 +24,43 @@
         or victorialogs_tls_cert_file != victorialogs_host_cert_file
     fail_msg: >-
       observability_container_network_mode must be bridge or host, victorialogs_extra_args a list, victorialogs_env a
-      mapping, and victorialogs_topology single or ha. victorialogs_http_auth_password needs a nonempty
-      victorialogs_http_auth_username, and must not start or end with whitespace, such as a newline. The ha topology
-      needs victorialogs_http_auth_password, a victorialogs_listen_address other than loopback, and in bridge mode
-      victorialogs_publish_port, because other hosts connect to VictoriaLogs. victorialogs_tls works only in the ha
-      topology, and needs victorialogs_tls_ca_file and certificates that one CA signed. With the self-signed
-      certificates of host_prepare, set victorialogs_tls_cert_file and victorialogs_tls_key_file to such certificates.
+      mapping, and victorialogs_topology single, ha, or cluster. victorialogs_http_auth_password needs a nonempty
+      victorialogs_http_auth_username, and must not start or end with whitespace, such as a newline. The ha and
+      cluster topologies need victorialogs_http_auth_password, a victorialogs_listen_address other than loopback, and
+      in bridge mode victorialogs_publish_port, because other hosts connect to VictoriaLogs. victorialogs_tls works
+      only in the ha and cluster topologies, and needs victorialogs_tls_ca_file and certificates that one CA signed.
+      With the self-signed certificates of host_prepare, set victorialogs_tls_cert_file and victorialogs_tls_key_file
+      to such certificates.
     quiet: true
+
+- name: Check the VictoriaLogs cluster settings
+  ansible.builtin.assert:
+    that:
+      - victorialogs_cluster_roles | length > 0
+      - not victorialogs_runs_front or victorialogs_cluster_storage_nodes | length > 0
+      - >-
+        not (victorialogs_runs_storage and victorialogs_runs_front)
+        or victorialogs_port | int != victorialogs_storage_port | int
+      - >-
+        not (victorialogs_runs_front and victorialogs_cluster_storage_tls)
+        or victorialogs_tls_ca_file | length > 0
+    fail_msg: >-
+      In the cluster topology, the host must belong to at least one of the inventory groups
+      {{ victorialogs_storage_group }}, {{ victorialogs_insert_group }}, and {{ victorialogs_select_group }}. An
+      insert or select node needs the victorialogs_storage_nodes fact, which playbooks/victorialogs.yml sets, and
+      victorialogs_tls_ca_file when the storage nodes serve HTTPS. A host that runs both nodes needs different
+      victorialogs_port and victorialogs_storage_port.
+    quiet: true
+  when: victorialogs_cluster
 
 - name: Find the VictoriaLogs storage directory
   ansible.builtin.stat:
     path: "{{ victorialogs_storage_dir }}"
     follow: true
   register: victorialogs_storage_stat
-  when: victorialogs_check_legacy_data | bool
+  when:
+    - victorialogs_check_legacy_data | bool
+    - victorialogs_runs_storage
 
 # follow: a legacy path that is a symbolic link to the storage directory holds no other data.
 - name: Find VictoriaLogs data from the VictoriaLogs playbooks
@@ -48,7 +71,9 @@
   loop: "{{ victorialogs_legacy_data }}"
   loop_control:
     label: "{{ item.path }}"
-  when: victorialogs_check_legacy_data | bool
+  when:
+    - victorialogs_check_legacy_data | bool
+    - victorialogs_runs_storage
 
 # The new default would start VictoriaLogs with empty storage next to the old data.
 - name: Stop when earlier VictoriaLogs data would be left behind
@@ -75,6 +100,7 @@
     path: "{{ victorialogs_storage_dir }}"
     state: directory
     mode: "0750"
+  when: victorialogs_runs_storage
 
 - name: Check the VictoriaLogs certificate
   ansible.builtin.stat:
@@ -123,7 +149,7 @@
     state: directory
     mode: "0750"
   register: victorialogs_config_dir_result
-  when: victorialogs_http_auth or victorialogs_tls | bool
+  when: victorialogs_needs_config_dir
 
 # The container reads the password from a file, so it stays out of the process list and the container inspect output.
 # setype keeps a replaced file readable by the running container on SELinux hosts, and is ignored elsewhere.
@@ -155,6 +181,19 @@
     - not (ansible_check_mode and victorialogs_config_dir_result is changed)
     - victorialogs_tls_stat.results | map(attribute='stat.exists', default=false) is all
 
+# The insert and select node of a cluster verifies the storage nodes with this CA.
+- name: Copy the CA of the VictoriaLogs storage nodes
+  ansible.builtin.copy:
+    src: "{{ victorialogs_tls_ca_file }}"
+    dest: "{{ victorialogs_config_dir }}/victorialogs-ca.crt"
+    remote_src: true
+    mode: "0644"
+    setype: container_file_t
+  when:
+    - victorialogs_runs_front
+    - victorialogs_cluster_storage_tls
+    - not (ansible_check_mode and victorialogs_config_dir_result is changed)
+
 - name: Remove the VictoriaLogs files that the settings no longer use
   ansible.builtin.file:
     path: "{{ victorialogs_config_dir }}/{{ item.name }}"
@@ -163,6 +202,7 @@
     - { name: http-auth-password, keep: "{{ victorialogs_http_auth }}" }
     - { name: victorialogs-tls.crt, keep: "{{ victorialogs_tls | bool }}" }
     - { name: victorialogs-tls.key, keep: "{{ victorialogs_tls | bool }}" }
+    - { name: victorialogs-ca.crt, keep: "{{ victorialogs_runs_front and victorialogs_cluster_storage_tls }}" }
   loop_control:
     label: "{{ item.name }}"
   when: not item.keep | bool

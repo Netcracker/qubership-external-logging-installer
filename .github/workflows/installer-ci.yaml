@@ -137,6 +137,7 @@ jobs:
           - keepalived
           - log_agents
           - victorialogs
+          - victorialogs_cluster
           - victorialogs_ha
     steps:
       - name: Checkout

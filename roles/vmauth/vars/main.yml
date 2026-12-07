@@ -8,10 +8,22 @@ vmauth_image_ref: >-
 
 vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
 
-# URLs of the VictoriaLogs nodes in the ha topology, the local one first. The playbook sets victorialogs_ha_nodes.
-vmauth_victorialogs_nodes: "{{ victorialogs_ha_nodes | default([]) | map(attribute='url') | list }}"
-# The local VictoriaLogs, the default of vmauth_backend_url. The backend credentials, CA, and fallback backends follow
-# VictoriaLogs only while vmauth_backend_url is this URL.
+# URLs of the VictoriaLogs nodes that serve reads, the local one first: all nodes of the ha topology, or the select
+# nodes of the cluster topology. The playbook sets victorialogs_ha_nodes, victorialogs_select_nodes, and
+# victorialogs_insert_nodes.
+vmauth_victorialogs_cluster: "{{ victorialogs_topology | default('single') == 'cluster' }}"
+vmauth_victorialogs_nodes: >-
+  {{ (victorialogs_select_nodes | default([]) if vmauth_victorialogs_cluster else victorialogs_ha_nodes | default([]))
+     | map(attribute='url') | list }}
+vmauth_victorialogs_insert_nodes: >-
+  {{ (victorialogs_insert_nodes | default([]) if vmauth_victorialogs_cluster else [])
+     | map(attribute='url') | list }}
+vmauth_victorialogs_select_local: >-
+  {{ inventory_hostname in victorialogs_select_nodes | default([]) | map(attribute='name') | list }}
+vmauth_victorialogs_insert_local: >-
+  {{ inventory_hostname in victorialogs_insert_nodes | default([]) | map(attribute='name') | list }}
+# The local VictoriaLogs, or the first select node of a cluster: the default of vmauth_backend_url. The backend
+# credentials, CA, fallback backends, and insert nodes follow VictoriaLogs only while vmauth_backend_url is this URL.
 vmauth_victorialogs_url: >-
   {{ vmauth_victorialogs_nodes[0] if vmauth_victorialogs_nodes | length > 0
      else 'http://victorialogs:9428' if vmauth_network_mode == 'bridge'
@@ -19,8 +31,9 @@ vmauth_victorialogs_url: >-
           ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
 vmauth_backend_is_victorialogs: "{{ vmauth_backend_url == vmauth_victorialogs_url }}"
 
-# Routing of a user to the backend. Without backend credentials or fallback backends it is the plain url_prefix of
-# earlier versions. Otherwise inserts go to vmauth_backend_url, and other requests to the first backend that answers.
+# Routing of a user to the backend. Without backend credentials, fallback backends, or other insert backends it is the
+# plain url_prefix of earlier versions. Otherwise inserts go to vmauth_insert_backend_urls, and other requests to
+# vmauth_backend_url and vmauth_backend_fallback_urls.
 # The headers sit in url_map, because vmauth passes the client's Authorization header on over headers of the user.
 # The second entry gets a copy of the list, so that auth.yml has no YAML anchor.
 vmauth_backend_headers: >-
@@ -28,15 +41,22 @@ vmauth_backend_headers: >-
      if vmauth_backend_password | default('', true) | length > 0 else [] }}
 # vmauth_backend_url can be a list of backends. flatten keeps url_prefix a flat list, with the fallback backends last.
 vmauth_backend_urls: "{{ [vmauth_backend_url] | flatten + vmauth_backend_fallback_urls }}"
+# With one insert backend the route keeps it as it is, so a vmauth_backend_url list stays the url_prefix of inserts.
+vmauth_insert_route: >-
+  {{ ({'src_paths': ['/insert/.*'], 'url_prefix': vmauth_insert_backend_urls[0]}
+      if vmauth_insert_backend_urls | length == 1
+      else {'src_paths': ['/insert/.*'], 'url_prefix': vmauth_insert_backend_urls,
+            'load_balancing_policy': vmauth_insert_load_balancing_policy})
+     | combine({'headers': vmauth_backend_headers} if vmauth_backend_headers | length > 0 else {}) }}
 vmauth_backend_route: >-
   {{ ({'url_prefix': vmauth_backend_url}
       if vmauth_backend_headers | length == 0 and vmauth_backend_fallback_urls | length == 0
+         and vmauth_insert_backend_urls == [vmauth_backend_url]
       else {'url_map': [
-        {'src_paths': ['/insert/.*'], 'url_prefix': vmauth_backend_url} | combine({'headers': vmauth_backend_headers}
-          if vmauth_backend_headers | length > 0 else {}),
+        vmauth_insert_route,
         {'src_paths': ['/.*'], 'url_prefix': vmauth_backend_urls,
-         'load_balancing_policy': 'first_available'} | combine({'headers': vmauth_backend_headers | list}
-          if vmauth_backend_headers | length > 0 else {}),
+         'load_balancing_policy': vmauth_backend_load_balancing_policy} | combine({'headers': vmauth_backend_headers
+          | list} if vmauth_backend_headers | length > 0 else {}),
       ]})
      | combine({'tls_ca_file': vmauth_container_config_dir ~ '/backend-ca.crt'}
                if vmauth_backend_ca_file | default('', true) | length > 0 else {}) }}
@@ -56,7 +76,7 @@ vmauth_backend_route: >-
 vmauth_sso_route:
   src_paths: ["", "/select/.*"]
   url_prefix: "{{ vmauth_backend_urls }}"
-  load_balancing_policy: first_available
+  load_balancing_policy: "{{ vmauth_backend_load_balancing_policy }}"
   headers: "{{ ['Cookie:'] + (vmauth_backend_headers if vmauth_backend_headers | length > 0 else ['Authorization:']) }}"
 vmauth_sso_user:
   name: sso

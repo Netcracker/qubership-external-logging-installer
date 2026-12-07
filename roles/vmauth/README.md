@@ -22,8 +22,11 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_listen_address`, `vmauth_port` | `0.0.0.0`, `8427` | Host address and port that clients use. In host mode, the port must differ from `vmauth_internal_port`. |
 | `vmauth_internal_listen_address`, `vmauth_internal_port` | `127.0.0.1`, `8426` | Listener of `/health`, `/metrics`, `/-/reload`, and `/debug/pprof`, inside the container in bridge mode and on the host in host mode. The proxy port serves only proxied requests. With `vmauth_tls`, it serves HTTPS too. |
 | `vmauth_config_dir` | `<observability_config_dir>/vmauth` | Directory of `auth.yml` on the host. |
-| `vmauth_backend_url` | VictoriaLogs on the same host | Backend of the default user: the `victorialogs` network alias, `http://victorialogs:9428`, in bridge mode, and `http://<victorialogs_listen_address>:<victorialogs_port>` in host mode, with `127.0.0.1` for `0.0.0.0`. Host mode connects over IPv4. In the `ha` topology, the local node at its advertise address. |
-| `vmauth_backend_fallback_urls` | the other nodes in `ha` with the default `vmauth_backend_url`, otherwise `[]` | Backends for requests other than inserts when `vmauth_backend_url` does not answer. vmauth tries them in order. |
+| `vmauth_backend_url` | VictoriaLogs on the same host | Backend of the default user: the `victorialogs` network alias, `http://victorialogs:9428`, in bridge mode, and `http://<victorialogs_listen_address>:<victorialogs_port>` in host mode, with `127.0.0.1` for `0.0.0.0`. Host mode connects over IPv4. In the `ha` topology, the local node at its advertise address. In `cluster`, the first select node, the local one when there is one. |
+| `vmauth_backend_fallback_urls` | with the default `vmauth_backend_url`, the other nodes in `ha` and the other select nodes in `cluster`; otherwise `[]` | Backends for requests other than inserts when `vmauth_backend_url` does not answer. |
+| `vmauth_backend_load_balancing_policy` | `first_available`; `least_loaded` on a `cluster` host without a select node | How vmauth picks among `vmauth_backend_url` and the fallbacks. `first_available` tries them in order. |
+| `vmauth_insert_backend_urls` | with the default `vmauth_backend_url`, the insert nodes in `cluster`, the local one first; otherwise `[vmauth_backend_url]` | Backends of `/insert/` requests. |
+| `vmauth_insert_load_balancing_policy` | `first_available`; `least_loaded` on a `cluster` host without an insert node | How vmauth picks among several `vmauth_insert_backend_urls`. |
 | `vmauth_backend_username`, `vmauth_backend_password` | `victorialogs_http_auth_username`, `victorialogs_http_auth_password` | Basic authentication that vmauth sends to the backend instead of the client credentials. An empty password passes the client credentials on. The password follows VictoriaLogs only with the default `vmauth_backend_url`; for another URL it defaults to `""`. |
 | `vmauth_backend_ca_file` | `victorialogs_tls_ca_file` with the default `vmauth_backend_url`, otherwise `""` | Path on the host of the CA of HTTPS backends. The role copies it into `vmauth_config_dir` as `backend-ca.crt`. |
 | `vmauth_username` | `admin` | Username of the default user. |
@@ -61,8 +64,8 @@ again every second, so it needs no restart.
 
 One user shares one concurrency budget, so a query burst can starve ingestion. To separate them, list an ingestion
 user and a query user in `vmauth_config`, each with its own `max_concurrent_requests`. `vmauth_backend_route` holds
-the routing of the default user: the backend, the fallback backends, the backend credentials, and the CA. Combine it
-into each user, so the users keep working in the `ha` topology and with `victorialogs_http_auth_password`:
+the routing of the default user: the insert and query backends, the backend credentials, and the CA. Combine it into
+each user, so the users keep working in the `ha` and `cluster` topologies and with `victorialogs_http_auth_password`:
 
 ```yaml
 vmauth_config:

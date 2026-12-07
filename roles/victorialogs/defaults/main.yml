@@ -19,15 +19,36 @@ victorialogs_network: "{{ vl_network_name | default('victorialogs') }}"
 
 # single runs one independent VictoriaLogs per host. ha runs the same on every host of victorialogs_ha_group: agents
 # write each record to every host, and vmauth reads from the local host first and from the others when it is down.
+# cluster splits VictoriaLogs into storage, insert, and select nodes, by the inventory groups below.
 # Other roles and the playbook read the inventory value, so set it for the whole group.
 victorialogs_topology: single
+
+# Inventory groups of the cluster topology. A host in the storage group runs a storage node, which keeps the data. A
+# host in the insert or select group runs one more VictoriaLogs that accepts inserts, queries, or both, and spreads
+# them over all storage nodes. Make the groups children of the group that the playbook runs on.
+victorialogs_storage_group: victorialogs_storage
+victorialogs_insert_group: victorialogs_insert
+victorialogs_select_group: victorialogs_select
+# The cluster roles of this host, from its groups.
+victorialogs_cluster_roles: >-
+  {{ (['storage'] if victorialogs_storage_group in group_names else [])
+     + (['insert'] if victorialogs_insert_group in group_names else [])
+     + (['select'] if victorialogs_select_group in group_names else []) }}
+# Container name and port of the storage node in the cluster topology. The insert and select node takes
+# victorialogs_container_name and victorialogs_port, so vmauth and vmalert find it as they find a single node. The
+# other hosts read the port from the inventory, so set it there.
+victorialogs_storage_container_name: victorialogs-storage
+victorialogs_storage_port: 9491
+# The cluster keeps each record on one storage node. While a storage node is down, queries fail with 502 Bad Gateway.
+# true answers them from the other nodes instead, without the records of the missing node.
+victorialogs_allow_partial_response: false
 
 # Without victorialogs_http_auth_password the HTTP API has no authentication, so clients reach VictoriaLogs through
 # vmauth. In bridge mode the role publishes no port unless victorialogs_publish_port is true: Docker before 28.0 lets
 # hosts on the same network reach a port published on 127.0.0.1. In host mode VictoriaLogs listens on
 # victorialogs_listen_address.
-# In the ha topology the other hosts connect to observability_advertise_address, so the role publishes the port, and
-# listens on that address when it is an IPv4 address, or on all addresses when it is a name.
+# In the ha and cluster topologies the other hosts connect to observability_advertise_address, so the role publishes
+# the port, and listens on that address when it is an IPv4 address, or on all addresses when it is a name.
 victorialogs_publish_port: "{{ victorialogs_topology != 'single' }}"
 victorialogs_listen_address: >-
   {{ '127.0.0.1' if victorialogs_topology == 'single'
@@ -39,7 +60,7 @@ victorialogs_advertise_address: >-
   {{ observability_advertise_address | default(ansible_host | default(inventory_hostname)) }}
 victorialogs_port: "{{ vlsingle_http_port | default(9428) }}"
 
-# Directory on the host for the log data.
+# Directory on the host for the log data. In the cluster topology only storage nodes keep data.
 # The old vl_stack_data_dir of vl-compose.yaml maps to <vl_stack_data_dir>/vlsingle/data.
 victorialogs_storage_dir: >-
   {{ vlsingle_data_dir | default(
@@ -80,16 +101,17 @@ victorialogs_extra_args: "{{ vlsingle_extra_args | default([]) }}"
 # Environment variables of the container.
 victorialogs_env: "{{ vlsingle_env | default({}) }}"
 
-# Basic authentication of the HTTP API, for every path but /health. Required in the ha topology, where the API is
-# reachable from other hosts. vmauth, vmalert, and the local Fluent Bit use the same credentials. Keep the password in
-# a vault; the role passes it to VictoriaLogs in a file, not on the command line.
+# Basic authentication of the HTTP API, for every path but /health. Required in the ha and cluster topologies, where
+# the API is reachable from other hosts. vmauth, vmalert, the local Fluent Bit, and the insert and select nodes of a
+# cluster use the same credentials, so set them for the whole group. Keep the password in a vault; the role passes it
+# to VictoriaLogs in a file, not on the command line.
 victorialogs_http_auth_username: victorialogs
 victorialogs_http_auth_password: ""
 
 # Directory on the host for the password file and the certificate copies.
 victorialogs_config_dir: "{{ (observability_config_dir | default('/etc/observability')) ~ '/victorialogs' }}"
 
-# Serve HTTPS with the host certificate. Only in the ha topology, where the other hosts connect to
+# Serve HTTPS with the host certificate. Only in the ha and cluster topologies, where the other hosts connect to
 # observability_advertise_address: the certificate must cover that address, and every host must trust the CA in
 # victorialogs_tls_ca_file. The self-signed certificates of host_prepare have no common CA, so use certificates that
 # one CA signed: from host_prepare, or from the two files below while vmauth keeps a self-signed one. The role copies
@@ -97,8 +119,8 @@ victorialogs_config_dir: "{{ (observability_config_dir | default('/etc/observabi
 victorialogs_tls: false
 victorialogs_tls_cert_file: "{{ victorialogs_host_cert_file }}"
 victorialogs_tls_key_file: "{{ victorialogs_tls_cert_file | regex_replace('[.]crt$', '.key') }}"
-# Full path on the host of the CA that signed the certificates of all hosts. vmauth, vmalert, and Fluent Bit verify
-# VictoriaLogs with it.
+# Full path on the host of the CA that signed the certificates of all hosts. vmauth, vmalert, Fluent Bit, and the
+# insert and select nodes of a cluster verify VictoriaLogs with it.
 victorialogs_tls_ca_file: ""
 
 # Stop when data from the VictoriaLogs playbooks exists outside victorialogs_storage_dir.

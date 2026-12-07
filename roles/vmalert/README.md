@@ -27,7 +27,7 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmalert_publish_port` | `false` | Publish the API and UI port in bridge mode. They have no authentication. |
 | `vmalert_listen_address`, `vmalert_port` | `127.0.0.1`, `8880` | Host address and port of the API and UI when published, and in host mode. |
 | `vmalert_config_dir` | `<observability_config_dir>/vmalert` | Directory of `rules.yml` on the host. |
-| `vmalert_datasource_url` | VictoriaLogs on the same host | URL that the rules query, as for `vmauth_backend_url`. In the `ha` topology, the local node at its advertise address. |
+| `vmalert_datasource_url` | VictoriaLogs on the same host | URL that the rules query, as for `vmauth_backend_url`. In the `ha` topology, the local node at its advertise address. In `cluster`, the first select node, the local one when there is one. |
 | `vmalert_datasource_username`, `vmalert_datasource_password` | `victorialogs_http_auth_username`, `victorialogs_http_auth_password` | Basic authentication of the datasource. The role writes the password into `vmalert_config_dir` as `datasource-password`. Empty sends no credentials. The password follows VictoriaLogs only with the default `vmalert_datasource_url`. |
 | `vmalert_datasource_ca_file` | `victorialogs_tls_ca_file` with the default `vmalert_datasource_url`, otherwise `""` | Path on the host of the CA of an HTTPS datasource. The role copies it into `vmalert_config_dir` as `datasource-ca.crt`. |
 | `vmalert_default_rule_type` | `vlogs` | Query language of groups without `type`: `vlogs` or `prometheus`. |

@@ -280,15 +280,19 @@ Check the topology details below against the VictoriaLogs documentation for the 
       Done with Fluent Bit: vmauth reads the local node first and the others as fallback, VictoriaLogs requires basic
       auth, and HTTPS between nodes needs a CA from the inventory. `vlagent` is not used yet. No keepalived and no
       virtual IP: readers use vmauth on any host or a load balancer.
-- [ ] `cluster`: `victorialogs_cluster_role: storage | insert | select`, taken from the host's inventory group. Insert
-      and select nodes get the storage node list from `groups['victorialogs_storage']`.
-- [ ] HA over a cluster: two clusters with agents writing to both. Document this as a pattern; no extra role.
+- [x] `cluster`: `victorialogs_cluster_roles`, taken from the host's inventory groups. Insert and select nodes get the
+      storage node list from `groups['victorialogs_storage']`. Done: a host in the insert and select groups runs one
+      node for both, and a storage host that also takes inserts or queries runs a second container on
+      `victorialogs_storage_port`. vmauth sends inserts to the insert nodes and the rest to the select nodes, local
+      first. Queries fail while a storage node is down unless `victorialogs_allow_partial_response` is set. No
+      keepalived, as in `ha`.
+- [x] HA over a cluster: two clusters with agents writing to both. Document this as a pattern; no extra role.
 - [x] `fluentbit`: accept a list of VictoriaLogs targets for the `victorialogs` output.
-- [ ] Support both deploy modes for every topology. In compose mode each host's file holds that host's components.
-      Done for `ha`.
-- [ ] Add example inventories for `ha` (done) and `cluster` in `docs/victorialogs.md`.
-- [ ] Add multi-instance Molecule scenarios: `ha` (2 nodes) and `cluster` (2 storage, 1 insert, 1 select). Run them
-      nightly and on tags only. `victorialogs_ha` is done and runs on every PR, because two nodes cost little.
+- [x] Support both deploy modes for every topology. In compose mode each host's file holds that host's components.
+- [x] Add example inventories for `ha` and `cluster` in `docs/victorialogs.md`.
+- [x] Add multi-instance Molecule scenarios: `ha` (2 nodes) and `cluster` (2 storage, 1 insert, 1 select). Run them
+      nightly and on tags only. Both run on every PR instead, because two hosts cost little: `victorialogs_cluster`
+      puts the insert node and the select node each next to a storage node.
 
 ### Stage 8: VictoriaMetrics roles without a playbook
 
