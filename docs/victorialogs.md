@@ -45,9 +45,11 @@ through vmauth. The default vmauth user routes only to VictoriaLogs, so the vmal
 the container network, such as with `docker exec vmauth wget -qO- http://vmalert:8880/api/v1/rules`, or through a
 vmauth user that you add to `vmauth_config` with a `url_prefix` of `http://vmalert:8880`. Docker before 28.0 lets other
 hosts on the same network reach ports published on `127.0.0.1`. To publish the ports anyway, set
-`victorialogs_publish_port` or `vmalert_publish_port` to `true`. Fluent Bit publishes its health and metrics server,
-which has no authentication either; set `fluentbit_publish_port: false` to keep it unpublished, or
-`fluentbit_listen_address` to limit it to one host address.
+`victorialogs_publish_port` or `vmalert_publish_port` to `true`. Fluent Bit serves health and metrics on port `2020`
+without authentication either. In bridge mode, set `fluentbit_publish_port: false` to keep the port unpublished, or
+`fluentbit_listen_address` to publish it on one host address. In host mode nothing is published: Fluent Bit listens
+on `fluentbit_listen_address`, `0.0.0.0` by default, so set it to `127.0.0.1` or to the address that your collectors
+use.
 
 vmauth serves `/health`, `/metrics`, and `/-/reload` on `127.0.0.1:8426` inside its container, or on the host in host
 mode, not on `8427`. To scrape `/metrics`, in bridge mode set `vmauth_internal_listen_address: 0.0.0.0` and run the

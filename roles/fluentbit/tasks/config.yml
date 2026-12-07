@@ -7,21 +7,44 @@
       - fluentbit_output in ['graylog', 'victorialogs', 'custom']
       - fluentbit_network_mode in ['bridge', 'host']
       - fluentbit_engine in ['docker', 'podman']
-      - fluentbit_victorialogs_targets is sequence and fluentbit_victorialogs_targets is not string
-      - fluentbit_victorialogs_targets | reject('mapping') | list | length == 0
-      - fluentbit_victorialogs_targets | map(attribute='host', default='') | select('eq', '') | list | length == 0
-      - fluentbit_output != 'victorialogs' or fluentbit_victorialogs_targets | length > 0
+      - fluentbit_extra_volumes is sequence and fluentbit_extra_volumes is not string
+    fail_msg: >-
+      fluentbit_output must be graylog, victorialogs, or custom, fluentbit_network_mode bridge or host, and
+      fluentbit_extra_volumes a list.
+    quiet: true
+
+# The role writes the output only without fluentbit_keep_custom_config, so only then do its settings matter.
+- name: Check the settings of the output {{ fluentbit_output }}
+  ansible.builtin.assert:
+    that:
       - fluentbit_output != 'custom' or fluentbit_custom_files['custom-output.conf'] | trim | length > 0
+      - fluentbit_output != 'victorialogs' or fluentbit_victorialogs_targets is sequence
+      - fluentbit_output != 'victorialogs' or fluentbit_victorialogs_targets is not string
+      - fluentbit_output != 'victorialogs' or fluentbit_victorialogs_targets | length > 0
+      - fluentbit_output != 'victorialogs' or fluentbit_victorialogs_targets | reject('mapping') | list | length == 0
+      - >-
+        fluentbit_output != 'victorialogs'
+        or fluentbit_victorialogs_targets | map(attribute='host', default='') | select('eq', '') | list | length == 0
       # The local VictoriaLogs is reachable only from the same network mode.
       - >-
-        fluentbit_victorialogs_local_target not in fluentbit_victorialogs_targets
+        fluentbit_output != 'victorialogs'
+        or fluentbit_victorialogs_local_target not in fluentbit_victorialogs_targets
         or fluentbit_network_mode == fluentbit_victorialogs_network_mode
     fail_msg: >-
-      fluentbit_output must be graylog, victorialogs, or custom, and observability_container_network_mode bridge or
-      host. The victorialogs output needs fluentbit_victorialogs_targets, a list of mappings that each have a host.
-      The custom output needs fluentbit_custom_output_conf. With fluentbit_network_mode other than the mode of the
-      local VictoriaLogs, set fluentbit_victorialogs_targets to an address that Fluent Bit reaches.
+      The custom output needs fluentbit_custom_output_conf. The victorialogs output needs
+      fluentbit_victorialogs_targets, a list of mappings that each have a host. With fluentbit_network_mode other than the mode of the local
+      VictoriaLogs, set fluentbit_victorialogs_targets to an address that Fluent Bit reaches.
     quiet: true
+  when: not fluentbit_keep_custom_config | bool
+
+# Docker keeps the container logs under its data root, which daemon.json can move.
+- name: Read the Docker data root
+  ansible.builtin.command: docker info --format {{ '{{.DockerRootDir}}' | quote }}
+  register: fluentbit_docker_info
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: fluentbit_engine == 'docker'
 
 - name: Check the CA files of the VictoriaLogs targets
   ansible.builtin.stat:
@@ -163,8 +186,11 @@
     recurse: true
     get_checksum: true
   register: fluentbit_config_files
+  # The checksums of the files that hold passwords stay out of the output.
+  no_log: true
 
 - name: Compute the checksum of the Fluent Bit config
+  no_log: true
   ansible.builtin.set_fact:
     fluentbit_config_checksum: >-
       {{ fluentbit_config_files.files | sort(attribute='path')

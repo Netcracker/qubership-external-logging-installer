@@ -10,9 +10,12 @@ fluentbit_registry_prefix: >-
           | reject('in', ['', '0']) | map('regex_replace', '/+$', '') | map('regex_replace', '$', '/') | first
           | default('') }}
 # The image to run, with a tag when fluentbit_image has none: the VictoriaLogs playbooks set the version separately.
+# The Graylog installer passed an image without a tag as it was, so Docker pulled latest; the Graylog stack keeps that
+# unless fluentbit_version is set.
 fluentbit_image_ref: >-
   {{ fluentbit_registry_prefix ~ fluentbit_image
      ~ ('' if fluentbit_image is search('[:@][^/]*$')
+               or (fluentbit_stack == 'graylog' and fluentbit_version is not defined)
         else ':' ~ fluentbit_version | default(fluentbit_default_image | regex_replace('^.*:', ''))) }}
 
 fluentbit_host_network: "{{ fluentbit_network_mode == 'host' }}"
@@ -63,11 +66,18 @@ fluentbit_volumes: >-
       fluentbit_certs_dir ~ ':' ~ fluentbit_container_certs_dir ~ ':ro,z',
       '/var/log:/var/log:ro',
       '/etc/hostname:/etc/docker-hostname:ro']
-     + (['/var/lib/docker/containers:/var/lib/docker/containers:ro'] if fluentbit_engine == 'docker' else []) }}
+     + ([fluentbit_docker_root_dir ~ '/containers:/var/lib/docker/containers:ro'] if fluentbit_engine == 'docker'
+        else [])
+     + fluentbit_extra_volumes }}
+# The data root of the Docker daemon, such as /data/docker with data-root in daemon.json. config.yml reads it.
+fluentbit_docker_root_dir: >-
+  {{ fluentbit_docker_info.stdout | default('', true) | trim | default('/var/lib/docker', true) }}
 
 # The label holds a checksum over the config files. A changed label makes Docker, Podman, and Compose recreate the
 # container, also on a later run when the run that changed a file failed before the restart.
 # Fluent Bit reads /var/log, which SELinux keeps from containers unless they are privileged.
+# The Graylog installer restarted Fluent Bit always, also after a reboot, whatever other stacks set. The other stacks
+# take the default policy of container_runtime or compose_stack.
 fluentbit_container: >-
   {{ {
        'name': fluentbit_container_name,
@@ -80,4 +90,5 @@ fluentbit_container: >-
                 if fluentbit_publish_port | bool else [],
      })
        | combine({'networks': [{'name': fluentbit_network, 'aliases': ['fluentbit']}]}
-                 if not fluentbit_host_network and fluentbit_network | length > 0 else {}) }}
+                 if not fluentbit_host_network and fluentbit_network | length > 0 else {})
+       | combine({'restart_policy': 'always'} if fluentbit_stack == 'graylog' else {}) }}

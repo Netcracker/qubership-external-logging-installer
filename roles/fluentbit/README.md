@@ -28,8 +28,10 @@ graph TD;
   FluentBit-->|HTTP, one output per target|VictoriaLogs;
 ```
 
-The Graylog stack always runs Fluent Bit on Docker, like Graylog. On Podman hosts, Fluent Bit reads only the host
-logs: Podman does not write container logs to `/var/lib/docker/containers`.
+The Graylog stack always runs Fluent Bit on Docker, like Graylog, with the restart policy `always`. On Docker, Fluent
+Bit reads the container logs under the data root of the daemon, also when `data-root` in `daemon.json` moves it. On
+Podman hosts, Fluent Bit reads only the host logs: Podman does not write container logs to
+`/var/lib/docker/containers`.
 
 ## Settings
 
@@ -38,14 +40,15 @@ logs: Podman does not write container logs to `/var/lib/docker/containers`.
 | `fluentbit_install` | `true` | Run Fluent Bit. |
 | `fluentbit_uninstall` | `false` | With `fluentbit_install: false`, remove the container, and its directories unless `fluentbit_keep_custom_config` is true. Removing the data directory loses the read positions, so a later install reads every log file again. |
 | `fluentbit_keep_custom_config` | `false` | Write no config files and keep the files in `fluentbit_config_dir` as they are. A changed file still recreates the container. |
-| `fluentbit_image` | `docker.io/fluent/fluent-bit:5.2.1` | Image reference. A reference without a tag gets the tag of `fluentbit_default_image`. The old `docker_registry` still prefixes it, and `vl_registry` outside the Graylog stack, and the old `fluentbit_version` sets the tag of the default image. |
+| `fluentbit_image` | `docker.io/fluent/fluent-bit:5.2.1` | Image reference. A reference without a tag gets the tag of `fluentbit_default_image`, except in the Graylog stack, where it runs `latest` as before. The old `docker_registry` still prefixes it, and `vl_registry` outside the Graylog stack, and the old `fluentbit_version` sets the tag of the default image. |
 | `fluentbit_container_name` | `fluentbit` | Container name. `graylog_fluentbit_1` in the Graylog stack. |
 | `fluentbit_network_mode` | `observability_container_network_mode`, or `bridge` | `bridge` or `host`. The Graylog stack stays in `bridge` unless you set `fluentbit_network_mode`: Fluent Bit reaches Graylog by container name on the `logging` network. On a VictoriaLogs host it follows the mode of VictoriaLogs; with another mode, set `fluentbit_victorialogs_targets`. |
 | `fluentbit_network` | empty | Network to join in bridge mode, with the alias `fluentbit`. Empty joins the default bridge network. `logging` in the Graylog stack and `victorialogs_network` on a VictoriaLogs host. |
-| `fluentbit_publish_port` | `true` | Publish the HTTP server port in bridge mode. |
-| `fluentbit_listen_address` | `0.0.0.0` | Host address of the HTTP server when published, and in host mode. |
+| `fluentbit_publish_port` | `true` | Bridge mode only: publish the HTTP server port. In host mode, limit the server with `fluentbit_listen_address`. |
+| `fluentbit_listen_address` | `0.0.0.0` | Host address of the HTTP server when published, and in host mode. Set `127.0.0.1` or the address of your collectors to keep it off other interfaces. |
 | `fluentbit_port` | `2020` | Port of the HTTP server, which serves `/api/v1/health` and `/api/v2/metrics/prometheus`. In bridge mode, the host port that the container port `2020` is published to. |
 | `fluentbit_log_level` | `warn` | Log level of Fluent Bit. |
+| `fluentbit_extra_volumes` | `[]` | Extra volumes, such as `/var/run/docker.sock:/var/run/docker.sock:ro` for a custom `docker_events` input. |
 | `fluentbit_uid`, `fluentbit_gid` | unset | Owner and group of the directories and config files, for an image that does not run as root. |
 | `fluentbit_data_dir` | `<observability_data_dir>/fluent-bit` | Directory of the read positions and the buffer. The Graylog stack keeps `<graylog_volume>/fluent-bit`. |
 | `fluentbit_config_dir` | `<fluentbit_data_dir>/conf` | Directory of the config files. |

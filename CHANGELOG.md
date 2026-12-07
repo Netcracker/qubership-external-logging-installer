@@ -64,7 +64,8 @@ All notable changes to this project are documented in this file. The format foll
   records. The buffer is now in `<fluentbit_data_dir>/db/flb-storage`.
 - `fluentbit_tls_key_passwd` was rendered as a path in the certificate directory. It now passes the password.
 - A changed Fluent Bit config file recreates the container, also when an earlier run failed before the restart.
-  Fluent Bit no longer mounts the Docker socket and `/etc/docker/daemon.json`, which it did not read.
+  Fluent Bit no longer mounts the Docker socket and `/etc/docker/daemon.json`, which it did not read. A custom
+  `docker_events` input needs `fluentbit_extra_volumes`, see `docs/migration.md`.
 
 - Container tasks failed with community.docker 4.x because `purge_networks` was removed. They now use
   `comparisons: {networks: strict}`.

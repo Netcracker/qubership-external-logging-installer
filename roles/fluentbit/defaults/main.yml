@@ -17,7 +17,8 @@ fluentbit_keep_custom_config: false
 fluentbit_image: >-
   {{ fluentbit_custom_image | default(fluentbit_default_image
      | regex_replace('^docker[.]io/', '' if fluentbit_registry_prefix | length > 0 else 'docker.io/')
-     | regex_replace(':[^:/]*$', ':' ~ fluentbit_version | default(fluentbit_default_image | regex_replace('^.*:', '')))) }}
+     | regex_replace(':[^:/]*$',
+                     ':' ~ fluentbit_version | default(fluentbit_default_image | regex_replace('^.*:', '')))) }}
 # The pinned image, which Renovate updates. Set fluentbit_image instead.
 fluentbit_default_image: "docker.io/fluent/fluent-bit:5.2.1"
 
@@ -42,6 +43,9 @@ fluentbit_listen_address: 0.0.0.0
 fluentbit_port: 2020
 
 fluentbit_log_level: warn
+
+# Extra volumes, such as /var/run/docker.sock:/var/run/docker.sock:ro for a custom docker_events input.
+fluentbit_extra_volumes: []
 
 # Owner and group of the directories and config files, for an image that does not run as root. Unset leaves the
 # owner of existing directories alone and writes new files as root.

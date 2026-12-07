@@ -161,6 +161,13 @@ root. `fluentbit_total_limit_size` has no effect.
 `fluentbit_tls_key_passwd` takes the password of the key; it used to be rendered as a path in the certificate
 directory, which Fluent Bit read as the password.
 
+Fluent Bit no longer mounts the Docker socket. A `docker_events` input in `fluentbit_custom_input_conf` needs it:
+before you upgrade, add the mount back with
+`fluentbit_extra_volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]`.
+
+In the Graylog stack, a `fluentbit_image` without a tag still runs the `latest` tag, as before. Set `fluentbit_version`
+or a tag in `fluentbit_image` to pin it.
+
 ### host_prepare
 
 | Old name | New name | Used by |
