@@ -165,8 +165,8 @@ Each stage ends with a tagged release and updated docs.
 - [x] Fix bugs that the first real deploy exposed: `daemon.json` failed without `docker_registry`, `docker_ports` had
       no default, grok patterns were created out of order, and pipeline rules broke on Windows line endings. The last
       two were stage 3 items.
-- [ ] Release workflow: build the collection tarball on release and attach it to the GitHub release. It needs a
-      decision on the tag and release flow (see the Qubership `tag-action` and `release-drafter` patterns).
+- [x] Release workflow: build the collection tarball on release and attach it to the GitHub release. Tags are the
+      bare version from `galaxy.yml`, and release-drafter writes the notes.
 - [ ] Renovate rules for GitHub release URLs in exporter defaults. The version appears twice in each URL, so a plain
       regular expression manager would break the filename.
 - [ ] Idempotence in Molecule. Container tasks use `recreate: true`, so a second run always reports changes. Stage 2

@@ -44,6 +44,8 @@ All notable changes to this project are documented in this file. The format foll
   its directories and config files.
 - `victorialogs_components` accepts `fluentbit`, in containers and compose mode, to send the logs of a VictoriaLogs
   host to the local VictoriaLogs.
+- Each GitHub release has the collection archive, `qubership-observability-<version>.tar.gz`, attached. Release tags
+  are the bare version, such as `0.29.0`.
 
 ### Changed
 
