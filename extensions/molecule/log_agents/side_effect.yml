@@ -1,4 +1,73 @@
 ---
+# Fluent Bit must keep a record that it could not deliver when the container is recreated: the record waits in the
+# buffer on disk, in the mounted db directory.
+- name: Check that Fluent Bit keeps queued records across a recreation
+  hosts: docker_hosts
+  gather_facts: false
+  become: true
+  vars:
+    queued_marker: "queued-{{ inventory_hostname }}"
+  tasks:
+    - name: Stop receiver-a
+      ansible.builtin.command: docker stop receiver-a
+      changed_when: true
+
+    - name: Write one record while receiver-a is down
+      ansible.builtin.copy:
+        dest: /var/log/molecule-queued.log
+        content: "{{ queued_marker }}\n"
+        mode: "0644"
+
+    # receiver-b getting the record shows that Fluent Bit read it, so the copy for receiver-a waits in the buffer.
+    - name: Wait until receiver-b has the record
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:29428/select/logsql/query?query={{ queued_marker | urlencode }}&limit=1"
+        return_content: true
+      register: queued_b
+      until: queued_marker in queued_b.content
+      retries: 20
+      delay: 3
+
+    # Without the file, Fluent Bit cannot read the record again, so receiver-a can get it only from the buffer.
+    - name: Remove the file of the record
+      ansible.builtin.file:
+        path: /var/log/molecule-queued.log
+        state: absent
+
+    - name: Read the Fluent Bit container ID
+      ansible.builtin.command: docker inspect --format {{ '{{.Id}}' | quote }} fluentbit
+      register: id_before
+      changed_when: false
+
+    - name: Recreate Fluent Bit with a changed config
+      ansible.builtin.include_role:
+        name: fluentbit
+      vars:
+        fluentbit_log_level: info
+
+    - name: Read the new Fluent Bit container ID
+      ansible.builtin.command: docker inspect --format {{ '{{.Id}}' | quote }} fluentbit
+      register: id_after
+      changed_when: false
+
+    - name: Check that the container was recreated
+      ansible.builtin.assert:
+        that: id_before.stdout != id_after.stdout
+        quiet: true
+
+    - name: Start receiver-a
+      ansible.builtin.command: docker start receiver-a
+      changed_when: true
+
+    - name: Find the queued record in receiver-a
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:19428/select/logsql/query?query={{ queued_marker | urlencode }}&limit=1"
+        return_content: true
+      register: queued_a
+      until: queued_marker in queued_a.content
+      retries: 60
+      delay: 3
+
 - name: Uninstall Fluent Bit
   ansible.builtin.import_playbook: ../../../playbooks/log_agents.yml
   vars:

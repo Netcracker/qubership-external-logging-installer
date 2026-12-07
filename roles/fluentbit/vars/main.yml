@@ -2,9 +2,11 @@
 # The registry of the earlier installers, which they put in front of the image: docker_registry of the Graylog and
 # monitoring installers, or vl_registry of the VictoriaLogs playbooks. fluentbit_custom_image of the monitoring
 # installer was a full reference already.
+# The Graylog stack reads only docker_registry, so a VictoriaLogs mirror in a shared inventory does not apply to it.
 fluentbit_registry_prefix: >-
   {{ '' if fluentbit_custom_image is defined
-     else [docker_registry | default('', true) | string, vl_registry | default('', true) | string]
+     else [docker_registry | default('', true) | string,
+           '' if fluentbit_stack == 'graylog' else vl_registry | default('', true) | string]
           | reject('in', ['', '0']) | map('regex_replace', '/+$', '') | map('regex_replace', '$', '/') | first
           | default('') }}
 # The image to run, with a tag when fluentbit_image has none: the VictoriaLogs playbooks set the version separately.
@@ -14,7 +16,14 @@ fluentbit_image_ref: >-
         else ':' ~ fluentbit_version | default(fluentbit_default_image | regex_replace('^.*:', ''))) }}
 
 fluentbit_host_network: "{{ fluentbit_network_mode == 'host' }}"
-fluentbit_engine: "{{ observability_container_runtime | default(vl_container_runtime | default('docker')) }}"
+# The Graylog stack runs on Docker, and Fluent Bit must join its logging network there.
+fluentbit_engine: >-
+  {{ 'docker' if fluentbit_stack == 'graylog'
+     else observability_container_runtime | default(vl_container_runtime | default('docker')) }}
+# The network mode of the local VictoriaLogs, as the victorialogs role computes it.
+fluentbit_victorialogs_network_mode: >-
+  {{ victorialogs_network_mode | default(observability_container_network_mode
+     | default(vlsingle_network_mode | default('bridge'))) }}
 
 # Paths inside the container.
 fluentbit_container_config_dir: /fluent-bit/etc/conf

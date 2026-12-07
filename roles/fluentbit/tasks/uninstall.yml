@@ -4,6 +4,7 @@
     name: container_runtime
     tasks_from: run_container
   vars:
+    container_runtime_engine: "{{ fluentbit_engine }}"
     container_runtime_container:
       name: "{{ fluentbit_container_name }}"
       image: "{{ fluentbit_image_ref }}"

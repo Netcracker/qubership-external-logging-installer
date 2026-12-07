@@ -25,11 +25,12 @@ fluentbit_container_name: "{{ 'graylog_fluentbit_1' if fluentbit_stack == 'grayl
 
 # bridge or host. In bridge mode the container joins fluentbit_network, or the default bridge network when it is
 # empty, and publishes fluentbit_port on fluentbit_listen_address. In host mode Fluent Bit listens there.
-# The Graylog stack stays in bridge mode: Fluent Bit reaches graylog_graylog_1 by name on the logging network.
+# The Graylog stack stays in bridge mode: Fluent Bit reaches graylog_graylog_1 by name on the logging network. On a
+# VictoriaLogs host Fluent Bit follows the mode of VictoriaLogs, so it reaches the local VictoriaLogs.
 fluentbit_network_mode: >-
   {{ 'bridge' if fluentbit_stack == 'graylog'
-     else observability_container_network_mode | default(vlsingle_network_mode | default('bridge')
-          if fluentbit_stack == 'victorialogs' else 'bridge') }}
+     else fluentbit_victorialogs_network_mode if fluentbit_stack == 'victorialogs'
+     else observability_container_network_mode | default('bridge') }}
 fluentbit_network: >-
   {{ 'logging' if fluentbit_stack == 'graylog'
      else (victorialogs_network | default(vl_network_name | default('victorialogs')))
@@ -97,7 +98,7 @@ fluentbit_tls_verify: true
 #   tls_verify  check the certificate and its host name, default true
 #   ca_file     full path on the host of the CA that signed the certificate. The role copies it.
 #   user        basic authentication user of vmauth, default fluentbit_victorialogs_user
-#   password    its password, default fluentbit_victorialogs_password
+#   password    its password, default fluentbit_victorialogs_password. An empty password sends no credentials.
 # On a VictoriaLogs host the default target is the local VictoriaLogs, which needs no password. The old
 # fluentbit_http_host and fluentbit_http_port name one target instead; vlsingle, the local VictoriaLogs of the
 # VictoriaLogs playbooks, means the local target.
@@ -106,7 +107,7 @@ fluentbit_victorialogs_targets: >-
      if fluentbit_http_host is defined and not (fluentbit_stack == 'victorialogs' and fluentbit_http_host == 'vlsingle')
      else [fluentbit_victorialogs_local_target] if fluentbit_stack == 'victorialogs' else [] }}
 fluentbit_victorialogs_local_target: >-
-  {{ {'host': 'victorialogs', 'port': 9428} if fluentbit_network_mode != 'host'
+  {{ {'host': 'victorialogs', 'port': 9428} if fluentbit_victorialogs_network_mode != 'host'
      else {'host': victorialogs_listen_address | default('127.0.0.1'),
            'port': victorialogs_port | default(vlsingle_http_port | default(9428))} }}
 fluentbit_victorialogs_user: admin

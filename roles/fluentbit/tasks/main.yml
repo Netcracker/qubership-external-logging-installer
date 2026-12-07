@@ -12,6 +12,7 @@
         tasks_from: network
       vars:
         container_runtime_networks: ["{{ fluentbit_network }}"]
+        container_runtime_engine: "{{ fluentbit_engine }}"
       when:
         - not fluentbit_host_network
         - fluentbit_network | length > 0
@@ -22,6 +23,7 @@
         tasks_from: run_container
       vars:
         container_runtime_container: "{{ fluentbit_container }}"
+        container_runtime_engine: "{{ fluentbit_engine }}"
 
 - name: Remove Fluent Bit
   ansible.builtin.include_tasks: uninstall.yml

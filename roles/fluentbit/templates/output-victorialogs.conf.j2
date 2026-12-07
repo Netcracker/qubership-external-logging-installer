@@ -1,6 +1,7 @@
 # {{ ansible_managed }}
 {% for target in fluentbit_victorialogs_targets %}
-{% set password = target.password | default(fluentbit_victorialogs_password | default('', true), true) %}
+{# A target without a password field takes the shared one; an empty password sends no credentials. #}
+{% set password = target.password if 'password' in target else fluentbit_victorialogs_password | default('') %}
 [OUTPUT]
     Name                        http
     Alias                       victorialogs_{{ loop.index }}
@@ -18,7 +19,7 @@
     net.keepalive_max_recycle   {{ fluentbit_victorialogs_keepalive_max_recycle }}
     Retry_Limit                 {{ fluentbit_victorialogs_retry_limit | string | lower }}
     storage.total_limit_size    {{ fluentbit_victorialogs_total_limit_size }}
-{% if password | length > 0 %}
+{% if password | default('', true) | length > 0 %}
     HTTP_User                   {{ target.user | default(fluentbit_victorialogs_user) }}
     HTTP_Passwd                 {{ password }}
 {% endif %}

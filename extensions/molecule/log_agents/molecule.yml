@@ -44,6 +44,14 @@ provisioner:
               Name   dummy
               Tag    parsed.molecule
               Dummy  {"log": "fluentbit-{{ inventory_hostname }}"}
+          # side_effect.yml writes one record here while a receiver is down, to check the buffer on disk.
+          [INPUT]
+              Name              tail
+              Tag               parsed.queued
+              Path              /var/log/molecule-queued.log
+              DB                /fluent-bit/etc/db/molecule-queued.db
+              Refresh_Interval  1
+              storage.type      filesystem
         molecule_receiver_image: docker.io/victoriametrics/victoria-logs:v1.55.0
       docker_hosts:
         observability_container_runtime: docker

@@ -12,10 +12,15 @@
       - fluentbit_victorialogs_targets | map(attribute='host', default='') | select('eq', '') | list | length == 0
       - fluentbit_output != 'victorialogs' or fluentbit_victorialogs_targets | length > 0
       - fluentbit_output != 'custom' or fluentbit_custom_files['custom-output.conf'] | trim | length > 0
+      # The local VictoriaLogs is reachable only from the same network mode.
+      - >-
+        fluentbit_victorialogs_local_target not in fluentbit_victorialogs_targets
+        or fluentbit_network_mode == fluentbit_victorialogs_network_mode
     fail_msg: >-
       fluentbit_output must be graylog, victorialogs, or custom, and observability_container_network_mode bridge or
       host. The victorialogs output needs fluentbit_victorialogs_targets, a list of mappings that each have a host.
-      The custom output needs fluentbit_custom_output_conf.
+      The custom output needs fluentbit_custom_output_conf. With fluentbit_network_mode other than the mode of the
+      local VictoriaLogs, set fluentbit_victorialogs_targets to an address that Fluent Bit reaches.
     quiet: true
 
 - name: Check the CA files of the VictoriaLogs targets

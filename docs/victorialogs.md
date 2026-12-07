@@ -89,8 +89,9 @@ volume.
 ## Sending logs
 
 Agents send logs to vmauth with the vmauth credentials. `playbooks/log_agents.yml` runs Fluent Bit on the hosts of
-the `log_agents` group; its `victorialogs` output sends every record to each target in
-`fluentbit_victorialogs_targets`. See [the `fluentbit` role](../roles/fluentbit/README.md) for the other settings.
+the `log_agents` group, or of the group or pattern in `log_agents_target_hosts`; its `victorialogs` output sends every
+record to each target in `fluentbit_victorialogs_targets`. See [the `fluentbit` role](../roles/fluentbit/README.md)
+for the other settings.
 
 ```yaml
 # inventory.yml, next to the victorialogs group of the quick start

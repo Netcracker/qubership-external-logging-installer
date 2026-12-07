@@ -55,6 +55,38 @@
           vars:
             info: "{{ container.stdout | from_json | first }}"
 
+        # The Graylog stack runs no TLS in Molecule, so the output is rendered here: the passphrase must be the value,
+        # and the key a path in the certificate directory.
+        - name: Render the graylog output with an encrypted client key
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../../../roles/fluentbit/templates/output-graylog.conf.j2"
+            dest: /tmp/molecule-output-graylog.conf
+            mode: "0600"
+          vars:
+            fluentbit_graylog_host: graylog
+            fluentbit_graylog_port: 12201
+            fluentbit_graylog_total_limit_size: 512M
+            fluentbit_container_certs_dir: /fluent-bit/etc/certs
+            fluentbit_tls_enabled: true
+            fluentbit_tls_verify: false
+            fluentbit_tls_key: client.key
+            fluentbit_tls_key_passwd: molecule-passphrase
+
+        - name: Read the rendered graylog output
+          ansible.builtin.slurp:
+            src: /tmp/molecule-output-graylog.conf
+          register: graylog_output
+
+        - name: Check the TLS settings of the graylog output
+          ansible.builtin.assert:
+            that:
+              - lines | select('match', '^ +tls[.]key_passwd +molecule-passphrase$') | list | length == 1
+              - lines | select('match', '^ +tls[.]key_file +/fluent-bit/etc/certs/client[.]key$') | list | length == 1
+              - lines | select('match', '^ +tls[.]verify +Off$') | list | length == 1
+            quiet: true
+          vars:
+            lines: "{{ (graylog_output.content | b64decode).splitlines() }}"
+
         - name: Read the outputs of Fluent Bit
           ansible.builtin.slurp:
             src: /var/lib/observability/fluent-bit/conf/fluent-bit.conf
