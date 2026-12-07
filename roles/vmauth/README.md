@@ -83,7 +83,7 @@ a plain 401. Log agents and other clients that send credentials with each reques
 After the login, vmauth keeps the provider's ID token in the `_vmauth_sso` cookie and passes the user's requests to
 `vmauth_backend_url`. Every SSO user gets the same access to the backend. A session lasts `vmauth_sso_session_duration`,
 or less when the ID token expires sooner; with Keycloak defaults, the ID token expires after 5 minutes. Browsers send
-the cookie to every port of the host, so give vmauth a host name of its own and serve it over HTTPS.
+the cookie to every port of the host, so give vmauth a hostname of its own and serve it over HTTPS.
 
 The role adds two entries to `vmauth_config`, so the users already there, such as the one that log agents use, keep
 working:
