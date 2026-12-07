@@ -37,6 +37,8 @@ All notable changes to this project are documented in this file. The format foll
   `tasks_from: compose_service`.
 - `observability_container_network_mode` runs the VictoriaLogs components in the `bridge` or `host` network.
 - `docs/migration.md` lists every renamed variable with its replacement.
+- Each GitHub release has the collection archive, `qubership-observability-<version>.tar.gz`, attached. Release tags
+  are the bare version, such as `0.29.0`.
 
 ### Changed
 
