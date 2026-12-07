@@ -39,6 +39,24 @@
       register: id_before
       changed_when: false
 
+    # The old container stops before receiver-a is back, so only the new container can deliver the record, from the
+    # buffer on disk.
+    - name: Stop Fluent Bit
+      ansible.builtin.command: docker stop -t 30 fluentbit
+      changed_when: true
+
+    - name: Start receiver-a
+      ansible.builtin.command: docker start receiver-a
+      changed_when: true
+
+    - name: Wait until receiver-a answers
+      ansible.builtin.uri:
+        url: http://127.0.0.1:19428/health
+      register: receiver_a_health
+      until: receiver_a_health.status == 200
+      retries: 20
+      delay: 2
+
     - name: Recreate Fluent Bit with a changed config
       ansible.builtin.include_role:
         name: fluentbit
@@ -55,17 +73,13 @@
         that: id_before.stdout != id_after.stdout
         quiet: true
 
-    - name: Start receiver-a
-      ansible.builtin.command: docker start receiver-a
-      changed_when: true
-
     - name: Find the queued record in receiver-a
       ansible.builtin.uri:
         url: "http://127.0.0.1:19428/select/logsql/query?query={{ queued_marker | urlencode }}&limit=1"
         return_content: true
       register: queued_a
       until: queued_marker in queued_a.content
-      retries: 60
+      retries: 40
       delay: 3
 
 - name: Uninstall Fluent Bit

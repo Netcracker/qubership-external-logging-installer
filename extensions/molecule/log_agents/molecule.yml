@@ -66,6 +66,9 @@ provisioner:
         fluentbit_network: molecule-logs
         # A port other than 2020 in bridge mode: the published port must still reach the HTTP server.
         fluentbit_port: 2021
+        # side_effect.yml keeps receiver-a down for a while; with the default of 5 retries, Fluent Bit can drop the
+        # queued record before the recreation that the test checks.
+        fluentbit_victorialogs_retry_limit: false
         fluentbit_victorialogs_targets:
           - { host: receiver-a, port: 9428 }
           - { host: receiver-b, port: 9428 }
