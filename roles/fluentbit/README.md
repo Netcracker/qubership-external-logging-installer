@@ -79,7 +79,7 @@ The output sends each record to every target, through vmauth or directly to Vict
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `fluentbit_victorialogs_targets` | the local VictoriaLogs on a VictoriaLogs host, or the old `fluentbit_http_host`, otherwise `[]` | List of targets. Each is a mapping with `host` (required), `port` (`8427`, the vmauth port), `tls` (`false`), `tls_verify` (`true`), `ca_file` (full path on the host, which the role copies), `user`, and `password`. A target without `password` takes `fluentbit_victorialogs_password`; `password: ""` sends no credentials. |
+| `fluentbit_victorialogs_targets` | the local VictoriaLogs on a VictoriaLogs host, or the old `fluentbit_http_host`, otherwise `[]` | List of targets, see [Targets](#targets). |
 | `fluentbit_victorialogs_user` | `admin` | vmauth user of the targets that set none. |
 | `fluentbit_victorialogs_password` | unset | vmauth password of the targets that set none. Without a password, the output sends no credentials. |
 | `fluentbit_victorialogs_match` | `parsed.**` | Tags of the records to send. |
@@ -92,8 +92,20 @@ The output sends each record to every target, through vmauth or directly to Vict
 | `fluentbit_victorialogs_keepalive_max_recycle` | `100` | Requests on one connection before Fluent Bit opens a new one. |
 | `fluentbit_victorialogs_retry_limit` | `5` | Retries of a failed chunk. `false` retries forever, up to the buffer size. |
 
-A target with `tls: true` and `tls_verify: true` checks that the certificate covers `host`. The self-signed
-certificate of `host_prepare` covers the host's `ansible_host` and `inventory_hostname`.
+#### Targets
+
+Each target in `fluentbit_victorialogs_targets` is a mapping:
+
+- `host`: name or address of vmauth or VictoriaLogs. Required.
+- `port`: default `8427`, the vmauth port.
+- `tls`: connect over HTTPS. Default `false`.
+- `tls_verify`: check the certificate and that it covers `host`. Default `true`.
+- `ca_file`: full path on the host of the CA that signed the certificate. The role copies it.
+- `user`: vmauth user. Default `fluentbit_victorialogs_user`.
+- `password`: vmauth password. A target without this field takes `fluentbit_victorialogs_password`;
+  `password: ""` sends no credentials.
+
+The self-signed certificate of `host_prepare` covers the host's `ansible_host` and `inventory_hostname`.
 
 The old names, such as `fluentbit_http_host` of the VictoriaLogs playbooks and `fluentbit_config_host_path` of the
 monitoring installer, still work. `vars/deprecated.yml` lists them.
