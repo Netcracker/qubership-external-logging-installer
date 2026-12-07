@@ -18,9 +18,23 @@ victorialogs:
     observability_tls_cert_source: selfsigned
 ```
 
+The same inventory in INI format:
+
+```ini
+# inventory.ini
+[victorialogs]
+logs-1 ansible_host=10.0.0.10
+
+[victorialogs:vars]
+vmauth_password="{{ vault_vmauth_password }}"
+observability_tls_cert_source=selfsigned
+```
+
 ```bash
 ansible-playbook -i inventory.yml --ask-vault-pass qubership.observability.victorialogs
 ```
+
+With the INI file, pass `-i inventory.ini` instead.
 
 Define `vault_vmauth_password` in an encrypted vars file, such as `group_vars/victorialogs/vault.yml` created with
 `ansible-vault create`, or put the password in the inventory directly for a test. The host needs Docker or Podman
@@ -112,6 +126,29 @@ log_agents:
         ca_file: /etc/pki/victorialogs/10.0.0.10.crt
 ```
 
+In INI format, a `[group:vars]` value is a string unless it parses as a Python literal, so a list of targets with
+`true` in it stays a string. Keep the targets in a YAML file under `group_vars` next to the inventory:
+
+```ini
+# inventory.ini, next to the victorialogs group of the quick start
+[log_agents]
+app-1 ansible_host=10.0.0.21
+
+[log_agents:vars]
+observability_container_runtime=docker
+fluentbit_output=victorialogs
+fluentbit_victorialogs_password="{{ vault_vmauth_password }}"
+```
+
+```yaml
+# group_vars/log_agents.yml, next to inventory.ini
+fluentbit_victorialogs_targets:
+  - host: 10.0.0.10
+    tls: true
+    # The self-signed certificate of the VictoriaLogs host, copied to the agent.
+    ca_file: /etc/pki/victorialogs/10.0.0.10.crt
+```
+
 ```bash
 ansible-playbook -i inventory.yml --ask-vault-pass qubership.observability.log_agents
 ```
@@ -180,8 +217,8 @@ victorialogs:
     vmauth_password: "{{ vault_vmauth_password }}"
     # Certificates that one CA signed, each for the host address and the VIP. See host_prepare for the sources.
     observability_tls_cert_source: local_file
-    host_prepare_tls_cert_file: "pki/{{ inventory_hostname }}.crt"
-    host_prepare_tls_key_file: "pki/{{ inventory_hostname }}.key"
+    host_prepare_tls_cert_file: "{{ inventory_dir }}/pki/{{ inventory_hostname }}.crt"
+    host_prepare_tls_key_file: "{{ inventory_dir }}/pki/{{ inventory_hostname }}.key"
     victorialogs_tls: true
     victorialogs_tls_ca_file: /etc/pki/observability/ca.crt
     observability_vip: 10.0.0.10
@@ -199,6 +236,45 @@ log_agents:
     fluentbit_victorialogs_targets:
       - { host: 10.0.0.11, tls: true, ca_file: /etc/pki/observability/ca.crt }
       - { host: 10.0.0.12, tls: true, ca_file: /etc/pki/observability/ca.crt }
+```
+
+The same inventory in INI format, with the agent targets in `group_vars/log_agents.yml` as in
+[Sending logs](#sending-logs):
+
+```ini
+# inventory.ini
+[victorialogs]
+logs-1 ansible_host=10.0.0.11 keepalived_priority=110
+logs-2 ansible_host=10.0.0.12 keepalived_priority=100
+
+[victorialogs:vars]
+victorialogs_topology=ha
+victorialogs_http_auth_password="{{ vault_victorialogs_password }}"
+vmauth_password="{{ vault_vmauth_password }}"
+observability_tls_cert_source=local_file
+host_prepare_tls_cert_file="{{ inventory_dir }}/pki/{{ inventory_hostname }}.crt"
+host_prepare_tls_key_file="{{ inventory_dir }}/pki/{{ inventory_hostname }}.key"
+victorialogs_tls=true
+victorialogs_tls_ca_file=/etc/pki/observability/ca.crt
+observability_vip=10.0.0.10
+observability_vip_interface=eth0
+keepalived_vip_prefix=24
+keepalived_virtual_router_id=60
+keepalived_auth_password="{{ vault_keepalived_password }}"
+
+[log_agents]
+app-1 ansible_host=10.0.0.21
+
+[log_agents:vars]
+fluentbit_output=victorialogs
+fluentbit_victorialogs_password="{{ vault_vmauth_password }}"
+```
+
+```yaml
+# group_vars/log_agents.yml, next to inventory.ini
+fluentbit_victorialogs_targets:
+  - { host: 10.0.0.11, tls: true, ca_file: /etc/pki/observability/ca.crt }
+  - { host: 10.0.0.12, tls: true, ca_file: /etc/pki/observability/ca.crt }
 ```
 
 The settings of the `ha` topology:
