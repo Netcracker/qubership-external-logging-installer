@@ -36,6 +36,9 @@ All notable changes to this project are documented in this file. The format foll
 - `compose_stack` runs a list of component roles as one compose project per host. Each component provides
   `tasks_from: compose_service`.
 - `observability_container_network_mode` runs the VictoriaLogs components in the `bridge` or `host` network.
+- With `vmauth_sso_enabled`, vmauth logs users in to the VictoriaLogs UI through Keycloak or another OpenID Connect
+  provider. Log agents still log in with the password of the default user. `vmauth_sso_ca_file` adds a private CA for
+  the provider.
 - `docs/migration.md` lists every renamed variable with its replacement.
 - Each GitHub release has the collection archive, `qubership-observability-<version>.tar.gz`, attached. Release tags
   are the bare version, such as `0.29.0`.

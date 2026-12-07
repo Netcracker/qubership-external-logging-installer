@@ -141,6 +141,40 @@ the old containers:
 - With Docker CE on Ubuntu, `compose_stack_install: true` installs `docker-compose-plugin` from the Docker repository
   instead of `docker-compose-v2`, which can pull in the conflicting `docker.io` package.
 
+## Single sign-on
+
+vmauth can log users in to the UI through Keycloak or another OpenID Connect provider. Log agents still log in with
+the password of the default user.
+
+1. In the realm, create a client with client authentication on and the standard flow enabled.
+2. Add `https://<vmauth host>:8427/_vmauth/sso/callback` to the valid redirect URIs of the client. The host and port
+   are those that users open, and the scheme is `http` when vmauth serves HTTP. Add one URI for each address that users
+   open, such as a DNS name and an IP address.
+3. In the advanced settings of the client, set the Access Token Lifespan to the session length you want, such as 1
+   hour. The ID token lasts that long, and a session ends when the ID token expires; the realm default is 5 minutes.
+4. Set the SSO variables for the `victorialogs` hosts:
+
+   ```yaml
+   vmauth_sso_enabled: true
+   vmauth_sso_issuer: https://keycloak.example.com/realms/logs
+   vmauth_sso_client_id: victorialogs
+   vmauth_sso_client_secret: "{{ vault_vmauth_sso_client_secret }}"
+   vmauth_sso_cookie_secret: "{{ vault_vmauth_sso_cookie_secret }}"
+   # Only for a Keycloak certificate from a private CA.
+   vmauth_sso_ca_file: /etc/pki/keycloak-ca.crt
+   ```
+
+   Generate the cookie secret with `openssl rand -base64 32`. `vmauth_sso_issuer` must equal the `iss` claim that
+   Keycloak puts in tokens for browser logins, which Keycloak builds from its hostname setting. The role stops when
+   the issuer that Keycloak publishes differs.
+
+5. Run the playbook. Open `https://<vmauth host>:8427/select/vmui/` and select **Login with SSO**.
+
+Every user that the realm lets log in to the client gets the UI, with no roles or groups checked. A session lasts
+`vmauth_sso_session_duration`, 1 hour by default, or less when the ID token expires sooner; then the UI shows the
+login page again. vmauth has no logout. The [vmauth role](../roles/vmauth/README.md#single-sign-on) describes what
+the role generates, how it changes requests without credentials, and how vmauth handles provider outages.
+
 ## Upgrading from the VictoriaLogs playbooks
 
 See [the migration guide](migration.md#victorialogs-playbooks).

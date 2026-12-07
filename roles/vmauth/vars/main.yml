@@ -7,12 +7,54 @@ vmauth_image_ref: >-
         else ':' ~ vmauth_version | default(vmauth_default_image | regex_replace('^.*:', ''))) }}
 
 vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
+
+# The user for SSO sessions. vmauth rejects a token without a vm_access claim, which Keycloak does not send, unless
+# default_vm_access_claim is set. vmauth checks the aud claim only when a login completes; on later requests it checks
+# only the issuer and the signature, for a bearer token and for the session cookie alike. match_claims therefore
+# requires the client in aud and in azp: Keycloak adds a client to the aud of tokens that other clients get once the
+# user has a role of that client, and azp names the client that got the token. match_claims values are regular
+# expressions.
+vmauth_sso_user:
+  name: sso
+  jwt:
+    oidc:
+      issuer: "{{ vmauth_sso_issuer }}"
+    default_vm_access_claim:
+      logs_account_id: 0
+      logs_project_id: 0
+    match_claims:
+      aud: "{{ vmauth_sso_client_id | regex_escape }}"
+      azp: "{{ vmauth_sso_client_id | regex_escape }}"
+  url_prefix: "{{ vmauth_backend_url }}"
+
+# The auth.yml content: vmauth_config, plus the SSO section and the SSO user when vmauth_sso_enabled is on.
+vmauth_auth_config: >-
+  {{ vmauth_config if not vmauth_sso_enabled | bool else vmauth_config | combine({
+       'sso': vmauth_config.sso | default([]) + [{
+         'src_host': vmauth_sso_src_host,
+         'oidc': {
+           'issuer': vmauth_sso_issuer,
+           'client_id': vmauth_sso_client_id,
+           'client_secret': vmauth_sso_client_secret,
+           'cookie_secret': vmauth_sso_cookie_secret,
+           'session_duration': vmauth_sso_session_duration,
+           'insecure': vmauth_sso_insecure | bool,
+         },
+       }],
+       'users': vmauth_config.users | default([]) + [vmauth_sso_user],
+     }) }}
+# vmauth reads the provider CA from this directory, next to the CAs in its image.
+vmauth_sso_ca_dir: sso-ca
+vmauth_sso_env: >-
+  {{ {'SSL_CERT_DIR': vmauth_container_config_dir ~ '/' ~ vmauth_sso_ca_dir}
+     if vmauth_sso_enabled | bool and vmauth_sso_ca_file | length > 0 else {} }}
 vmauth_container_config_dir: /etc/vmauth
 # The config directory is mounted, not auth.yml: a mounted file keeps the old content when the file on the host is
-# replaced. The directory also holds the copies of the certificate and key.
+# replaced. The directory also holds the copies of the certificate and key, and the SSO provider CA in sso-ca/.
 
-# The label holds the checksum of auth.yml. A changed label makes Docker, Podman, and Compose recreate the
-# container, also on a later run when the run that changed the file failed before the restart.
+# The label holds the checksum of auth.yml, followed by the checksum of the SSO provider CA when there is one. A
+# changed label makes Docker, Podman, and Compose recreate the container, also on a later run when the run that changed
+# the file failed before the restart. The CA goes into the same label because Docker ignores a removed label.
 vmauth_container: >-
   {{ {
        'name': vmauth_container_name,
@@ -30,8 +72,9 @@ vmauth_container: >-
            '-tlsKeyFile=' ~ vmauth_container_config_dir ~ '/vmauth-tls.key'] if vmauth_tls | bool else [])
        + vmauth_extra_args,
        'volumes': [vmauth_config_dir ~ ':' ~ vmauth_container_config_dir ~ ':ro,z'],
-       'env': vmauth_env,
-       'labels': {'org.qubership.observability.config-sha1': vmauth_config_result.checksum | default('')},
+       'env': vmauth_sso_env | combine(vmauth_env),
+       'labels': {'org.qubership.observability.config-sha1': vmauth_config_result.checksum | default('')
+                  ~ (('-' ~ vmauth_sso_ca_result.checksum) if vmauth_sso_ca_result.checksum is defined else '')},
      } | combine({'network_mode': 'host'} if vmauth_host_network else {
        'networks': [{'name': vmauth_network}],
        'ports': [vmauth_listen_address ~ ':' ~ vmauth_port ~ ':8427'],

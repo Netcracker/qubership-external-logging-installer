@@ -19,6 +19,49 @@
       vmauth_internal_port must differ.
     quiet: true
 
+- name: Check the vmauth SSO settings
+  ansible.builtin.assert:
+    that:
+      - vmauth_sso_issuer is match('https?://')
+      - vmauth_sso_client_id | length > 0
+      - vmauth_sso_client_secret | length > 0
+      - vmauth_sso_cookie_secret | length >= 16
+    fail_msg: >-
+      vmauth_sso_enabled is on, so set vmauth_sso_issuer to the issuer URL of the provider, set vmauth_sso_client_id
+      and vmauth_sso_client_secret, and set vmauth_sso_cookie_secret to 16 or more characters.
+    quiet: true
+  when: vmauth_sso_enabled | bool
+
+# vmauth starts without the provider keys when the issuer is wrong or unreachable, and every SSO login then fails. The
+# check runs on the host; vmauth reaches the provider from its container, with the proxy settings in vmauth_env.
+- name: Read the discovery document of the SSO provider
+  ansible.builtin.uri:
+    url: "{{ vmauth_sso_issuer | regex_replace('/$', '') }}/.well-known/openid-configuration"
+    ca_path: "{{ vmauth_sso_ca_file if vmauth_sso_ca_file | length > 0 else omit }}"
+  register: vmauth_sso_discovery
+  failed_when: false
+  check_mode: false
+  when: vmauth_sso_enabled | bool
+
+# vmauth drops the keys of a provider whose discovery document names another issuer, as Keycloak does when its
+# hostname setting differs from the URL in vmauth_sso_issuer.
+- name: Stop when the discovery document of the SSO provider is unreadable or names another issuer
+  ansible.builtin.fail:
+    msg: >-
+      Cannot use {{ vmauth_sso_issuer }} as the SSO issuer: the discovery document {{ vmauth_sso_discovery_problem }}.
+      Set vmauth_sso_issuer to the issuer that the provider puts in its tokens, and check the network path to the
+      provider. For a provider with a private CA, set vmauth_sso_ca_file.
+  vars:
+    vmauth_sso_discovery_problem: >-
+      {{ 'names the issuer ' ~ vmauth_sso_discovery.json.issuer | default('none')
+         if vmauth_sso_discovery.status | default(-1) == 200
+         else 'is unreadable from this host: ' ~ vmauth_sso_discovery.msg | default('no response') }}
+  when:
+    - vmauth_sso_enabled | bool
+    - >-
+      vmauth_sso_discovery.status | default(-1) != 200
+      or vmauth_sso_discovery.json.issuer | default('') != vmauth_sso_issuer
+
 - name: Check the vmauth certificate
   ansible.builtin.stat:
     path: "{{ item }}"
@@ -90,6 +133,34 @@
     state: absent
   loop: [vmauth-tls.crt, vmauth-tls.key]
   when: not vmauth_tls | bool
+
+- name: Create the directory for the SSO provider CA
+  ansible.builtin.file:
+    path: "{{ vmauth_config_dir }}/{{ vmauth_sso_ca_dir }}"
+    state: directory
+    mode: "0755"
+  register: vmauth_sso_ca_dir_result
+  when: vmauth_sso_env | length > 0
+
+# The Go runtime of vmauth reads the CAs once, so the container label carries the checksum and a new CA recreates it.
+# In check mode a new directory is not created, and the copy needs it.
+- name: Copy the SSO provider CA
+  ansible.builtin.copy:
+    src: "{{ vmauth_sso_ca_file }}"
+    dest: "{{ vmauth_config_dir }}/{{ vmauth_sso_ca_dir }}/ca.crt"
+    remote_src: true
+    mode: "0644"
+    setype: container_file_t
+  register: vmauth_sso_ca_result
+  when:
+    - vmauth_sso_env | length > 0
+    - not (ansible_check_mode and (vmauth_config_dir_result is changed or vmauth_sso_ca_dir_result is changed))
+
+- name: Remove the SSO provider CA
+  ansible.builtin.file:
+    path: "{{ vmauth_config_dir }}/{{ vmauth_sso_ca_dir }}"
+    state: absent
+  when: vmauth_sso_env | length == 0
 
 # The file holds passwords.
 - name: Write the vmauth config
