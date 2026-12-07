@@ -56,11 +56,15 @@ playbooks/victorialogs.yml`.
 | Fluent Bit, when `victorialogs_components` lists `fluentbit` | `fluentbit` | `0.0.0.0:2020` | [fluentbit](../roles/fluentbit/README.md) |
 
 VictoriaLogs and vmalert have no authentication, so in bridge mode they publish no port. Clients reach VictoriaLogs
-through vmauth. The default vmauth user routes only to VictoriaLogs, so the vmalert UI and API are reachable only from
-the container network, such as with `docker exec vmauth wget -qO- http://vmalert:8880/api/v1/rules`, or through a
-vmauth user that you add to `vmauth_config` with a `url_prefix` of `http://vmalert:8880`. Docker before 28.0 lets other
-hosts on the same network reach ports published on `127.0.0.1`. To publish the ports anyway, set
-`victorialogs_publish_port` or `vmalert_publish_port` to `true`. Fluent Bit serves health and metrics on port `2020`
+through vmauth. In the `ha` topology VictoriaLogs requires basic authentication, and the other hosts connect to it on
+port `9428` of the advertise address, so open that port between the hosts. It listens on the advertise address when
+that is an IPv4 address, and on all IPv4 addresses when it is a name; see [High availability](#high-availability).
+
+The default vmauth user routes only to VictoriaLogs, so the vmalert UI and API are reachable only from the container
+network, such as with `docker exec vmauth wget -qO- http://vmalert:8880/api/v1/rules`, or through a vmauth user that
+you add to `vmauth_config` with a `url_prefix` of `http://vmalert:8880`. Docker before 28.0 lets other hosts on the
+same network reach ports published on `127.0.0.1`. To publish the ports anyway, set `victorialogs_publish_port` or
+`vmalert_publish_port` to `true`. Fluent Bit serves health and metrics on port `2020`
 without authentication either. In bridge mode, set `fluentbit_publish_port: false` to keep the port unpublished, or
 `fluentbit_listen_address` to publish it on one host address. In host mode nothing is published: Fluent Bit listens
 on `fluentbit_listen_address`, `0.0.0.0` by default, so set it to `127.0.0.1` or to the address that your collectors
@@ -85,7 +89,7 @@ Before the components, the playbook runs `host_prepare` (limits, sysctl, NTP, th
 | `victorialogs_topology` | `single` | `single` runs an independent VictoriaLogs on each host. `ha` keeps a copy of every log on each host; see [High availability](#high-availability). `cluster` comes in a later release. |
 | `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. Add `fluentbit` to send the logs of the VictoriaLogs host to the local VictoriaLogs. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
 | `observability_container_runtime` | `docker` | `docker` or `podman`. Compose mode needs Docker. |
-| `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port, and the Fluent Bit port when Fluent Bit runs; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
+| `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port, the Fluent Bit port when Fluent Bit runs, and the VictoriaLogs port in `ha`; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
 | `observability_tls_cert_source` | `none` | Host certificate for vmauth: `selfsigned`, `content`, `local_file`, or `existing`. See [host_prepare](../roles/host_prepare/README.md). |
 | `observability_data_dir` | `/var/lib/observability` | Data root. VictoriaLogs keeps its data in `<root>/victorialogs/data`. |
 | `observability_config_dir` | `/etc/observability` | Config root for `vmauth`, `vmalert`, `compose`, and `tls`. |

@@ -8,6 +8,11 @@
       - victorialogs_env is mapping
       - victorialogs_topology in ['single', 'ha']
       - victorialogs_topology == 'single' or victorialogs_http_auth
+      # VictoriaLogs checks no credentials when the username is empty, whatever the password.
+      - not victorialogs_http_auth or victorialogs_http_auth_username | default('', true) | length > 0
+      # VictoriaLogs strips the whitespace around the password in its file, while vmauth, vmalert, and Fluent Bit send
+      # it as it is, such as a vaulted value that ends with a newline.
+      - not victorialogs_http_auth or victorialogs_http_auth_password == victorialogs_http_auth_password | trim
       - victorialogs_topology == 'single' or victorialogs_host_network or victorialogs_publish_port | bool
       - not victorialogs_tls | bool or victorialogs_topology != 'single'
       - not victorialogs_tls | bool or victorialogs_tls_ca_file | length > 0
@@ -16,10 +21,11 @@
         or observability_tls_cert_source | default(global_ssl_cert_source | default('none')) != 'selfsigned'
     fail_msg: >-
       observability_container_network_mode must be bridge or host, victorialogs_extra_args a list,
-      victorialogs_env a mapping, and victorialogs_topology single or ha. The ha topology needs
-      victorialogs_http_auth_password, and in bridge mode victorialogs_publish_port, because other hosts connect to
-      VictoriaLogs. victorialogs_tls works only in the ha topology, and needs victorialogs_tls_ca_file and certificates
-      that one CA signed, not the self-signed ones of host_prepare.
+      victorialogs_env a mapping, and victorialogs_topology single or ha. victorialogs_http_auth_password needs a
+      nonempty victorialogs_http_auth_username, and must not start or end with whitespace, such as a newline. The ha
+      topology needs victorialogs_http_auth_password, and in bridge mode victorialogs_publish_port, because other
+      hosts connect to VictoriaLogs. victorialogs_tls works only in the ha topology, and needs victorialogs_tls_ca_file
+      and certificates that one CA signed, not the self-signed ones of host_prepare.
     quiet: true
 
 - name: Find the VictoriaLogs storage directory
