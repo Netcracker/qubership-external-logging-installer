@@ -1,0 +1,135 @@
+---
+# The stack that runs the role, which picks the defaults below: graylog for playbooks/graylog.yml, victorialogs for
+# a VictoriaLogs host with fluentbit in victorialogs_components, and empty for playbooks/log_agents.yml. The
+# playbooks set it; an inventory does not need to.
+fluentbit_stack: ""
+
+# Run Fluent Bit. With false, the role leaves the host alone unless fluentbit_uninstall is true.
+fluentbit_install: true
+# Remove the container when fluentbit_install is false, and its directories unless fluentbit_keep_custom_config is
+# true.
+fluentbit_uninstall: false
+# Keep the config files on the host as they are: the role writes none of them, and an uninstall keeps the directories.
+fluentbit_keep_custom_config: false
+
+# Image reference, such as registry.example.com/fluent/fluent-bit:5.2.1. The old docker_registry and vl_registry still
+# prefix a reference that names no registry, and the old fluentbit_version replaces the tag of the default image.
+fluentbit_image: >-
+  {{ fluentbit_custom_image | default(fluentbit_default_image
+     | regex_replace('^docker[.]io/', '' if fluentbit_legacy_registry | length > 0 else 'docker.io/')
+     | regex_replace(':[^:/]*$',
+                     ':' ~ fluentbit_version | default(fluentbit_default_image | regex_replace('^.*:', '')))) }}
+# The pinned image, which Renovate updates. Set fluentbit_image instead.
+fluentbit_default_image: "docker.io/fluent/fluent-bit:5.2.1"
+
+fluentbit_container_name: "{{ 'graylog_fluentbit_1' if fluentbit_stack == 'graylog' else 'fluentbit' }}"
+
+# bridge or host. In bridge mode the container joins fluentbit_network, or the default bridge network when it is
+# empty, and publishes fluentbit_port on fluentbit_listen_address. In host mode Fluent Bit listens there.
+# The Graylog stack stays in bridge mode: Fluent Bit reaches graylog_graylog_1 by name on the logging network. On a
+# VictoriaLogs host Fluent Bit follows the mode of VictoriaLogs, so it reaches the local VictoriaLogs.
+fluentbit_network_mode: >-
+  {{ 'bridge' if fluentbit_stack == 'graylog'
+     else fluentbit_victorialogs_network_mode if fluentbit_stack == 'victorialogs'
+     else observability_container_network_mode | default('bridge') }}
+fluentbit_network: >-
+  {{ 'logging' if fluentbit_stack == 'graylog'
+     else (victorialogs_network | default(vl_network_name | default('victorialogs')))
+          if fluentbit_stack == 'victorialogs' else '' }}
+
+# The HTTP server: /api/v1/health, /api/v1/metrics, and /api/v2/metrics/prometheus.
+fluentbit_publish_port: true
+fluentbit_listen_address: 0.0.0.0
+fluentbit_port: 2020
+
+fluentbit_log_level: warn
+
+# Extra volumes, such as /var/run/docker.sock:/var/run/docker.sock:ro for a custom docker_events input.
+fluentbit_extra_volumes: []
+
+# Owner and group of the directories and config files, for an image that does not run as root. Unset leaves the
+# owner of existing directories alone and writes new files as root.
+# fluentbit_uid: 110
+# fluentbit_gid: 110
+
+# Directories on the host. The data directory holds the read positions of the inputs and the buffered chunks.
+# The defaults keep the paths of the earlier installers, so Fluent Bit does not read the logs again from the start:
+# the Graylog stack keeps <graylog_volume>/fluent-bit even when observability_data_dir is set.
+fluentbit_data_dir: >-
+  {{ fluentbit_storage_host_path | default(((graylog_volume
+     if fluentbit_stack == 'graylog' and graylog_volume | default('', true) | length > 0
+     else observability_data_dir | default(graylog_volume
+          | default(global_data_dir | default('/var/lib/observability', true), true), true)) ~ '/fluent-bit')) }}
+fluentbit_config_dir: "{{ fluentbit_config_host_path | default(fluentbit_data_dir ~ '/conf') }}"
+# Files that the TLS settings of the graylog output name.
+fluentbit_certs_dir: "{{ fluentbit_data_dir }}/certs"
+
+# Where Fluent Bit sends the logs: graylog, victorialogs, or custom. custom adds no output of the role, so
+# fluentbit_custom_output_conf must hold one.
+fluentbit_output: "{{ 'victorialogs' if fluentbit_stack == 'victorialogs' else 'graylog' }}"
+
+# Extra config sections, written to custom-input.conf, custom-filter.conf, and custom-output.conf.
+# fluentbit_custom_input_conf: ""
+# fluentbit_custom_filter_conf: ""
+# fluentbit_custom_output_conf: ""
+
+########################################################################################################################
+#                                                  graylog output
+########################################################################################################################
+
+# GELF over TCP.
+fluentbit_graylog_host: graylog_graylog_1
+fluentbit_graylog_port: 12201
+fluentbit_graylog_total_limit_size: 512M
+
+fluentbit_tls_enabled: false
+fluentbit_tls_verify: true
+# Files in fluentbit_certs_dir:
+# fluentbit_tls_ca: ca.crt
+# fluentbit_tls_cert: tls.crt
+# fluentbit_tls_key: tls.key
+# The password of an encrypted key:
+# fluentbit_tls_key_passwd: ""
+
+########################################################################################################################
+#                                                  victorialogs output
+########################################################################################################################
+
+# One HTTP output for each target, so every target gets every record. Each target is a mapping:
+#   host        name or address of vmauth or VictoriaLogs (required)
+#   port        default 8427, the vmauth port
+#   tls         true to connect over HTTPS, default false
+#   tls_verify  check the certificate and its host name, default true
+#   ca_file     full path on the host of the CA that signed the certificate. The role copies it.
+#   user        basic authentication user of vmauth, default fluentbit_victorialogs_user
+#   password    its password, default fluentbit_victorialogs_password. An empty password sends no credentials.
+# On a VictoriaLogs host the default target is the local VictoriaLogs, which needs no password. The old
+# fluentbit_http_host and fluentbit_http_port name one target instead; vlsingle, the local VictoriaLogs of the
+# VictoriaLogs playbooks, means the local target.
+fluentbit_victorialogs_targets: >-
+  {{ [{'host': fluentbit_http_host, 'port': fluentbit_http_port | default(8427)}]
+     if fluentbit_http_host is defined and not (fluentbit_stack == 'victorialogs' and fluentbit_http_host == 'vlsingle')
+     else [fluentbit_victorialogs_local_target] if fluentbit_stack == 'victorialogs' else [] }}
+fluentbit_victorialogs_local_target: >-
+  {{ {'host': 'victorialogs', 'port': 9428} if fluentbit_victorialogs_network_mode != 'host'
+     else {'host': victorialogs_listen_address | default('127.0.0.1'),
+           'port': victorialogs_port | default(vlsingle_http_port | default(9428))} }}
+fluentbit_victorialogs_user: admin
+# fluentbit_victorialogs_password: ""
+
+fluentbit_victorialogs_match: "{{ fluentbit_http_match | default('parsed.**') }}"
+fluentbit_victorialogs_uri: >-
+  {{ fluentbit_http_uri | default('/insert/jsonline?_stream_fields=stream&_msg_field=log&_time_field=date') }}
+fluentbit_victorialogs_compress: "{{ fluentbit_http_compress | default('gzip') }}"
+fluentbit_victorialogs_total_limit_size: 512M
+
+# Each worker sends its own requests, so an agent keeps up to this many requests in flight to each target. Keep the
+# total over all agents below vmauth_max_concurrent_per_user_requests.
+fluentbit_victorialogs_workers: "{{ fluentbit_http_workers | default(2) }}"
+fluentbit_victorialogs_keepalive: "{{ fluentbit_http_keepalive | default('on') }}"
+# Below the vmauth -idleConnTimeout of 50s, so Fluent Bit closes an idle connection before vmauth does.
+fluentbit_victorialogs_keepalive_idle_timeout: "{{ fluentbit_http_keepalive_idle_timeout | default(30) }}"
+fluentbit_victorialogs_keepalive_max_recycle: "{{ fluentbit_http_keepalive_max_recycle | default(100) }}"
+# The upstream default of 1 drops a chunk after one failed retry, such as during a short burst of 429 responses.
+# false retries forever, and the buffer then grows up to fluentbit_victorialogs_total_limit_size.
+fluentbit_victorialogs_retry_limit: "{{ fluentbit_http_retry_limit | default(5) }}"

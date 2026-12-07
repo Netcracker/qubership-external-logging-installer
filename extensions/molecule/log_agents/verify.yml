@@ -1,0 +1,152 @@
+---
+- name: Verify
+  hosts: log_agents
+  gather_facts: false
+  become: true
+  vars:
+    engine: "{{ observability_container_runtime }}"
+    marker: "fluentbit-{{ inventory_hostname }}"
+    host_marker: "hostlog-{{ inventory_hostname }}"
+    docker_marker: "stdout-{{ inventory_hostname }}"
+  tasks:
+    - name: Find out whether side_effect.yml ran
+      ansible.builtin.stat:
+        path: /etc/molecule-side-effect
+      register: side_effect
+
+    - name: Check the running agent
+      when: not side_effect.stat.exists
+      block:
+        - name: Check the Fluent Bit health endpoint
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ fluentbit_port | default(2020) }}/api/v1/health"
+          register: health
+          until: health.status == 200
+          retries: 15
+          delay: 2
+
+        # Every receiver gets every record: the victorialogs output has one HTTP output per target.
+        - name: Find the record of the dummy input in each receiver
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ item.port }}/select/logsql/query?query={{ marker | urlencode }}&limit=1"
+            return_content: true
+          register: receiver_query
+          until: marker in receiver_query.content
+          retries: 20
+          delay: 3
+          loop: "{{ molecule_receivers }}"
+          loop_control:
+            label: "{{ item.name }}"
+
+        # The built-in inputs must work too, not only the custom inputs of the scenario: a line in the host log, and on
+        # Docker a line on the stdout of a container with the json-file log driver.
+        - name: Write a line to the host log that a built-in input reads
+          ansible.builtin.lineinfile:
+            path: "{{ '/var/log/syslog' if engine == 'docker' else '/var/log/messages' }}"
+            line: time="{{ now(utc=true).strftime('%Y-%m-%dT%H:%M:%S') }}" level=info msg="{{ host_marker }}"
+            create: true
+            mode: "0644"
+
+        - name: Run a container that writes a line to its stdout
+          ansible.builtin.shell: >-
+            docker rm -f molecule-stdout >/dev/null 2>&1;
+            docker run -d --name molecule-stdout --log-driver json-file docker.io/library/busybox:1.37
+            sh -c {{ ('echo ' ~ docker_marker ~ '; sleep 3600') | quote }}
+          changed_when: true
+          when: engine == 'docker'
+
+        # The Docker input looks for new log files once a minute.
+        - name: Find the lines of the built-in inputs in receiver-a
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:19428/select/logsql/query?query={{ item | urlencode }}&limit=1"
+            return_content: true
+          register: builtin_query
+          until: item in builtin_query.content
+          retries: 40
+          delay: 3
+          loop: "{{ [host_marker] + ([docker_marker] if engine == 'docker' else []) }}"
+
+        - name: Read the Fluent Bit container
+          ansible.builtin.command: "{{ engine }} container inspect fluentbit"
+          register: container
+          changed_when: false
+
+        - name: Check the Fluent Bit container
+          ansible.builtin.assert:
+            that:
+              - info.Config.Labels['org.qubership.observability.config-sha1'] | length == 40
+              - >-
+                (fluentbit_network is defined) == ('molecule-logs' in (info.NetworkSettings.Networks | default({})))
+              # Podman keeps its container logs elsewhere, so only Docker hosts mount them.
+              - >-
+                (engine == 'docker')
+                == ('/var/lib/docker/containers' in (info.Mounts | map(attribute='Destination') | list))
+            quiet: true
+          vars:
+            info: "{{ container.stdout | from_json | first }}"
+
+        # The Graylog stack runs no TLS in Molecule, so the output is rendered here: the passphrase must be the value,
+        # and the key a path in the certificate directory.
+        - name: Render the graylog output with an encrypted client key
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../../../roles/fluentbit/templates/output-graylog.conf.j2"
+            dest: /tmp/molecule-output-graylog.conf
+            mode: "0600"
+          vars:
+            fluentbit_graylog_host: graylog
+            fluentbit_graylog_port: 12201
+            fluentbit_graylog_total_limit_size: 512M
+            fluentbit_container_certs_dir: /fluent-bit/etc/certs
+            fluentbit_tls_enabled: true
+            fluentbit_tls_verify: false
+            fluentbit_tls_key: client.key
+            fluentbit_tls_key_passwd: molecule-passphrase
+
+        - name: Read the rendered graylog output
+          ansible.builtin.slurp:
+            src: /tmp/molecule-output-graylog.conf
+          register: graylog_output
+
+        - name: Check the TLS settings of the graylog output
+          ansible.builtin.assert:
+            that:
+              - lines | select('match', '^ +tls[.]key_passwd +molecule-passphrase$') | list | length == 1
+              - lines | select('match', '^ +tls[.]key_file +/fluent-bit/etc/certs/client[.]key$') | list | length == 1
+              - lines | select('match', '^ +tls[.]verify +Off$') | list | length == 1
+            quiet: true
+          vars:
+            lines: "{{ (graylog_output.content | b64decode).splitlines() }}"
+
+        - name: Read the outputs of Fluent Bit
+          ansible.builtin.slurp:
+            src: /var/lib/observability/fluent-bit/conf/fluent-bit.conf
+          register: main_config
+
+        - name: Check that only the configured output is included
+          ansible.builtin.assert:
+            that:
+              - ('output-victorialogs.conf' in config) == (fluentbit_output == 'victorialogs')
+              - ('custom-output.conf' in config) == (fluentbit_output == 'custom')
+              - "'output-graylog.conf' not in config"
+            quiet: true
+          vars:
+            config: "{{ main_config.content | b64decode }}"
+
+    - name: Check the uninstall
+      when: side_effect.stat.exists
+      block:
+        - name: Look for the Fluent Bit container
+          ansible.builtin.command: "{{ engine }} container inspect fluentbit"
+          register: container
+          changed_when: false
+          failed_when: container.rc == 0
+
+        - name: Look for the Fluent Bit directory
+          ansible.builtin.stat:
+            path: /var/lib/observability/fluent-bit
+          register: data_dir
+
+        - name: Check that the uninstall removed the directory
+          ansible.builtin.assert:
+            that: not data_dir.stat.exists
+            quiet: true

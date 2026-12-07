@@ -165,7 +165,8 @@
          else container_runtime_podman_result }}
 
 # A container whose process exits right away still counts as started, so check that it is running. The check returns
-# at the first sample that sees the container running; it does not prove that the process stays up.
+# at the first sample that sees the container running; it does not prove that the process stays up. .State.Status,
+# unlike .State.Running, is not running while Docker waits to restart the container.
 - name: Check that the container is running {{ container_runtime_container.name }}
   when:
     - container_runtime_container.state | default('started') == 'started'
@@ -175,11 +176,11 @@
   block:
     - name: Wait until the container is running {{ container_runtime_container.name }}
       ansible.builtin.command: >-
-        {{ container_runtime_engine }} inspect --format {{ '{{.State.Running}}' | quote }}
+        {{ container_runtime_engine }} inspect --format {{ '{{.State.Status}}' | quote }}
         {{ container_runtime_container.name | quote }}
       register: container_runtime_container_running
       changed_when: false
-      until: container_runtime_container_running.stdout | trim == 'true'
+      until: container_runtime_container_running.stdout | trim == 'running'
       retries: "{{ container_runtime_container.wait_retries | default(5) }}"
       delay: 2
   rescue:

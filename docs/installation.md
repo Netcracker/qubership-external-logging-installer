@@ -1050,57 +1050,45 @@ all:
 
 ### FluentBit
 
-All parameters described below should be specified under a section `vars` as the following:
+In the Graylog stack, Fluent Bit runs as the `graylog_fluentbit_1` container and sends the host and container logs to
+Graylog. [The `fluentbit` role reference](../roles/fluentbit/README.md) lists every setting; the ones below are the
+usual changes. Set them under `vars`:
 
 ```yaml
 all:
   vars:
     fluentbit_install: true
-    ...
-```
-
-<!-- markdownlint-disable line-length -->
-| Parameter                            | Type    | Mandatory | Default value             | Description                                                  |
-| -----------------------------------  | ------- | --------- | ------------------------- | ------------------------------------------------------       |
-| `fluentbit_install`                  | boolean | no        | `true`                    | Enable Fluent Bit installation                               |
-| `fluentbit_image`                    | string  | no        | `fluent/fluent-bit:3.2.2` | Docker image of Fluent Bit                                   |
-| `fluentbit_uid`                      | integer | no        | `110`                     | UID used for Fluent Bit directories and files                |
-| `fluentbit_gid`                      | integer | no        | `110`                     | GID used for Fluent Bit directories and files                |
-| `fluentbit_log_level`                | string  | no        | `warn`                    | Fluent Bit log level                                         |
-| `fluentbit_keep_custom_config`       | boolean | no        | `false`                   | Keep the existing Fluent Bit configuration files             |
-| `fluentbit_graylog_host`             | string  | no        | `graylog_graylog_1`       | Graylog host for Fluent Bit output                           |
-| `fluentbit_graylog_port`             | integer | no        | `12201`                   | Graylog port for Fluent Bit output                           |
-| `fluentbit_graylog_total_limit_size` | string  | no        | `512M`                    | Storage limit for the Graylog output                         |
-| `fluentbit_total_limit_size`         | string  | no        | `1024M`                   | Storage limit for Fluent Bit                                 |
-| `fluentbit_custom_input_conf`        | string  | no        | `-`                       | Custom Fluent Bit input configuration                        |
-| `fluentbit_custom_filter_conf`       | string  | no        | `-`                       | Custom Fluent Bit filter configuration                       |
-| `fluentbit_custom_output_conf`       | string  | no        | `-`                       | Custom Fluent Bit output configuration                       |
-| `fluentbit_tls_enabled`              | boolean | no        | `false`                   | Enable TLS for Fluent Bit output                             |
-| `fluentbit_tls_verify`               | boolean | no        | `true`                    | Enable TLS certificate verification                          |
-| `fluentbit_tls_ca`                   | string  | no        | `-`                       | CA certificate file from the Fluent Bit certs directory      |
-| `fluentbit_tls_cert`                 | string  | no        | `-`                       | Client certificate file from the Fluent Bit certs directory  |
-| `fluentbit_tls_key`                  | string  | no        | `-`                       | Client key file from the Fluent Bit certs directory          |
-| `fluentbit_tls_key_passwd`           | string  | no        | `-`                       | Client key password file from the Fluent Bit certs directory |
-<!-- markdownlint-enable line-length -->
-
-Examples:
-
-**Note:** It's just an example of a parameter's format, not a recommended parameter.
-
-```yaml
-all:
-  vars:
-    fluentbit_install: true
-    fluentbit_image: fluent/fluent-bit:3.2.2
     fluentbit_log_level: warn
-    fluentbit_keep_custom_config: false
     fluentbit_graylog_host: graylog_graylog_1
     fluentbit_graylog_port: 12201
     fluentbit_graylog_total_limit_size: 512M
-    fluentbit_total_limit_size: 1024M
     fluentbit_tls_enabled: false
-    fluentbit_tls_verify: true
 ```
+
+<!-- markdownlint-disable line-length -->
+| Parameter                            | Type    | Mandatory | Default value                       | Description                                                    |
+| ------------------------------------ | ------- | --------- | ----------------------------------- | -------------------------------------------------------------- |
+| `fluentbit_install`                  | boolean | no        | `true`                              | Run Fluent Bit                                                 |
+| `fluentbit_image`                    | string  | no        | `docker.io/fluent/fluent-bit:5.2.1` | Image reference. `docker_registry` still prefixes it           |
+| `fluentbit_log_level`                | string  | no        | `warn`                              | Fluent Bit log level                                           |
+| `fluentbit_keep_custom_config`       | boolean | no        | `false`                             | Keep the config files on the host as they are                  |
+| `fluentbit_graylog_host`             | string  | no        | `graylog_graylog_1`                 | Graylog host for the GELF output                               |
+| `fluentbit_graylog_port`             | integer | no        | `12201`                             | Graylog port for the GELF output                               |
+| `fluentbit_graylog_total_limit_size` | string  | no        | `512M`                              | Buffer size of the Graylog output on disk                      |
+| `fluentbit_custom_input_conf`        | string  | no        | `-`                                 | Extra Fluent Bit inputs                                        |
+| `fluentbit_custom_filter_conf`       | string  | no        | `-`                                 | Extra Fluent Bit filters                                       |
+| `fluentbit_custom_output_conf`       | string  | no        | `-`                                 | Extra Fluent Bit outputs                                       |
+| `fluentbit_tls_enabled`              | boolean | no        | `false`                             | Connect to Graylog over TLS                                    |
+| `fluentbit_tls_verify`               | boolean | no        | `true`                              | Check the certificate of Graylog                               |
+| `fluentbit_tls_ca`                   | string  | no        | `-`                                 | CA file in `<graylog_volume>/fluent-bit/certs`                 |
+| `fluentbit_tls_cert`                 | string  | no        | `-`                                 | Client certificate file in `<graylog_volume>/fluent-bit/certs` |
+| `fluentbit_tls_key`                  | string  | no        | `-`                                 | Client key file in `<graylog_volume>/fluent-bit/certs`         |
+| `fluentbit_tls_key_passwd`           | string  | no        | `-`                                 | Password of an encrypted client key                            |
+<!-- markdownlint-enable line-length -->
+
+`fluentbit_uid` and `fluentbit_gid` are unset by default, because the default image runs as root. Set them for an image
+that runs as another user: they then own the Fluent Bit directories, config files, and the existing read positions.
+`fluentbit_total_limit_size` has no effect: Fluent Bit ignored it. The limit of each output still applies.
 
 [Back to TOC](#table-of-content)
 

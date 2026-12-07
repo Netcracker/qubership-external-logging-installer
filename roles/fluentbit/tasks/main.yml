@@ -1,7 +1,32 @@
 ---
-- name: Install FluentBit
+# Runs Fluent Bit as a container. For a compose deployment, compose_stack calls tasks_from: compose_service.
+- name: Run Fluent Bit
+  when: fluentbit_install | bool
   block:
-    - ansible.builtin.import_tasks: prepare-env.yml
-    - ansible.builtin.import_tasks: run-fluentbit.yml
+    - name: Prepare Fluent Bit
+      ansible.builtin.include_tasks: config.yml
+
+    - name: Create the Fluent Bit network
+      ansible.builtin.include_role:
+        name: container_runtime
+        tasks_from: network
+      vars:
+        container_runtime_networks: ["{{ fluentbit_network }}"]
+        container_runtime_engine: "{{ fluentbit_engine }}"
+      when:
+        - not fluentbit_host_network
+        - fluentbit_network | length > 0
+
+    - name: Run the Fluent Bit container
+      ansible.builtin.include_role:
+        name: container_runtime
+        tasks_from: run_container
+      vars:
+        container_runtime_container: "{{ fluentbit_container }}"
+        container_runtime_engine: "{{ fluentbit_engine }}"
+
+- name: Remove Fluent Bit
+  ansible.builtin.include_tasks: uninstall.yml
   when:
-    - fluentbit_install | bool
+    - not fluentbit_install | bool
+    - fluentbit_uninstall | bool

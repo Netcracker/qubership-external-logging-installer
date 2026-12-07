@@ -222,7 +222,7 @@ Each stage ends with a tagged release and updated docs.
 
 ### Stage 4: log agents and exporters
 
-- [ ] `fluentbit`: base on L's tasks. Add `fluentbit_output: graylog | victorialogs | custom` with V's HTTP output and
+- [x] `fluentbit`: base on L's tasks. Add `fluentbit_output: graylog | victorialogs | custom` with V's HTTP output and
       tuning variables. Make container name, network, links, and config directory variables. Fix `tls.key_passwd`,
       which is rendered as a file path. Add uninstall from M.
 - [ ] `fluentd`: base on Q. Make the match tag a variable. Add uninstall from M.
@@ -230,8 +230,8 @@ Each stage ends with a tagged release and updated docs.
 - [ ] `cadvisor`: accept a binary or a tarball. Rename `cadvisor_runtime_optionts` and keep the old name as an alias.
       Update from v0.49.2: it uses Docker API 1.41, which Docker 29 rejects, so it collects no per-container metrics.
 - [ ] Port `haproxy_exporter` and `keepalived_exporter` from M. Fix `raw_artifacts_registry_ca_cert_fil`.
-- [ ] Add `playbooks/log_agents.yml` and `playbooks/exporters.yml`.
-- [ ] Add Molecule scenarios that verify Fluent Bit on port 2020 and each exporter's `/metrics`.
+- [ ] Add `playbooks/log_agents.yml` (done, with Fluent Bit only) and `playbooks/exporters.yml`.
+- [ ] Add Molecule scenarios that verify Fluent Bit on port 2020 (done: `log_agents`) and each exporter's `/metrics`.
 
 ### Stage 5: VictoriaLogs single node
 
@@ -241,15 +241,15 @@ Each stage ends with a tagged release and updated docs.
       `tasks_from: compose_service`, and renders one compose file per host. It defines no service settings of
       its own. Each role's container definition is the `run_container` dict, so both modes run the same container.
 - [x] Add `tasks_from: compose_service` to `victorialogs`, `vmalert`, and `vmauth`.
-- [ ] Add `tasks_from: compose_service` to `nginx` and `fluentbit`. Both are still Graylog roles, so this waits for
-      the stage 4 `fluentbit` rework and a generic `nginx`. Until then, vmauth is the entry point and terminates TLS.
+- [ ] Add `tasks_from: compose_service` to `nginx`; `fluentbit` has it. nginx is still a Graylog role, so this waits
+      for a generic `nginx`. Until then, vmauth is the entry point and terminates TLS.
 - [ ] Podman in compose mode. V ran `podman-compose up`, which does not recreate changed services; compose mode stops
       on Podman, and Podman hosts use containers mode.
 - [x] Add `victorialogs_deploy_mode: containers | compose` and `victorialogs_topology` with only `single` implemented.
 - [x] Unify defaults: retention `30d`, network `victorialogs`, the same host paths in both modes.
 - [x] Make TLS work in both modes through `host_prepare` certificates.
 - [x] Make the vmalert notifier URL optional.
-- [ ] Reuse the `fluentbit` role templates for the compose-mode Fluent Bit container.
+- [x] Reuse the `fluentbit` role templates for the compose-mode Fluent Bit container.
 - [x] Add `playbooks/victorialogs.yml`.
 - [x] Add a Molecule scenario that runs containers mode on Docker with TLS, compose mode on Docker, and containers
       mode in the host network on rootful Podman (Rocky 9). It checks `/health`, a record sent and found through
@@ -280,7 +280,7 @@ Check the topology details below against the VictoriaLogs documentation for the 
 - [ ] `cluster`: `victorialogs_cluster_role: storage | insert | select`, taken from the host's inventory group. Insert
       and select nodes get the storage node list from `groups['victorialogs_storage']`.
 - [ ] HA over a cluster: two clusters with agents writing to both. Document this as a pattern; no extra role.
-- [ ] `fluentbit`: accept a list of VictoriaLogs targets for the `victorialogs` output.
+- [x] `fluentbit`: accept a list of VictoriaLogs targets for the `victorialogs` output.
 - [ ] Support both deploy modes for every topology. In compose mode each host's file holds that host's components.
 - [ ] Add example inventories for `ha` and `cluster` in `docs/victorialogs.md`.
 - [ ] Add multi-instance Molecule scenarios: `ha` (2 nodes) and `cluster` (2 storage, 1 insert, 1 select). Run them

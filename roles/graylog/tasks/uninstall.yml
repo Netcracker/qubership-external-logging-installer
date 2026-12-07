@@ -27,3 +27,5 @@
     - graylog_storage_1
     - graylog_fluentd_1
     - graylog_fluentbit_1
+    # A Fluent Bit container that the inventory renamed.
+    - "{{ fluentbit_container_name | default('graylog_fluentbit_1') }}"

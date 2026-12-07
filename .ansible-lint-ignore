@@ -10,12 +10,6 @@ roles/common/tasks/certificates_registries.yaml risky-file-permissions
 roles/common/tasks/main.yaml name[missing]
 roles/common/tasks/system_info.yaml name[casing]
 roles/common/tasks/system_info.yaml no-free-form
-roles/fluentbit/tasks/main.yml key-order[task]
-roles/fluentbit/tasks/main.yml name[missing]
-roles/fluentbit/tasks/prepare-env.yml key-order[task]
-roles/fluentbit/tasks/prepare-env.yml risky-file-permissions
-roles/fluentbit/tasks/run-fluentbit.yml no-changed-when
-roles/fluentbit/tasks/run-fluentbit.yml var-naming[no-role-prefix]
 roles/fluentd/tasks/main.yml key-order[task]
 roles/fluentd/tasks/main.yml name[missing]
 roles/fluentd/tasks/prepare-env.yml key-order[task]

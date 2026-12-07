@@ -1,0 +1,17 @@
+---
+# Old variable names that defaults/main.yml still reads. host_prepare warns when the inventory sets one.
+fluentbit_deprecated_variables:
+  fluentbit_custom_image: { new: fluentbit_image, source: "M" }
+  fluentbit_version: { new: fluentbit_image, source: "V" }
+  fluentbit_config_host_path: { new: fluentbit_config_dir, source: "M" }
+  fluentbit_storage_host_path: { new: fluentbit_data_dir, source: "M" }
+  fluentbit_http_host: { new: fluentbit_victorialogs_targets, source: "V" }
+  fluentbit_http_port: { new: fluentbit_victorialogs_targets, source: "V" }
+  fluentbit_http_match: { new: fluentbit_victorialogs_match, source: "V" }
+  fluentbit_http_uri: { new: fluentbit_victorialogs_uri, source: "V" }
+  fluentbit_http_compress: { new: fluentbit_victorialogs_compress, source: "V" }
+  fluentbit_http_workers: { new: fluentbit_victorialogs_workers, source: "V" }
+  fluentbit_http_keepalive: { new: fluentbit_victorialogs_keepalive, source: "V" }
+  fluentbit_http_keepalive_idle_timeout: { new: fluentbit_victorialogs_keepalive_idle_timeout, source: "V" }
+  fluentbit_http_keepalive_max_recycle: { new: fluentbit_victorialogs_keepalive_max_recycle, source: "V" }
+  fluentbit_http_retry_limit: { new: fluentbit_victorialogs_retry_limit, source: "V" }

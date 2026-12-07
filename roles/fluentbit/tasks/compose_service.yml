@@ -1,0 +1,19 @@
+---
+# Entry point for compose_stack. See roles/compose_stack/README.md for the contract.
+# Without fluentbit_install, Fluent Bit is not a compose service, so compose_stack removes its container as an orphan.
+- name: Add Fluent Bit to the compose services
+  when: fluentbit_install | bool
+  block:
+    - name: Prepare Fluent Bit
+      ansible.builtin.include_tasks: config.yml
+
+    - name: Add the Fluent Bit service
+      # The compose_service contract appends to compose_stack_services, the list that compose_stack owns.
+      ansible.builtin.set_fact:  # noqa: var-naming[no-role-prefix]
+        compose_stack_services: "{{ compose_stack_services + [fluentbit_container] }}"
+
+- name: Remove the Fluent Bit directories
+  ansible.builtin.include_tasks: remove_dirs.yml
+  when:
+    - not fluentbit_install | bool
+    - fluentbit_uninstall | bool
