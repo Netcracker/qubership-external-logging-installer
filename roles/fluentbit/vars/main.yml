@@ -3,12 +3,16 @@
 # monitoring installers, or vl_registry of the VictoriaLogs playbooks. fluentbit_custom_image of the monitoring
 # installer was a full reference already.
 # The Graylog stack reads only docker_registry, so a VictoriaLogs mirror in a shared inventory does not apply to it.
+fluentbit_legacy_registry: >-
+  {{ [docker_registry | default('', true) | string,
+      '' if fluentbit_stack == 'graylog' else vl_registry | default('', true) | string]
+     | reject('in', ['', '0']) | map('regex_replace', '/+$', '') | map('regex_replace', '$', '/') | first
+     | default('') }}
+# An image whose first part names a registry, as Docker reads it (a dot, a port, or localhost), is used as given, so a
+# full reference renamed from fluentbit_custom_image keeps its repository.
 fluentbit_registry_prefix: >-
-  {{ '' if fluentbit_custom_image is defined
-     else [docker_registry | default('', true) | string,
-           '' if fluentbit_stack == 'graylog' else vl_registry | default('', true) | string]
-          | reject('in', ['', '0']) | map('regex_replace', '/+$', '') | map('regex_replace', '$', '/') | first
-          | default('') }}
+  {{ '' if fluentbit_custom_image is defined or fluentbit_image is match('(localhost|[^/]*[.:][^/]*)/')
+     else fluentbit_legacy_registry }}
 # The image to run, with a tag when fluentbit_image has none: the VictoriaLogs playbooks set the version separately.
 # The Graylog installer passed an image without a tag as it was, so Docker pulled latest; the Graylog stack keeps that
 # unless fluentbit_version is set.
@@ -76,6 +80,8 @@ fluentbit_docker_root_dir: >-
 # The label holds a checksum over the config files. A changed label makes Docker, Podman, and Compose recreate the
 # container, also on a later run when the run that changed a file failed before the restart.
 # Fluent Bit reads /var/log, which SELinux keeps from containers unless they are privileged.
+# Without a named network, bridge mode is passed explicitly on Docker: Docker compares the network mode only when it is
+# set, so a container that ran in host mode would stay there.
 # The Graylog installer restarted Fluent Bit always, also after a reboot, whatever other stacks set. The other stacks
 # take the default policy of container_runtime or compose_stack.
 fluentbit_container: >-
@@ -89,6 +95,9 @@ fluentbit_container: >-
        'ports': [fluentbit_listen_address ~ ':' ~ fluentbit_port ~ ':' ~ fluentbit_container_port]
                 if fluentbit_publish_port | bool else [],
      })
+       | combine({'network_mode': 'bridge'}
+                 if fluentbit_engine == 'docker' and not fluentbit_host_network and fluentbit_network | length == 0
+                 else {})
        | combine({'networks': [{'name': fluentbit_network, 'aliases': ['fluentbit']}]}
                  if not fluentbit_host_network and fluentbit_network | length > 0 else {})
        | combine({'restart_policy': 'always'} if fluentbit_stack == 'graylog' else {}) }}

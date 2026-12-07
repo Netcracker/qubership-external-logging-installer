@@ -78,6 +78,17 @@
   loop_control:
     label: "{{ item.path }}"
 
+# The read positions and the buffer must stay writable for an image that runs as fluentbit_uid, also the files that an
+# image with another user created.
+- name: Give the Fluent Bit data to its user
+  ansible.builtin.file:
+    path: "{{ fluentbit_data_dir }}/db"
+    state: directory
+    recurse: true
+    owner: "{{ fluentbit_uid | default(omit) }}"
+    group: "{{ fluentbit_gid | default(omit) }}"
+  when: fluentbit_uid is defined or fluentbit_gid is defined
+
 - name: Write the Fluent Bit config
   when: not fluentbit_keep_custom_config | bool
   block:

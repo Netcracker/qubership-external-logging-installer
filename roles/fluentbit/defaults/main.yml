@@ -13,10 +13,10 @@ fluentbit_uninstall: false
 fluentbit_keep_custom_config: false
 
 # Image reference, such as registry.example.com/fluent/fluent-bit:5.2.1. The old docker_registry and vl_registry still
-# prefix it, and the old fluentbit_version replaces the tag of the default image.
+# prefix a reference that names no registry, and the old fluentbit_version replaces the tag of the default image.
 fluentbit_image: >-
   {{ fluentbit_custom_image | default(fluentbit_default_image
-     | regex_replace('^docker[.]io/', '' if fluentbit_registry_prefix | length > 0 else 'docker.io/')
+     | regex_replace('^docker[.]io/', '' if fluentbit_legacy_registry | length > 0 else 'docker.io/')
      | regex_replace(':[^:/]*$',
                      ':' ~ fluentbit_version | default(fluentbit_default_image | regex_replace('^.*:', '')))) }}
 # The pinned image, which Renovate updates. Set fluentbit_image instead.

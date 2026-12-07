@@ -1087,8 +1087,8 @@ all:
 <!-- markdownlint-enable line-length -->
 
 `fluentbit_uid` and `fluentbit_gid` are unset by default, because the default image runs as root. Set them for an image
-that runs as another user: they then own the Fluent Bit directories and config files. `fluentbit_total_limit_size` has
-no effect: Fluent Bit ignored it. The limit of each output still applies.
+that runs as another user: they then own the Fluent Bit directories, config files, and the existing read positions.
+`fluentbit_total_limit_size` has no effect: Fluent Bit ignored it. The limit of each output still applies.
 
 [Back to TOC](#table-of-content)
 

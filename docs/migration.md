@@ -141,7 +141,7 @@ stack keeps its container, network, and directories.
 
 | Old name | New name | Used by |
 | --- | --- | --- |
-| `fluentbit_custom_image` | `fluentbit_image` | M |
+| `fluentbit_custom_image` | `fluentbit_image`; a reference that names a registry is used as given, without `docker_registry` | M |
 | `fluentbit_version` | `fluentbit_image`; the old name still sets the tag of the default image | V |
 | `fluentbit_config_host_path` | `fluentbit_config_dir` | M |
 | `fluentbit_storage_host_path` | `fluentbit_data_dir` | M |
@@ -157,7 +157,14 @@ stack keeps its container, network, and directories.
 
 `fluentbit_http_format` and `fluentbit_http_json_date_key` are gone: the output always sends JSON lines with the
 `date` field. `fluentbit_uid` and `fluentbit_gid` are unset by default; set them for an image that does not run as
-root. `fluentbit_total_limit_size` has no effect.
+root, and the role gives them the directories, the config files, and the existing read positions in `db`.
+`fluentbit_total_limit_size` has no effect.
+
+`docker_registry` and `vl_registry` prefix only a `fluentbit_image` that names no registry, such as
+`fluent/fluent-bit:5.2.1`. A reference whose first part has a dot, a port, or is `localhost`, such as
+`registry.example.com/ops/fluent-bit:5.2.1`, is used as given. So a full reference in `fluentbit_custom_image` keeps
+its repository when you rename it to `fluentbit_image`, also with `docker_registry` in the same inventory. To pull it
+through `docker_registry` instead, write that registry into the reference.
 `fluentbit_tls_key_passwd` takes the password of the key; it used to be rendered as a path in the certificate
 directory, which Fluent Bit read as the password.
 

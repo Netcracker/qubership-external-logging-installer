@@ -82,6 +82,37 @@
       retries: 40
       delay: 3
 
+# A container that ran in host mode must move to the default bridge network when the inventory switches it back, also
+# without a named network and a published port.
+- name: Check that Fluent Bit moves from host mode to bridge mode
+  hosts: docker_hosts
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Run Fluent Bit in host mode
+      ansible.builtin.include_role:
+        name: fluentbit
+      vars:
+        fluentbit_network_mode: host
+
+    - name: Run Fluent Bit in bridge mode without a network or a published port
+      ansible.builtin.include_role:
+        name: fluentbit
+      vars:
+        fluentbit_network_mode: bridge
+        fluentbit_network: ""
+        fluentbit_publish_port: false
+
+    - name: Read the network mode of Fluent Bit
+      ansible.builtin.command: docker inspect --format {{ '{{.HostConfig.NetworkMode}}' | quote }} fluentbit
+      register: network_mode
+      changed_when: false
+
+    - name: Check that Fluent Bit runs in bridge mode
+      ansible.builtin.assert:
+        that: network_mode.stdout | trim == 'bridge'
+        quiet: true
+
 - name: Uninstall Fluent Bit
   ansible.builtin.import_playbook: ../../../playbooks/log_agents.yml
   vars:
