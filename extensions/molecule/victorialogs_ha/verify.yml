@@ -144,25 +144,25 @@
         quiet: true
       run_once: true
 
-    # vl-ha-1 has the higher priority, so the failover below starts from it.
-    - name: Check that vl-ha-1 holds the virtual IP
-      ansible.builtin.command: ip -4 -o addr show dev eth0
-      register: owner
-      changed_when: false
-      until: (' ' ~ vip ~ '/') in owner.stdout
-      retries: 15
-      delay: 2
-      when: inventory_hostname == 'vl-ha-1'
+    # With nopreempt, either node can keep the virtual IP, for example vl-ha-2 when vl-ha-1 became healthy later. The
+    # failover below starts from the node that holds it.
+    - name: Remember the node that holds the virtual IP
+      ansible.builtin.set_fact:
+        vip_owner: >-
+          {{ groups['victorialogs'] | zip(groups['victorialogs'] | map('extract', hostvars, ['addresses', 'stdout']))
+             | selectattr('1', 'search', ' ' ~ vip ~ '/') | map(attribute='0') | first }}
+      run_once: true
 
-    # The rest stops VictoriaLogs on vl-ha-1. vmauth there must read from vl-ha-2, and the virtual IP must move.
-    - name: Stop VictoriaLogs on vl-ha-1
+    # The rest stops VictoriaLogs on that node. vmauth there must read from the other node, and the virtual IP must
+    # move.
+    - name: Stop VictoriaLogs on the node that holds the virtual IP
       ansible.builtin.command: docker stop -t 30 victorialogs
       changed_when: true
-      when: inventory_hostname == 'vl-ha-1'
+      when: inventory_hostname == vip_owner
 
-    - name: Find the record of vl-ha-1 through vmauth on vl-ha-1 while its VictoriaLogs is down
+    - name: Find the local record through vmauth while the local VictoriaLogs is down
       ansible.builtin.uri:
-        url: "{{ vmauth_url }}/select/logsql/query?query={{ 'fluentbit-vl-ha-1' | urlencode }}&limit=1"
+        url: "{{ vmauth_url }}/select/logsql/query?query={{ ('fluentbit-' ~ vip_owner) | urlencode }}&limit=1"
         ca_path: "{{ ca }}"
         url_username: admin
         url_password: "{{ vmauth_password }}"
@@ -170,17 +170,17 @@
         return_content: true
       register: fallback
       failed_when: fallback.content | trim | length == 0
-      when: inventory_hostname == 'vl-ha-1'
+      when: inventory_hostname == vip_owner
 
-    - name: Check that the virtual IP moved from vl-ha-1 to vl-ha-2
+    - name: Check that the virtual IP moved to the other node
       ansible.builtin.command: ip -4 -o addr show dev eth0
       register: moved
       changed_when: false
-      until: ((' ' ~ vip ~ '/') in moved.stdout) == (inventory_hostname == 'vl-ha-2')
+      until: ((' ' ~ vip ~ '/') in moved.stdout) != (inventory_hostname == vip_owner)
       retries: 15
       delay: 2
 
-    - name: Start VictoriaLogs on vl-ha-1 again
+    - name: Start VictoriaLogs again
       ansible.builtin.command: docker start victorialogs
       changed_when: true
-      when: inventory_hostname == 'vl-ha-1'
+      when: inventory_hostname == vip_owner

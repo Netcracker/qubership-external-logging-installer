@@ -19,7 +19,7 @@ same.
 | `victorialogs_network` | `victorialogs` | Network in bridge mode. `vmalert` and `vmauth` join the same network when the inventory sets it. |
 | `victorialogs_topology` | `single` | `single` or `ha`, see [High availability](../../docs/victorialogs.md#high-availability). Set it for the whole group: the playbook and the other roles read the inventory value. |
 | `victorialogs_publish_port` | `false`; `true` in `ha` | Publish the API port in bridge mode. Without `victorialogs_http_auth_password` the API has no authentication, so clients go through `vmauth`. |
-| `victorialogs_listen_address` | `127.0.0.1`; in `ha`, the advertise address, or `0.0.0.0` when it is a name | Host address of the API when published, and in host mode. An IPv4 address. In `single` host mode, `vmauth` and `vmalert` connect to it when the inventory sets it, or to `127.0.0.1` for `0.0.0.0`. |
+| `victorialogs_listen_address` | `127.0.0.1`; in `ha`, the advertise address, or `0.0.0.0` when it is a name | Host address of the API when published, and in host mode. An IPv4 address, not a loopback one in `ha`. In `single` host mode, `vmauth` and `vmalert` connect to it when the inventory sets it, or to `127.0.0.1` for `0.0.0.0`. |
 | `victorialogs_http_auth_username`, `victorialogs_http_auth_password` | `victorialogs`, `""` | Basic authentication of every path but `/health`. Required in `ha`. The role passes the password in a file in `victorialogs_config_dir`; VictoriaLogs reads a changed file without a restart. |
 | `victorialogs_config_dir` | `<observability_config_dir>/victorialogs` | Directory of the password file and the certificate copies. |
 | `victorialogs_tls` | `false` | Serve HTTPS with the host certificate. Only in `ha`, with `victorialogs_tls_ca_file`. |

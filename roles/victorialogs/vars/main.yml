@@ -9,6 +9,11 @@ victorialogs_image_ref: >-
 victorialogs_container_storage_path: /victoria-logs-data
 
 victorialogs_host_network: "{{ victorialogs_network_mode == 'host' }}"
+# The host certificate of host_prepare, which vmauth serves. It is self-signed when observability_tls_cert_source is
+# selfsigned.
+victorialogs_host_cert_file: >-
+  {{ host_prepare_tls_dir | default((observability_config_dir | default('/etc/observability')) ~ '/tls') ~ '/'
+     ~ host_prepare_tls_name | default(ansible_host | default(inventory_hostname)) ~ '.crt' }}
 victorialogs_http_auth: "{{ victorialogs_http_auth_password | default('', true) | length > 0 }}"
 victorialogs_container_config_dir: /etc/victorialogs
 

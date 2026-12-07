@@ -87,7 +87,7 @@ Before the components, the playbook runs `host_prepare` (limits, sysctl, NTP, th
 | `victorialogs_target_hosts` | `victorialogs` | Inventory group or pattern of the play. |
 | `victorialogs_deploy_mode` | `containers` | `containers` runs each component with `container_runtime`. `compose` runs them as one Docker Compose project, see [compose_stack](../roles/compose_stack/README.md). |
 | `victorialogs_topology` | `single` | `single` runs an independent VictoriaLogs on each host. `ha` keeps a copy of every log on each host; see [High availability](#high-availability). `cluster` comes in a later release. |
-| `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. Add `fluentbit` to send the logs of the VictoriaLogs host to the local VictoriaLogs. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
+| `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. Add `fluentbit` to send the logs of the VictoriaLogs host to the local VictoriaLogs, and in `ha` to every host of the group. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
 | `observability_container_runtime` | `docker` | `docker` or `podman`. Compose mode needs Docker. |
 | `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port, the Fluent Bit port when Fluent Bit runs, and the VictoriaLogs port in `ha`; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
 | `observability_tls_cert_source` | `none` | Host certificate for vmauth: `selfsigned`, `content`, `local_file`, or `existing`. See [host_prepare](../roles/host_prepare/README.md). |
@@ -197,8 +197,9 @@ VictoriaLogs does not replicate data itself. In the `ha` topology, each host of 
   differ after a long outage.
 - vmauth on each host sends inserts to the local VictoriaLogs only, and every other request, such as queries and the
   UI, to the local VictoriaLogs first and to the other hosts when it does not answer.
-- vmalert on each host evaluates the rules against the local VictoriaLogs. Every host sends the same alerts, and
-  Alertmanager removes the duplicates.
+- vmalert on each host evaluates the rules against the local VictoriaLogs. Set `vmalert_notifier_url` to the same
+  Alertmanager on every host: every host then sends the same alerts, and Alertmanager removes the duplicates. Without
+  it, vmalert evaluates the rules and sends no alerts.
 - keepalived holds `observability_vip` on a host where VictoriaLogs and vmauth answer. Point readers, such as Grafana,
   at the VIP. Point agents at every host, not at the VIP.
 
@@ -208,6 +209,16 @@ authentication with `victorialogs_http_auth_password`. vmauth, vmalert, and the 
 credentials; clients still use the vmauth credentials. Set `observability_advertise_address` to an IPv4 address, or a
 name, that the other hosts reach. It defaults to `ansible_host`, and the playbook reads it for every host of the group
 from the inventory, so it must not depend on gathered facts.
+
+The `ha` default of `victorialogs_listen_address` is the advertise address, or `0.0.0.0` when it is a name, instead of
+the `127.0.0.1` of `single`. An address that the inventory sets stays, so when you move from `single`, remove it or
+set an address that accepts connections on the advertise address. The role rejects a loopback address in `ha`.
+
+Every host of the group sends its own `victorialogs_http_auth_username` and `victorialogs_http_auth_password` to the
+other hosts, so set the same pair for all of them, such as in the group variables. While the hosts have different
+passwords, such as during a run that has reached only some of them, requests between those hosts fail with 401:
+vmauth cannot read from the other hosts when the local VictoriaLogs is down, and the local Fluent Bit buffers the
+records for them until they accept the password. Run the playbook on all hosts to change the password.
 
 ```yaml
 # inventory.yml
@@ -225,6 +236,8 @@ victorialogs:
     host_prepare_tls_key_file: "{{ inventory_dir }}/pki/{{ inventory_hostname }}.key"
     victorialogs_tls: true
     victorialogs_tls_ca_file: /etc/pki/observability/ca.crt
+    # The Alertmanager that receives the alerts of every host.
+    vmalert_notifier_url: http://10.0.0.30:9093
     observability_vip: 10.0.0.10
     observability_vip_interface: eth0
     keepalived_vip_prefix: 24
@@ -260,6 +273,7 @@ host_prepare_tls_cert_file="{{ inventory_dir }}/pki/{{ inventory_hostname }}.crt
 host_prepare_tls_key_file="{{ inventory_dir }}/pki/{{ inventory_hostname }}.key"
 victorialogs_tls=true
 victorialogs_tls_ca_file=/etc/pki/observability/ca.crt
+vmalert_notifier_url=http://10.0.0.30:9093
 observability_vip=10.0.0.10
 observability_vip_interface=eth0
 keepalived_vip_prefix=24
@@ -289,7 +303,7 @@ The settings of the `ha` topology:
 | `observability_advertise_address` | `ansible_host` | Address that the other hosts use for this one. |
 | `victorialogs_http_auth_password` | required | Password of the user `victorialogs_http_auth_username` (`victorialogs`) that VictoriaLogs requires on every path but `/health`. Keep it in a vault. |
 | `victorialogs_tls` | `false` | Serve HTTPS from VictoriaLogs with the host certificate. The certificate must cover `observability_advertise_address`. |
-| `victorialogs_tls_ca_file` | `""` | Path on each host of the CA that signed the certificates of all hosts. Required with `victorialogs_tls`. The self-signed certificates of `host_prepare` have no common CA, so they do not work here. |
+| `victorialogs_tls_ca_file` | `""` | Path on each host of the CA that signed the certificates of all hosts. Required with `victorialogs_tls`. The self-signed certificates of `host_prepare` have no common CA: with them, set `victorialogs_tls_cert_file` and `victorialogs_tls_key_file` to certificates that the CA signed. |
 | `observability_vip` | `""` | Virtual IP for readers. Empty runs no keepalived. The other keepalived settings are in [the keepalived role](../roles/keepalived/README.md). |
 | `victorialogs_keepalived_check_script` | built-in script | Health check of keepalived. The built-in one needs `curl` on the host. It passes while the local VictoriaLogs answers `/health` and vmauth answers on its port. |
 

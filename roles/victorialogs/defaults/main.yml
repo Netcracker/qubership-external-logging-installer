@@ -92,12 +92,10 @@ victorialogs_config_dir: "{{ (observability_config_dir | default('/etc/observabi
 # Serve HTTPS with the host certificate. Only in the ha topology, where the other hosts connect to
 # observability_advertise_address: the certificate must cover that address, and every host must trust the CA in
 # victorialogs_tls_ca_file. The self-signed certificates of host_prepare have no common CA, so use certificates that
-# one CA signed. The role copies the files into victorialogs_config_dir on each run; VictoriaLogs reads them again
-# every second.
+# one CA signed: from host_prepare, or from the two files below while vmauth keeps a self-signed one. The role copies
+# the files into victorialogs_config_dir on each run; VictoriaLogs reads them again every second.
 victorialogs_tls: false
-victorialogs_tls_cert_file: >-
-  {{ host_prepare_tls_dir | default((observability_config_dir | default('/etc/observability')) ~ '/tls') ~ '/'
-     ~ host_prepare_tls_name | default(ansible_host | default(inventory_hostname)) ~ '.crt' }}
+victorialogs_tls_cert_file: "{{ victorialogs_host_cert_file }}"
 victorialogs_tls_key_file: "{{ victorialogs_tls_cert_file | regex_replace('[.]crt$', '.key') }}"
 # Full path on the host of the CA that signed the certificates of all hosts. vmauth, vmalert, and Fluent Bit verify
 # VictoriaLogs with it.

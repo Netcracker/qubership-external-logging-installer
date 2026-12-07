@@ -11,17 +11,19 @@
     victorialogs_playbook_ha_group: "{{ victorialogs_ha_group | default('victorialogs') }}"
     victorialogs_playbook_ha_hosts: "{{ groups[victorialogs_playbook_ha_group] | default([]) }}"
     # The node can serve while the local VictoriaLogs answers /health and vmauth answers on its port with any status,
-    # such as 401 without credentials. curl skips certificate checks, because this is a local liveness check. Each
-    # request gives up after 2 seconds, within the default keepalived_check_timeout of 10.
+    # such as 401 without credentials. curl skips certificate checks, because this is a local liveness check, and
+    # proxies, which keepalived can pass on from its environment. Each request gives up after 2 seconds, within the
+    # default keepalived_check_timeout of 10.
     victorialogs_playbook_vmauth_address: >-
       {{ '127.0.0.1' if vmauth_listen_address | default('0.0.0.0') == '0.0.0.0'
          else vmauth_listen_address }}:{{ vmauth_port | default(vmauth_http_port | default(8427)) }}
     victorialogs_playbook_keepalived_check_script: |
       #!/bin/sh
-      curl -fsk -o /dev/null --max-time 2 '{{ victorialogs_ha_nodes[0].url }}/health' || exit 1
-      code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 2 'https://{{ victorialogs_playbook_vmauth_address }}/')
+      probe() { curl -s --noproxy '*' -o /dev/null --max-time 2 "$@"; }
+      probe -fk '{{ victorialogs_ha_nodes[0].url }}/health' || exit 1
+      code=$(probe -k -w '%{http_code}' 'https://{{ victorialogs_playbook_vmauth_address }}/')
       if [ "$code" = 000 ]; then
-        code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 'http://{{ victorialogs_playbook_vmauth_address }}/')
+        code=$(probe -w '%{http_code}' 'http://{{ victorialogs_playbook_vmauth_address }}/')
       fi
       [ "$code" != 000 ]
   # No collections keyword, as in graylog.yml: roles resolve from roles_path in a checkout and from this collection
