@@ -79,7 +79,7 @@ The output sends each record to every target, through vmauth or directly to Vict
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `fluentbit_victorialogs_targets` | the local VictoriaLogs on a VictoriaLogs host, or the old `fluentbit_http_host`, otherwise `[]` | List of targets, see [Targets](#targets). |
+| `fluentbit_victorialogs_targets` | the local VictoriaLogs on a VictoriaLogs host, every node in the `ha` topology, or the old `fluentbit_http_host`, otherwise `[]` | List of targets, see [Targets](#targets). On a VictoriaLogs host the default targets carry `victorialogs_http_auth_password` and `victorialogs_tls_ca_file` when they are set. |
 | `fluentbit_victorialogs_user` | `admin` | vmauth user of the targets that set none. |
 | `fluentbit_victorialogs_password` | unset | vmauth password of the targets that set none. Without a password, the output sends no credentials. |
 | `fluentbit_victorialogs_match` | `parsed.**` | Tags of the records to send. |

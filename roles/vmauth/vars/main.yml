@@ -7,6 +7,29 @@ vmauth_image_ref: >-
         else ':' ~ vmauth_version | default(vmauth_default_image | regex_replace('^.*:', ''))) }}
 
 vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
+
+# URLs of the VictoriaLogs nodes in the ha topology, the local one first. The playbook sets victorialogs_ha_nodes.
+vmauth_victorialogs_nodes: "{{ victorialogs_ha_nodes | default([]) | map(attribute='url') | list }}"
+
+# Routing of a user to the backend. Without backend credentials or fallback backends it is the plain url_prefix of
+# earlier versions. Otherwise inserts go to vmauth_backend_url, and other requests to the first backend that answers.
+# The headers sit in url_map, because vmauth passes the client's Authorization header on over headers of the user.
+# The second entry gets a copy of the list, so that auth.yml has no YAML anchor.
+vmauth_backend_headers: >-
+  {{ ['Authorization: Basic ' ~ (vmauth_backend_username ~ ':' ~ vmauth_backend_password) | b64encode]
+     if vmauth_backend_password | default('', true) | length > 0 else [] }}
+vmauth_backend_route: >-
+  {{ ({'url_prefix': vmauth_backend_url}
+      if vmauth_backend_headers | length == 0 and vmauth_backend_fallback_urls | length == 0
+      else {'url_map': [
+        {'src_paths': ['/insert/.*'], 'url_prefix': vmauth_backend_url} | combine({'headers': vmauth_backend_headers}
+          if vmauth_backend_headers | length > 0 else {}),
+        {'src_paths': ['/.*'], 'url_prefix': [vmauth_backend_url] + vmauth_backend_fallback_urls,
+         'load_balancing_policy': 'first_available'} | combine({'headers': vmauth_backend_headers | list}
+          if vmauth_backend_headers | length > 0 else {}),
+      ]})
+     | combine({'tls_ca_file': vmauth_container_config_dir ~ '/backend-ca.crt'}
+               if vmauth_backend_ca_file | default('', true) | length > 0 else {}) }}
 vmauth_container_config_dir: /etc/vmauth
 # The config directory is mounted, not auth.yml: a mounted file keeps the old content when the file on the host is
 # replaced. The directory also holds the copies of the certificate and key.

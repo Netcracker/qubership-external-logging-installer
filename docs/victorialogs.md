@@ -2,7 +2,8 @@
 
 `playbooks/victorialogs.yml` deploys single-node VictoriaLogs with vmalert and vmauth on each host of the
 `victorialogs` inventory group. Log agents and users reach VictoriaLogs through vmauth, which checks credentials and
-can serve HTTPS.
+can serve HTTPS. In the `ha` topology the hosts keep copies of the same logs, and reads go on while one host is down;
+see [High availability](#high-availability).
 
 ## Quick start
 
@@ -35,7 +36,7 @@ playbooks/victorialogs.yml`.
 
 | Component | Container | Host port | Role |
 | --- | --- | --- | --- |
-| VictoriaLogs | `victorialogs` | none; `127.0.0.1:9428` in host mode | [victorialogs](../roles/victorialogs/README.md) |
+| VictoriaLogs | `victorialogs` | none; `127.0.0.1:9428` in host mode; `<advertise address>:9428` in `ha` | [victorialogs](../roles/victorialogs/README.md) |
 | vmalert | `vmalert` | none; `127.0.0.1:8880` in host mode | [vmalert](../roles/vmalert/README.md) |
 | vmauth | `vmauth` | `0.0.0.0:8427` | [vmauth](../roles/vmauth/README.md) |
 | Fluent Bit, when `victorialogs_components` lists `fluentbit` | `fluentbit` | `0.0.0.0:2020` | [fluentbit](../roles/fluentbit/README.md) |
@@ -67,7 +68,7 @@ Before the components, the playbook runs `host_prepare` (limits, sysctl, NTP, th
 | --- | --- | --- |
 | `victorialogs_target_hosts` | `victorialogs` | Inventory group or pattern of the play. |
 | `victorialogs_deploy_mode` | `containers` | `containers` runs each component with `container_runtime`. `compose` runs them as one Docker Compose project, see [compose_stack](../roles/compose_stack/README.md). |
-| `victorialogs_topology` | `single` | Only `single` is implemented. `ha` and `cluster` come in a later release. |
+| `victorialogs_topology` | `single` | `single` runs an independent VictoriaLogs on each host. `ha` keeps a copy of every log on each host; see [High availability](#high-availability). `cluster` comes in a later release. |
 | `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. Add `fluentbit` to send the logs of the VictoriaLogs host to the local VictoriaLogs. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
 | `observability_container_runtime` | `docker` | `docker` or `podman`. Compose mode needs Docker. |
 | `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port, and the Fluent Bit port when Fluent Bit runs; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
@@ -143,6 +144,81 @@ Another agent uses the same endpoint. For Fluent Bit without the role, the `http
     json_date_format   iso8601
     compress           gzip
 ```
+
+## High availability
+
+VictoriaLogs does not replicate data itself. In the `ha` topology, each host of the group runs the same stack as in
+`single`, and the log agents write every record to every host, so each host holds a full copy:
+
+- Fluent Bit sends to each target in `fluentbit_victorialogs_targets` with its own buffer and retries, so a host that
+  was down gets the records that were buffered for it after it returns, up to `fluentbit_victorialogs_total_limit_size`
+  and `fluentbit_victorialogs_retry_limit`. Records that an agent drops do not reach that host, so the copies can
+  differ after a long outage.
+- vmauth on each host sends inserts to the local VictoriaLogs only, and every other request, such as queries and the
+  UI, to the local VictoriaLogs first and to the other hosts when it does not answer.
+- vmalert on each host evaluates the rules against the local VictoriaLogs. Every host sends the same alerts, and
+  Alertmanager removes the duplicates.
+- keepalived holds `observability_vip` on a host where VictoriaLogs and vmauth answer. Point readers, such as Grafana,
+  at the VIP. Point agents at every host, not at the VIP.
+
+vmauth on one host connects to VictoriaLogs on the others, so in `ha` VictoriaLogs listens on
+`observability_advertise_address` (in bridge mode the role publishes its port there) and requires basic
+authentication with `victorialogs_http_auth_password`. vmauth, vmalert, and the local Fluent Bit send those
+credentials; clients still use the vmauth credentials. Set `observability_advertise_address` to an IPv4 address, or a
+name, that the other hosts reach. It defaults to `ansible_host`, and the playbook reads it for every host of the group
+from the inventory, so it must not depend on gathered facts.
+
+```yaml
+# inventory.yml
+victorialogs:
+  hosts:
+    logs-1: { ansible_host: 10.0.0.11, keepalived_priority: 110 }
+    logs-2: { ansible_host: 10.0.0.12, keepalived_priority: 100 }
+  vars:
+    victorialogs_topology: ha
+    victorialogs_http_auth_password: "{{ vault_victorialogs_password }}"
+    vmauth_password: "{{ vault_vmauth_password }}"
+    # Certificates that one CA signed, each for the host address and the VIP. See host_prepare for the sources.
+    observability_tls_cert_source: local_file
+    host_prepare_tls_cert_file: "pki/{{ inventory_hostname }}.crt"
+    host_prepare_tls_key_file: "pki/{{ inventory_hostname }}.key"
+    victorialogs_tls: true
+    victorialogs_tls_ca_file: /etc/pki/observability/ca.crt
+    observability_vip: 10.0.0.10
+    observability_vip_interface: eth0
+    keepalived_vip_prefix: 24
+    keepalived_virtual_router_id: 60
+    keepalived_auth_password: "{{ vault_keepalived_password }}"
+
+log_agents:
+  hosts:
+    app-1: { ansible_host: 10.0.0.21 }
+  vars:
+    fluentbit_output: victorialogs
+    fluentbit_victorialogs_password: "{{ vault_vmauth_password }}"
+    fluentbit_victorialogs_targets:
+      - { host: 10.0.0.11, tls: true, ca_file: /etc/pki/observability/ca.crt }
+      - { host: 10.0.0.12, tls: true, ca_file: /etc/pki/observability/ca.crt }
+```
+
+The settings of the `ha` topology:
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `victorialogs_ha_group` | `victorialogs` | Inventory group of the hosts that keep copies. At least two hosts. |
+| `observability_advertise_address` | `ansible_host` | Address that the other hosts use for this one. |
+| `victorialogs_http_auth_password` | required | Password of the user `victorialogs_http_auth_username` (`victorialogs`) that VictoriaLogs requires on every path but `/health`. Keep it in a vault. |
+| `victorialogs_tls` | `false` | Serve HTTPS from VictoriaLogs with the host certificate. The certificate must cover `observability_advertise_address`. |
+| `victorialogs_tls_ca_file` | `""` | Path on each host of the CA that signed the certificates of all hosts. Required with `victorialogs_tls`. The self-signed certificates of `host_prepare` have no common CA, so they do not work here. |
+| `observability_vip` | `""` | Virtual IP for readers. Empty runs no keepalived. The other keepalived settings are in [the keepalived role](../roles/keepalived/README.md). |
+| `victorialogs_keepalived_check_script` | built in | Health check of keepalived. The built-in one needs `curl` on the host. It passes while the local VictoriaLogs answers `/health` and vmauth answers on its port. |
+
+Without `victorialogs_tls`, the traffic between the hosts, the node password included, is plain HTTP. Use it only on
+a network that you trust.
+
+A run limited with `--limit` configures the hosts it reaches, and still lists every host of the group as a peer.
+To add a host, add it to the group and run the playbook on all hosts, so vmauth on the old hosts learns about it. A
+new host starts empty: it has only the records that agents send after they learn about it.
 
 ## Deploy modes
 

@@ -7,6 +7,7 @@ vmalert_image_ref: >-
         else ':' ~ vmalert_version | default(vmalert_default_image | regex_replace('^.*:', ''))) }}
 
 vmalert_host_network: "{{ vmalert_network_mode == 'host' }}"
+vmalert_datasource_auth: "{{ vmalert_datasource_password | default('', true) | length > 0 }}"
 vmalert_container_config_dir: /etc/vmalert
 
 # The rule directory is mounted, not the file: a mounted file keeps the old content when the file on the host is
@@ -29,6 +30,11 @@ vmalert_container: >-
        + (['-remoteWrite.url=' ~ vmalert_remote_write_url, '-remoteRead.url=' ~ vmalert_remote_write_url]
           if vmalert_remote_write_url | length > 0 else [])
        + (['-external.url=' ~ vmalert_external_url] if vmalert_external_url | length > 0 else [])
+       + (['-datasource.basicAuth.username=' ~ vmalert_datasource_username,
+           '-datasource.basicAuth.passwordFile=' ~ vmalert_container_config_dir ~ '/datasource-password']
+          if vmalert_datasource_auth else [])
+       + (['-datasource.tlsCAFile=' ~ vmalert_container_config_dir ~ '/datasource-ca.crt']
+          if vmalert_datasource_ca_file | default('', true) | length > 0 else [])
        + vmalert_extra_args,
        'volumes': [vmalert_config_dir ~ ':' ~ vmalert_container_config_dir ~ ':ro,z'],
        'env': vmalert_env,

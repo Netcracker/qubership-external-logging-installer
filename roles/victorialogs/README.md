@@ -17,8 +17,14 @@ same.
 | `victorialogs_container_name` | `victorialogs` | Container name. In bridge mode, `vmauth` and `vmalert` reach VictoriaLogs by its network alias `victorialogs`, whatever the name. |
 | `observability_container_network_mode` | `bridge` | `bridge` or `host`, read as `victorialogs_network_mode`. |
 | `victorialogs_network` | `victorialogs` | Network in bridge mode. `vmalert` and `vmauth` join the same network when the inventory sets it. |
-| `victorialogs_publish_port` | `false` | Publish the API port in bridge mode. The API has no authentication, so clients go through `vmauth`. |
-| `victorialogs_listen_address` | `127.0.0.1` | Host address of the API when published, and in host mode. An IPv4 address. In host mode, `vmauth` and `vmalert` connect to it when the inventory sets it, or to `127.0.0.1` for `0.0.0.0`. |
+| `victorialogs_topology` | `single` | `single` or `ha`, see [High availability](../../docs/victorialogs.md#high-availability). Set it for the whole group: the playbook and the other roles read the inventory value. |
+| `victorialogs_publish_port` | `false`; `true` in `ha` | Publish the API port in bridge mode. Without `victorialogs_http_auth_password` the API has no authentication, so clients go through `vmauth`. |
+| `victorialogs_listen_address` | `127.0.0.1`; in `ha`, the advertise address, or `0.0.0.0` when it is a name | Host address of the API when published, and in host mode. An IPv4 address. In `single` host mode, `vmauth` and `vmalert` connect to it when the inventory sets it, or to `127.0.0.1` for `0.0.0.0`. |
+| `victorialogs_http_auth_username`, `victorialogs_http_auth_password` | `victorialogs`, `""` | Basic authentication of every path but `/health`. Required in `ha`. The role passes the password in a file in `victorialogs_config_dir`; VictoriaLogs reads a changed file without a restart. |
+| `victorialogs_config_dir` | `<observability_config_dir>/victorialogs` | Directory of the password file and the certificate copies. |
+| `victorialogs_tls` | `false` | Serve HTTPS with the host certificate. Only in `ha`, with `victorialogs_tls_ca_file`. |
+| `victorialogs_tls_cert_file`, `victorialogs_tls_key_file` | the `host_prepare` certificate | Certificate and key. The role copies them into `victorialogs_config_dir` on each run, and VictoriaLogs reads them again while it runs. |
+| `victorialogs_tls_ca_file` | `""` | Path on the host of the CA that signed the certificates of all nodes. `vmauth`, `vmalert`, and Fluent Bit verify VictoriaLogs with it. |
 | `victorialogs_port` | `9428` | Host port of the API. In host mode, `vmauth` and `vmalert` use it when the inventory sets it. |
 | `victorialogs_storage_dir` | `<observability_data_dir>/victorialogs/data` | Directory of the log data. |
 | `victorialogs_retention_period` | `30d` | Age at which logs are deleted: months as a number, or a duration such as `30d` or `1y`. |

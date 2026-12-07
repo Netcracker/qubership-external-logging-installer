@@ -4,21 +4,73 @@
   gather_facts: true
   become: true
   vars:
-    # fluentbit, when listed in victorialogs_components, sends the host logs to the local VictoriaLogs.
+    # fluentbit, when listed in victorialogs_components, sends the host logs to the local VictoriaLogs, and in the ha
+    # topology to every node.
     fluentbit_stack: victorialogs
+    victorialogs_playbook_topology: "{{ victorialogs_topology | default('single') }}"
+    victorialogs_playbook_ha_group: "{{ victorialogs_ha_group | default('victorialogs') }}"
+    victorialogs_playbook_ha_hosts: "{{ groups[victorialogs_playbook_ha_group] | default([]) }}"
+    # The node can serve while the local VictoriaLogs answers /health and vmauth answers on its port with any status,
+    # such as 401 without credentials. curl skips certificate checks, because this is a local liveness check. Each
+    # request gives up after 2 seconds, within the default keepalived_check_timeout of 10.
+    victorialogs_playbook_vmauth_address: >-
+      {{ '127.0.0.1' if vmauth_listen_address | default('0.0.0.0') == '0.0.0.0'
+         else vmauth_listen_address }}:{{ vmauth_port | default(vmauth_http_port | default(8427)) }}
+    victorialogs_playbook_keepalived_check_script: |
+      #!/bin/sh
+      curl -fsk -o /dev/null --max-time 2 '{{ victorialogs_ha_nodes[0].url }}/health' || exit 1
+      code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 2 'https://{{ victorialogs_playbook_vmauth_address }}/')
+      if [ "$code" = 000 ]; then
+        code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 'http://{{ victorialogs_playbook_vmauth_address }}/')
+      fi
+      [ "$code" != 000 ]
   # No collections keyword, as in graylog.yml: roles resolve from roles_path in a checkout and from this collection
   # when run as qubership.observability.victorialogs.
   tasks:
     - name: Check the VictoriaLogs deployment settings
       ansible.builtin.assert:
         that:
-          - victorialogs_topology | default('single') == 'single'
+          - victorialogs_playbook_topology in ['single', 'ha']
           - victorialogs_deploy_mode | default('containers') in ['containers', 'compose']
           - victorialogs_components | default([]) is sequence
         fail_msg: >-
-          victorialogs_topology supports only single in this release, and victorialogs_deploy_mode must be containers
-          or compose.
+          victorialogs_topology must be single or ha, and victorialogs_deploy_mode containers or compose. The cluster
+          topology comes in a later release.
         quiet: true
+
+    - name: Check the ha topology settings
+      ansible.builtin.assert:
+        that:
+          - victorialogs_playbook_ha_hosts | length >= 2
+          - inventory_hostname in victorialogs_playbook_ha_hosts
+        fail_msg: >-
+          The ha topology needs at least two hosts in the inventory group {{ victorialogs_playbook_ha_group }}, which
+          victorialogs_ha_group names, and this host must be one of them.
+        quiet: true
+      when: victorialogs_playbook_topology == 'ha'
+
+    # vmauth, vmalert, and the local Fluent Bit read this fact. The list comes from the inventory, not from facts, so
+    # a run limited to some hosts still configures every node. observability_advertise_address must therefore not
+    # depend on gathered facts.
+    - name: Find the VictoriaLogs nodes of the ha topology, the local one first
+      ansible.builtin.set_fact:
+        victorialogs_ha_nodes: >-
+          {{ victorialogs_playbook_nodes | selectattr('name', 'eq', inventory_hostname) | list
+             + victorialogs_playbook_nodes | rejectattr('name', 'eq', inventory_hostname) | list }}
+      vars:
+        victorialogs_playbook_nodes: >-
+          {%- set nodes = [] -%}
+          {%- for name in victorialogs_playbook_ha_hosts -%}
+            {%- set host = hostvars[name].observability_advertise_address
+                           | default(hostvars[name].ansible_host | default(name)) -%}
+            {%- set port = hostvars[name].victorialogs_port
+                           | default(hostvars[name].vlsingle_http_port | default(9428)) -%}
+            {%- set tls = hostvars[name].victorialogs_tls | default(false) | bool -%}
+            {%- set _ = nodes.append({'name': name, 'host': host, 'port': port | int, 'tls': tls,
+                                      'url': ('https' if tls else 'http') ~ '://' ~ host ~ ':' ~ port}) -%}
+          {%- endfor -%}
+          {{ nodes }}
+      when: victorialogs_playbook_topology == 'ha'
 
     - name: Prepare the host
       ansible.builtin.include_role:
@@ -43,3 +95,14 @@
         compose_stack_project: victorialogs
         compose_stack_components: "{{ victorialogs_components | default(['victorialogs', 'vmalert', 'vmauth']) }}"
       when: victorialogs_deploy_mode | default('containers') == 'compose'
+
+    # Readers, such as Grafana, connect to the virtual IP. Agents write to every node, not to the virtual IP.
+    - name: Hold the virtual IP on a healthy node
+      ansible.builtin.include_role:
+        name: keepalived
+      vars:
+        keepalived_check_script: >-
+          {{ victorialogs_keepalived_check_script | default(victorialogs_playbook_keepalived_check_script) }}
+      when:
+        - victorialogs_playbook_topology == 'ha'
+        - observability_vip | default(keepalived_virtual_ip_address | default('')) | length > 0

@@ -255,7 +255,7 @@ Each stage ends with a tagged release and updated docs.
       mode in the host network on rootful Podman (Rocky 9). It checks `/health`, a record sent and found through
       vmauth, and the vmalert rules.
 - [x] Introduce `observability_container_network_mode` with its first user. `observability_advertise_address` waits for
-      stage 7, the first stage that needs the addresses of other hosts.
+      stage 7, the first stage that needs the addresses of other hosts. Done in stage 7 for `ha`.
 - [x] Publish the renamed variables in `docs/migration.md`.
 
 ### Stage 6: internal overlay and cut-over
@@ -275,16 +275,19 @@ Each stage ends with a tagged release and updated docs.
 
 Check the topology details below against the VictoriaLogs documentation for the pinned version before implementing.
 
-- [ ] `ha`: two or more independent single-node instances. Agents write every record to all instances, through
+- [x] `ha`: two or more independent single-node instances. Agents write every record to all instances, through
       Fluent Bit's multiple outputs or `vlagent`. `vmauth` balances reads, and `keepalived` holds one virtual IP.
+      Done with Fluent Bit: vmauth reads the local node first and the others as fallback, VictoriaLogs requires basic
+      auth, and HTTPS between nodes needs a CA from the inventory. `vlagent` is not used yet.
 - [ ] `cluster`: `victorialogs_cluster_role: storage | insert | select`, taken from the host's inventory group. Insert
       and select nodes get the storage node list from `groups['victorialogs_storage']`.
 - [ ] HA over a cluster: two clusters with agents writing to both. Document this as a pattern; no extra role.
 - [x] `fluentbit`: accept a list of VictoriaLogs targets for the `victorialogs` output.
 - [ ] Support both deploy modes for every topology. In compose mode each host's file holds that host's components.
-- [ ] Add example inventories for `ha` and `cluster` in `docs/victorialogs.md`.
+      Done for `ha`.
+- [ ] Add example inventories for `ha` (done) and `cluster` in `docs/victorialogs.md`.
 - [ ] Add multi-instance Molecule scenarios: `ha` (2 nodes) and `cluster` (2 storage, 1 insert, 1 select). Run them
-      nightly and on tags only.
+      nightly and on tags only. `victorialogs_ha` is done and runs on every PR, because two nodes cost little.
 
 ### Stage 8: VictoriaMetrics roles without a playbook
 

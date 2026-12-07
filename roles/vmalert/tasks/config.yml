@@ -15,6 +15,7 @@
     path: "{{ vmalert_config_dir }}"
     state: directory
     mode: "0750"
+  register: vmalert_config_dir_result
 
 - name: Write the vmalert rules
   ansible.builtin.template:
@@ -24,3 +25,37 @@
     mode: "0640"
   register: vmalert_rules_result
   diff: false
+
+# vmalert reads the password from a file, so it stays out of the process list and the container inspect output.
+- name: Write the vmalert datasource password file
+  ansible.builtin.copy:
+    content: "{{ vmalert_datasource_password }}"
+    dest: "{{ vmalert_config_dir }}/datasource-password"
+    mode: "0600"
+    setype: container_file_t
+  no_log: true
+  when:
+    - vmalert_datasource_auth
+    - not (ansible_check_mode and vmalert_config_dir_result is changed)
+
+- name: Copy the CA of the vmalert datasource
+  ansible.builtin.copy:
+    src: "{{ vmalert_datasource_ca_file }}"
+    dest: "{{ vmalert_config_dir }}/datasource-ca.crt"
+    remote_src: true
+    mode: "0644"
+    setype: container_file_t
+  when:
+    - vmalert_datasource_ca_file | default('', true) | length > 0
+    - not (ansible_check_mode and vmalert_config_dir_result is changed)
+
+- name: Remove the vmalert datasource files that the settings no longer use
+  ansible.builtin.file:
+    path: "{{ vmalert_config_dir }}/{{ item.name }}"
+    state: absent
+  loop:
+    - { name: datasource-password, keep: "{{ vmalert_datasource_auth }}" }
+    - { name: datasource-ca.crt, keep: "{{ vmalert_datasource_ca_file | default('', true) | length > 0 }}" }
+  loop_control:
+    label: "{{ item.name }}"
+  when: not item.keep | bool

@@ -103,17 +103,28 @@ fluentbit_tls_verify: true
 #   ca_file     full path on the host of the CA that signed the certificate. The role copies it.
 #   user        basic authentication user of vmauth, default fluentbit_victorialogs_user
 #   password    its password, default fluentbit_victorialogs_password. An empty password sends no credentials.
-# On a VictoriaLogs host the default target is the local VictoriaLogs, which needs no password. The old
+# On a VictoriaLogs host the default target is the local VictoriaLogs, with the credentials of
+# victorialogs_http_auth_password when it is set. In the ha topology the defaults are all nodes, from the
+# victorialogs_ha_nodes fact of the playbook, with those credentials and victorialogs_tls_ca_file. The old
 # fluentbit_http_host and fluentbit_http_port name one target instead; vlsingle, the local VictoriaLogs of the
 # VictoriaLogs playbooks, means the local target.
 fluentbit_victorialogs_targets: >-
   {{ [{'host': fluentbit_http_host, 'port': fluentbit_http_port | default(8427)}]
      if fluentbit_http_host is defined and not (fluentbit_stack == 'victorialogs' and fluentbit_http_host == 'vlsingle')
-     else [fluentbit_victorialogs_local_target] if fluentbit_stack == 'victorialogs' else [] }}
+     else fluentbit_victorialogs_local_targets if fluentbit_stack == 'victorialogs' else [] }}
 fluentbit_victorialogs_local_target: >-
   {{ {'host': 'victorialogs', 'port': 9428} if fluentbit_victorialogs_network_mode != 'host'
      else {'host': victorialogs_listen_address | default('127.0.0.1'),
            'port': victorialogs_port | default(vlsingle_http_port | default(9428))} }}
+fluentbit_victorialogs_local_targets: >-
+  {{ victorialogs_ha_nodes | default([]) | map('combine', fluentbit_victorialogs_local_auth,
+       {'ca_file': victorialogs_tls_ca_file} if victorialogs_tls_ca_file | default('', true) | length > 0 else {})
+     | list
+     if victorialogs_ha_nodes | default([]) | length > 0
+     else [fluentbit_victorialogs_local_target | combine(fluentbit_victorialogs_local_auth)] }}
+fluentbit_victorialogs_local_auth: >-
+  {{ {'user': victorialogs_http_auth_username | default('victorialogs'), 'password': victorialogs_http_auth_password}
+     if victorialogs_http_auth_password | default('', true) | length > 0 else {} }}
 fluentbit_victorialogs_user: admin
 # fluentbit_victorialogs_password: ""
 

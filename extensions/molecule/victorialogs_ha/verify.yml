@@ -1,0 +1,128 @@
+---
+- name: Verify
+  hosts: victorialogs
+  gather_facts: false
+  become: true
+  vars:
+    node_url: "https://{{ observability_advertise_address }}:9428"
+    vmauth_url: "https://{{ observability_advertise_address }}:8427"
+    vip: "{{ observability_vip }}"
+    ca: /etc/molecule-ca/ca.crt
+    markers: "{{ groups['victorialogs'] | map('regex_replace', '^', 'fluentbit-') | list }}"
+  tasks:
+    - name: Check the VictoriaLogs health endpoint without credentials
+      ansible.builtin.uri:
+        url: "{{ node_url }}/health"
+        ca_path: "{{ ca }}"
+      register: health
+      until: health.status == 200
+      retries: 15
+      delay: 2
+
+    - name: Check that VictoriaLogs rejects queries without credentials
+      ansible.builtin.uri:
+        url: "{{ node_url }}/select/logsql/query?query=*&limit=1"
+        ca_path: "{{ ca }}"
+        status_code: 401
+
+    # Fluent Bit on each node writes to both nodes, so each VictoriaLogs has the records of both.
+    - name: Find the records of both Fluent Bit instances in the local VictoriaLogs
+      ansible.builtin.uri:
+        url: "{{ node_url }}/select/logsql/query?query={{ item | urlencode }}&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: victorialogs
+        url_password: "{{ victorialogs_http_auth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: local_records
+      until: local_records.content | trim | length > 0
+      retries: 30
+      delay: 2
+      loop: "{{ markers }}"
+
+    - name: Find the records through vmauth
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query={{ item | urlencode }}&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: vmauth_records
+      failed_when: vmauth_records.content | trim | length == 0
+      loop: "{{ markers }}"
+
+    # vmauth sends the node credentials to VictoriaLogs, not the client ones.
+    - name: Send a record through vmauth
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/insert/jsonline"
+        method: POST
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        body: '{"_msg": "vmauth-{{ inventory_hostname }}"}'
+
+    - name: Read the vmalert rules
+      ansible.builtin.command: >-
+        docker exec vmauth wget -qO-
+        {{ 'http://127.0.0.1:8880' if observability_container_network_mode | default('bridge') == 'host'
+           else 'http://vmalert:8880' }}/api/v1/rules
+      register: rules
+      changed_when: false
+      # The rule must finish an evaluation without an error, which needs the datasource credentials and the CA.
+      until: >-
+        rules.rc == 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten | length > 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten
+            | rejectattr('lastError', 'eq', '') | list | length == 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten
+            | map(attribute='lastEvaluation') | select('match', '^0001-') | list | length == 0
+      retries: 30
+      delay: 2
+
+    - name: Find the node that holds the virtual IP
+      ansible.builtin.command: ip -4 -o addr show dev eth0
+      register: addresses
+      changed_when: false
+
+    - name: Check that one node holds the virtual IP
+      ansible.builtin.assert:
+        that:
+          - >-
+            groups['victorialogs'] | map('extract', hostvars, ['addresses', 'stdout'])
+            | select('search', ' ' ~ vip ~ '/') | list | length == 1
+        quiet: true
+      run_once: true
+
+    # The rest stops VictoriaLogs on vl-ha-1. vmauth there must read from vl-ha-2, and the virtual IP must move.
+    - name: Stop VictoriaLogs on vl-ha-1
+      ansible.builtin.command: docker stop -t 30 victorialogs
+      changed_when: true
+      when: inventory_hostname == 'vl-ha-1'
+
+    - name: Find the record of vl-ha-1 through vmauth on vl-ha-1 while its VictoriaLogs is down
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query={{ 'fluentbit-vl-ha-1' | urlencode }}&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: fallback
+      failed_when: fallback.content | trim | length == 0
+      when: inventory_hostname == 'vl-ha-1'
+
+    - name: Check that the virtual IP moved to vl-ha-2
+      ansible.builtin.command: ip -4 -o addr show dev eth0
+      register: moved
+      changed_when: false
+      until: (' ' ~ vip ~ '/') in moved.stdout
+      retries: 15
+      delay: 2
+      when: inventory_hostname == 'vl-ha-2'
+
+    - name: Start VictoriaLogs on vl-ha-1 again
+      ansible.builtin.command: docker start victorialogs
+      changed_when: true
+      when: inventory_hostname == 'vl-ha-1'

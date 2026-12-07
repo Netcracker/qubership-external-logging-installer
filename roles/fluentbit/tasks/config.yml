@@ -28,7 +28,9 @@
       # The local VictoriaLogs is reachable only from the same network mode.
       - >-
         fluentbit_output != 'victorialogs'
-        or fluentbit_victorialogs_local_target not in fluentbit_victorialogs_targets
+        or fluentbit_victorialogs_targets | selectattr('host', 'eq', fluentbit_victorialogs_local_target.host)
+           | map(attribute='port', default=8427) | map('int')
+           | select('eq', fluentbit_victorialogs_local_target.port | int) | list | length == 0
         or fluentbit_network_mode == fluentbit_victorialogs_network_mode
     fail_msg: >-
       The custom output needs fluentbit_custom_output_conf. The victorialogs output needs

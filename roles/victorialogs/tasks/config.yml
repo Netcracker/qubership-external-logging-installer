@@ -6,9 +6,20 @@
       - victorialogs_network_mode in ['bridge', 'host']
       - victorialogs_extra_args is sequence and victorialogs_extra_args is not string
       - victorialogs_env is mapping
+      - victorialogs_topology in ['single', 'ha']
+      - victorialogs_topology == 'single' or victorialogs_http_auth
+      - victorialogs_topology == 'single' or victorialogs_host_network or victorialogs_publish_port | bool
+      - not victorialogs_tls | bool or victorialogs_topology != 'single'
+      - not victorialogs_tls | bool or victorialogs_tls_ca_file | length > 0
+      - >-
+        not victorialogs_tls | bool
+        or observability_tls_cert_source | default(global_ssl_cert_source | default('none')) != 'selfsigned'
     fail_msg: >-
-      observability_container_network_mode must be bridge or host, victorialogs_extra_args a list, and
-      victorialogs_env a mapping.
+      observability_container_network_mode must be bridge or host, victorialogs_extra_args a list,
+      victorialogs_env a mapping, and victorialogs_topology single or ha. The ha topology needs
+      victorialogs_http_auth_password, and in bridge mode victorialogs_publish_port, because other hosts connect to
+      VictoriaLogs. victorialogs_tls works only in the ha topology, and needs victorialogs_tls_ca_file and certificates
+      that one CA signed, not the self-signed ones of host_prepare.
     quiet: true
 
 - name: Find the VictoriaLogs storage directory
@@ -54,3 +65,91 @@
     path: "{{ victorialogs_storage_dir }}"
     state: directory
     mode: "0750"
+
+- name: Check the VictoriaLogs certificate
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: victorialogs_tls_stat
+  loop: ["{{ victorialogs_tls_cert_file }}", "{{ victorialogs_tls_key_file }}"]
+  when: victorialogs_tls | bool
+
+- name: Stop when the VictoriaLogs certificate is missing
+  ansible.builtin.fail:
+    msg: >-
+      victorialogs_tls is on, but {{ item.item }} does not exist. Set observability_tls_cert_source so that
+      host_prepare places the certificate, point victorialogs_tls_cert_file and victorialogs_tls_key_file at existing
+      files, or set victorialogs_tls to false.
+  loop: "{{ victorialogs_tls_stat.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item | default('') }}"
+  # In check mode, host_prepare does not write the certificate that it plans to create.
+  when:
+    - item.stat is defined
+    - not item.stat.exists
+    - not (ansible_check_mode and observability_tls_cert_source | default('none') in ['content', 'local_file'])
+
+# The role owns its copies and removes them when TLS is off, so they must not be the files they copy.
+- name: Stop when a VictoriaLogs certificate path is a copy of the role
+  ansible.builtin.fail:
+    msg: >-
+      {{ item.item }} is a file that the victorialogs role creates and removes. Keep the certificate and key outside
+      {{ victorialogs_config_dir }}, or name them other than victorialogs-tls.crt and victorialogs-tls.key.
+  loop: "{{ victorialogs_tls_stat.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item | default('') }}"
+  when:
+    - item.stat is defined
+    - >-
+      (item.stat.lnk_source | default(item.item, true)) | regex_replace('/+', '/')
+      in [victorialogs_config_dir ~ '/victorialogs-tls.crt', victorialogs_config_dir ~ '/victorialogs-tls.key']
+      | map('regex_replace', '/+', '/')
+
+- name: Create the VictoriaLogs config directory
+  ansible.builtin.file:
+    path: "{{ victorialogs_config_dir }}"
+    state: directory
+    mode: "0750"
+  register: victorialogs_config_dir_result
+  when: victorialogs_http_auth or victorialogs_tls | bool
+
+# The container reads the password from a file, so it stays out of the process list and the container inspect output.
+# setype keeps a replaced file readable by the running container on SELinux hosts, and is ignored elsewhere.
+- name: Write the VictoriaLogs password file
+  ansible.builtin.copy:
+    content: "{{ victorialogs_http_auth_password }}"
+    dest: "{{ victorialogs_config_dir }}/http-auth-password"
+    mode: "0600"
+    setype: container_file_t
+  no_log: true
+  when:
+    - victorialogs_http_auth
+    - not (ansible_check_mode and victorialogs_config_dir_result is changed)
+
+- name: Copy the VictoriaLogs certificate and key
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ victorialogs_config_dir }}/{{ item.dest }}"
+    remote_src: true
+    mode: "{{ item.mode }}"
+    setype: container_file_t
+  loop:
+    - { src: "{{ victorialogs_tls_cert_file }}", dest: victorialogs-tls.crt, mode: "0644" }
+    - { src: "{{ victorialogs_tls_key_file }}", dest: victorialogs-tls.key, mode: "0600" }
+  loop_control:
+    label: "{{ item.dest }}"
+  when:
+    - victorialogs_tls | bool
+    - not (ansible_check_mode and victorialogs_config_dir_result is changed)
+    - victorialogs_tls_stat.results | map(attribute='stat.exists', default=false) is all
+
+- name: Remove the VictoriaLogs files that the settings no longer use
+  ansible.builtin.file:
+    path: "{{ victorialogs_config_dir }}/{{ item.name }}"
+    state: absent
+  loop:
+    - { name: http-auth-password, keep: "{{ victorialogs_http_auth }}" }
+    - { name: victorialogs-tls.crt, keep: "{{ victorialogs_tls | bool }}" }
+    - { name: victorialogs-tls.key, keep: "{{ victorialogs_tls | bool }}" }
+  loop_control:
+    label: "{{ item.name }}"
+  when: not item.keep | bool
