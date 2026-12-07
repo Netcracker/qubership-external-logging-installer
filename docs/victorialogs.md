@@ -211,7 +211,7 @@ The settings of the `ha` topology:
 | `victorialogs_tls` | `false` | Serve HTTPS from VictoriaLogs with the host certificate. The certificate must cover `observability_advertise_address`. |
 | `victorialogs_tls_ca_file` | `""` | Path on each host of the CA that signed the certificates of all hosts. Required with `victorialogs_tls`. The self-signed certificates of `host_prepare` have no common CA, so they do not work here. |
 | `observability_vip` | `""` | Virtual IP for readers. Empty runs no keepalived. The other keepalived settings are in [the keepalived role](../roles/keepalived/README.md). |
-| `victorialogs_keepalived_check_script` | built in | Health check of keepalived. The built-in one needs `curl` on the host. It passes while the local VictoriaLogs answers `/health` and vmauth answers on its port. |
+| `victorialogs_keepalived_check_script` | built-in script | Health check of keepalived. The built-in one needs `curl` on the host. It passes while the local VictoriaLogs answers `/health` and vmauth answers on its port. |
 
 Without `victorialogs_tls`, the traffic between the hosts, the node password included, is plain HTTP. Use it only on
 a network that you trust.
