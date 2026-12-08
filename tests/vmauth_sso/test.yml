@@ -39,13 +39,14 @@
           - sso[0].oidc.insecure == case.insecure
           - users | length == 2
           - users[0].username == 'admin'
+          - users[0].password == 'admin-password'
           - users[1].name == 'sso'
           - users[1].jwt.oidc.issuer == 'https://keycloak.example.test/realms/logs'
           - "users[1].jwt.match_claims == {'iss': 'https://keycloak\\.example\\.test/realms/logs', 'aud': case.claim, 'azp': case.claim}"
           - "users[1].jwt.default_vm_access_claim == {'logs_account_id': 0, 'logs_project_id': 0}"
           - "users[1].headers == ['Cookie:', 'Authorization:']"
           - users[1].url_prefix == users[0].url_prefix
-          - "vmauth_sso_env == ({'SSL_CERT_DIR': '/etc/vmauth/sso-ca:/etc/ssl/certs'} if case.ca | length > 0 else {})"
+          - "vmauth_sso_env == ({'SSL_CERT_DIR': '/etc/vmauth/sso-ca:/etc/ssl/certs:/etc/pki/tls/certs'} if case.ca | length > 0 else {})"
         quiet: true
       vars:
         vmauth_sso_enabled: true

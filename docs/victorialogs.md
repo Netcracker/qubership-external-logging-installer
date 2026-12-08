@@ -172,12 +172,14 @@ the password of the default user.
    its `aud` claim contains the client, and its `azp` claim is the client. Keycloak sets all three; with another
    provider, check that its ID tokens carry `azp`.
 
-5. Run the playbook. Open `https://<vmauth host>:8427/select/vmui/` and select **Login with SSO**.
+5. Run the playbook. Open `/select/vmui/` at the scheme, host, and port of the redirect URI from step 2, such as
+   `https://<vmauth host>:8427/select/vmui/`, and select **Login with SSO**.
 
 Every user that the realm lets log in to the client gets the UI, with no roles or groups checked. A session lasts
-`vmauth_sso_session_duration`, 1 hour by default, or less when the ID token expires sooner; then the UI shows the
-login page again. vmauth has no logout. The [vmauth role](../roles/vmauth/README.md#single-sign-on) describes what
-the role generates, how it changes requests without credentials, and how vmauth handles provider outages.
+`vmauth_sso_session_duration`, 1 hour by default, or less when the ID token expires sooner; a value under `1s`, such as
+`0s`, leaves the session to the ID token. Then the UI shows the login page again. vmauth has no logout. The
+[vmauth role](../roles/vmauth/README.md#single-sign-on) describes what the role generates, how it changes requests
+without credentials, and how vmauth handles provider outages.
 
 ## Upgrading from the VictoriaLogs playbooks
 

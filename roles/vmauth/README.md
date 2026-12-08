@@ -44,9 +44,7 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_extra_args` | `[]` | More command-line flags. |
 | `vmauth_env` | `{}` | Container environment. |
 
-The role writes `auth.yml` with mode `0640`. Before it replaces the file, it runs the new file through `vmauth -dryRun`
-in a container of `vmauth_image` with no network, and keeps the old file when vmauth rejects the new one. The host
-must be able to pull the image at that point. The container carries the file's checksum in a label, so a changed file
+The role writes `auth.yml` with mode `0640`. The container carries the file's checksum in a label, so a changed file
 recreates vmauth, also on a later run when the run that changed it failed earlier.
 
 ## Certificate copies
@@ -86,9 +84,12 @@ a plain 401. Log agents and other clients that send credentials with each reques
 After the login, vmauth keeps the provider's ID token in the `_vmauth_sso` cookie and passes the user's requests to
 `vmauth_backend_url`. Every SSO user gets the same access to the backend as the default user, every tenant included:
 a request picks the tenant with the `AccountID` and `ProjectID` headers. vmauth checks that a token comes from the
-provider and was issued to the client, not whether it is an ID token or an access token. A session lasts `vmauth_sso_session_duration`,
-or less when the ID token expires sooner; with Keycloak defaults, the ID token expires after 5 minutes. Browsers send
-the cookie to every port of the host, so give vmauth a hostname of its own and serve it over HTTPS.
+provider and was issued to the client, not whether it is an ID token or an access token.
+
+A session lasts `vmauth_sso_session_duration`, or less when the ID token expires sooner; with Keycloak defaults, the ID
+token expires after 5 minutes. A value under `1s`, such as `0s`, sets no limit of its own, so the session lasts as long
+as the ID token. Browsers send the cookie to every port of the host, so give vmauth a hostname of its own and serve it
+over HTTPS.
 
 The role adds two entries to `vmauth_config`, so the users already there, such as the one that log agents use, keep
 working:
@@ -122,8 +123,9 @@ one that the role sets, so include `/etc/vmauth/sso-ca` in it.
 To see why vmauth rejects a token, add `-logInvalidAuthTokens` to `vmauth_extra_args`. The log then holds whole bearer
 tokens, so use it only while debugging.
 
-To change what the role generates, such as the scopes, set `vmauth_sso_enabled: false` and write the `sso` section and
-the users in `vmauth_config` yourself. See
+vmauth does not start when two JWT users have the same `match_claims`, so do not add a user with the claims of the `sso`
+user to `vmauth_config`. To change what the role generates, such as the scopes, set `vmauth_sso_enabled: false` and
+write the `sso` section and the users in `vmauth_config` yourself. See
 [the vmauth SSO documentation](https://docs.victoriametrics.com/victoriametrics/vmauth/#single-sign-on-sso).
 
 ## Old variable names

@@ -47,15 +47,13 @@ vmauth_auth_config: >-
        }],
        'users': vmauth_config.users | default([], true) + [vmauth_sso_user],
      }) }}
-# vmauth reads the provider CA from this directory. SSL_CERT_DIR replaces the default directories of Go, so it lists
-# /etc/ssl/certs of the image as well; the CA bundle file of the image loads either way.
+# vmauth reads the provider CA from this directory. SSL_CERT_DIR replaces the default directories of Go on Linux, so it
+# lists them as well; the CA bundle file of the image loads either way.
 vmauth_sso_ca_dir: sso-ca
 vmauth_sso_env: >-
-  {{ {'SSL_CERT_DIR': vmauth_container_config_dir ~ '/' ~ vmauth_sso_ca_dir ~ ':/etc/ssl/certs'}
+  {{ {'SSL_CERT_DIR': vmauth_container_config_dir ~ '/' ~ vmauth_sso_ca_dir ~ ':/etc/ssl/certs:/etc/pki/tls/certs'}
      if vmauth_sso_enabled | bool and vmauth_sso_ca_file | length > 0 else {} }}
 vmauth_container_config_dir: /etc/vmauth
-# The engine that runs vmauth, as container_runtime and compose_stack choose it. config.yml runs before them.
-vmauth_container_engine: "{{ observability_container_runtime | default(vl_container_runtime | default('docker')) }}"
 # The config directory is mounted, not auth.yml: a mounted file keeps the old content when the file on the host is
 # replaced. The directory also holds the copies of the certificate and key, and the SSO provider CA in sso-ca/.
 
