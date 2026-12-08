@@ -321,6 +321,12 @@ Moving from `single` to `ha` copies no records either: each host keeps the recor
 sent after the move are on every host. A reader at the VIP sees the records of the host that holds it, so to read the
 older records, query each host at its own address.
 
+Before the move, check `vmauth_config` for users with their own `url_prefix`, such as the separate ingestion and query
+users of the 0.29.0 example. Those users keep sending to `http://victorialogs:9428` without the node credentials, so
+in `ha` VictoriaLogs rejects them, and with `victorialogs_tls` it also expects HTTPS. Combine `vmauth_backend_route`
+into each of them instead, as in
+[Separate ingestion and queries](../roles/vmauth/README.md#separate-ingestion-and-queries).
+
 `victorialogs_ha_group` decides which hosts are peers, and `victorialogs_target_hosts` which hosts the play runs on.
 Ansible picks the hosts of the play before it reads the inventory variables, so for a group outside `victorialogs`,
 set `victorialogs_ha_group` in the inventory and pass `victorialogs_target_hosts` on the command line:

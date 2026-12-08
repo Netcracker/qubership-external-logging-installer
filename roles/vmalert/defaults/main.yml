@@ -30,20 +30,21 @@ vmalert_config_dir: >-
 # Datasource that the rules query. The default is VictoriaLogs on the same host, as for vmauth_backend_url. In the ha
 # topology each node runs vmalert against its own VictoriaLogs, so Alertmanager gets every alert from each node and
 # removes the duplicates.
-vmalert_datasource_url: >-
-  {{ victorialogs_ha_nodes[0].url if victorialogs_ha_nodes | default([]) | length > 0
-     else 'http://victorialogs:9428' if vmalert_network_mode == 'bridge'
-     else 'http://' ~ vmalert_victorialogs_host ~ ':' ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+vmalert_datasource_url: "{{ vmalert_victorialogs_url }}"
 # In host mode, the IPv4 address VictoriaLogs listens on, or loopback when it listens on all addresses.
 vmalert_victorialogs_host: >-
   {{ '127.0.0.1' if victorialogs_listen_address | default('127.0.0.1', true) == '0.0.0.0'
      else victorialogs_listen_address | default('127.0.0.1', true) }}
 
-# Basic authentication and CA of the datasource. The defaults follow victorialogs_http_auth_password and
-# victorialogs_tls_ca_file. The role writes the password and copies the CA into vmalert_config_dir.
+# Basic authentication and CA of the datasource. With the default vmalert_datasource_url they follow
+# victorialogs_http_auth_password and victorialogs_tls_ca_file; with another URL they default to none, so the
+# VictoriaLogs node password does not go to another service. The role writes the password and copies the CA into
+# vmalert_config_dir.
 vmalert_datasource_username: "{{ victorialogs_http_auth_username | default('victorialogs') }}"
-vmalert_datasource_password: "{{ victorialogs_http_auth_password | default('') }}"
-vmalert_datasource_ca_file: "{{ victorialogs_tls_ca_file | default('') }}"
+vmalert_datasource_password: >-
+  {{ victorialogs_http_auth_password | default('') if vmalert_datasource_is_victorialogs | bool else '' }}
+vmalert_datasource_ca_file: >-
+  {{ victorialogs_tls_ca_file | default('') if vmalert_datasource_is_victorialogs | bool else '' }}
 
 # Query language of groups without a `type`: vlogs for VictoriaLogs, prometheus for VictoriaMetrics.
 vmalert_default_rule_type: vlogs

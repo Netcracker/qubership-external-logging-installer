@@ -74,6 +74,26 @@
           {{ nodes }}
       when: victorialogs_playbook_topology == 'ha'
 
+    # Without curl the built-in check fails, keepalived still starts, and the host never takes the virtual IP.
+    - name: Find curl for the built-in keepalived check
+      # The task checks that curl runs; it downloads nothing.
+      ansible.builtin.command: curl --version  # noqa: command-instead-of-module
+      register: victorialogs_playbook_curl
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when:
+        - victorialogs_playbook_topology == 'ha'
+        - observability_vip | default(keepalived_virtual_ip_address | default('')) | length > 0
+        - victorialogs_keepalived_check_script is not defined
+
+    - name: Stop when the built-in keepalived check has no curl
+      ansible.builtin.fail:
+        msg: >-
+          The built-in keepalived check runs curl, which {{ inventory_hostname }} does not have. Install curl on the
+          host, or set victorialogs_keepalived_check_script to a check that does not need it.
+      when: victorialogs_playbook_curl.rc | default(0) != 0
+
     - name: Prepare the host
       ansible.builtin.include_role:
         name: host_prepare

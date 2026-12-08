@@ -10,6 +10,7 @@
     ca: /etc/molecule-ca/ca.crt
     markers: "{{ groups['victorialogs'] | map('regex_replace', '^', 'fluentbit-') | list }}"
     exact_query: '_msg:="vmauth-%s"'
+    outage_query: '_msg:="outage-%s"'
   tasks:
     - name: Check the VictoriaLogs health endpoint without credentials
       ansible.builtin.uri:
@@ -185,6 +186,20 @@
       failed_when: fallback.content | trim | length == 0
       when: inventory_hostname == vip_owner
 
+    # Inserts must not take the read fallback: with the local node down, vmauth there rejects them.
+    - name: Check that vmauth rejects an insert while the local VictoriaLogs is down
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/insert/jsonline"
+        method: POST
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        headers: { Content-Type: application/stream+json }
+        body: '{"_msg": "outage-{{ inventory_hostname }}"}'
+        status_code: [502, 503]
+      when: inventory_hostname == vip_owner
+
     - name: Check that the virtual IP moved to the other node
       ansible.builtin.command: ip -4 -o addr show dev eth0
       register: moved
@@ -203,6 +218,19 @@
         return_content: true
       register: vip_read
       failed_when: vip_read.content | trim | length == 0
+      when: inventory_hostname != vip_owner
+
+    # The check runs after the virtual IP moved, which gives a misrouted insert time to become searchable.
+    - name: Check that the insert of the stopped node did not reach the other node
+      ansible.builtin.uri:
+        url: "{{ node_url }}/select/logsql/query?query={{ outage_query | format(vip_owner) | urlencode }}&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: victorialogs
+        url_password: "{{ victorialogs_http_auth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: outage_record
+      failed_when: outage_record.status != 200 or outage_record.content | trim | length > 0
       when: inventory_hostname != vip_owner
 
     - name: Start VictoriaLogs again

@@ -96,7 +96,10 @@
   when:
     - item.stat is defined
     - not item.stat.exists
-    - not (ansible_check_mode and observability_tls_cert_source | default('none') in ['content', 'local_file'])
+    - >-
+      not (ansible_check_mode
+           and observability_tls_cert_source | default(global_ssl_cert_source | default('none'))
+               in ['content', 'local_file'])
 
 # The role owns its copies and removes them when TLS is off, so they must not be the files they copy.
 - name: Stop when a VictoriaLogs certificate path is a copy of the role

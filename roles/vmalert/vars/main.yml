@@ -9,6 +9,14 @@ vmalert_image_ref: >-
 vmalert_host_network: "{{ vmalert_network_mode == 'host' }}"
 vmalert_datasource_auth: "{{ vmalert_datasource_password | default('', true) | length > 0 }}"
 vmalert_container_config_dir: /etc/vmalert
+# The local VictoriaLogs, the default of vmalert_datasource_url. The datasource credentials and CA follow VictoriaLogs
+# only while vmalert_datasource_url is this URL.
+vmalert_victorialogs_url: >-
+  {{ victorialogs_ha_nodes[0].url if victorialogs_ha_nodes | default([]) | length > 0
+     else 'http://victorialogs:9428' if vmalert_network_mode == 'bridge'
+     else 'http://' ~ vmalert_victorialogs_host ~ ':'
+          ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+vmalert_datasource_is_victorialogs: "{{ vmalert_datasource_url == vmalert_victorialogs_url }}"
 
 # The rule directory is mounted, not the file: a mounted file keeps the old content when the file on the host is
 # replaced.

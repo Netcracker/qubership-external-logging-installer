@@ -10,6 +10,14 @@ vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
 
 # URLs of the VictoriaLogs nodes in the ha topology, the local one first. The playbook sets victorialogs_ha_nodes.
 vmauth_victorialogs_nodes: "{{ victorialogs_ha_nodes | default([]) | map(attribute='url') | list }}"
+# The local VictoriaLogs, the default of vmauth_backend_url. The backend credentials, CA, and fallback backends follow
+# VictoriaLogs only while vmauth_backend_url is this URL.
+vmauth_victorialogs_url: >-
+  {{ vmauth_victorialogs_nodes[0] if vmauth_victorialogs_nodes | length > 0
+     else 'http://victorialogs:9428' if vmauth_network_mode == 'bridge'
+     else 'http://' ~ vmauth_victorialogs_host ~ ':'
+          ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+vmauth_backend_is_victorialogs: "{{ vmauth_backend_url == vmauth_victorialogs_url }}"
 
 # Routing of a user to the backend. Without backend credentials or fallback backends it is the plain url_prefix of
 # earlier versions. Otherwise inserts go to vmauth_backend_url, and other requests to the first backend that answers.
