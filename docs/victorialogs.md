@@ -329,6 +329,11 @@ in `ha` VictoriaLogs rejects them, and with `victorialogs_tls` it also expects H
 into each of them instead, as in
 [Separate ingestion and queries](../roles/vmauth/README.md#separate-ingestion-and-queries).
 
+Also remove `vmalert_datasource_url` when it points to the local VictoriaLogs, such as the `http://victorialogs:9428`
+of the [migration guide](migration.md). With that override, vmalert keeps querying without the node credentials, and
+its rules fail in `ha`. With the default, vmalert queries the local node with the node credentials and
+`victorialogs_tls_ca_file`.
+
 During the move, VictoriaLogs can require the node credentials before vmauth loads its new routes. In that gap, vmauth
 passes on the credentials of the agents, VictoriaLogs rejects them with 401, and Fluent Bit drops those records. Pause
 the agents for the move:
@@ -355,6 +360,14 @@ the agents for the move:
    To check the local Fluent Bit, read the same way from each host, which answers from its own copy, the records
    of every other host, such as `query=_time:5m hostname:"<other-host>"`. The `hostname` field holds the hostname
    of the sending host.
+   To check vmalert, read its rules on each host:
+
+   ```bash
+   docker exec vmauth wget -qO- http://vmalert:8880/api/v1/rules
+   ```
+
+   Use `podman exec` with Podman, and `http://127.0.0.1:<vmalert_port>` in host mode. Every rule must have an empty
+   `lastError` and a `lastEvaluation` after the run.
 5. Set `fluentbit_victorialogs_targets` of the agents to every host, as in the example above, and run the `log_agents`
    playbook, which starts Fluent Bit on them again.
 
