@@ -51,7 +51,8 @@
 # vmauth drops the keys of a provider whose discovery document names another issuer, as Keycloak does when its
 # hostname setting differs from the URL in vmauth_sso_issuer. vmauth sends the browser to the authorization endpoint,
 # the client secret to the token endpoint, and reads the signing keys from jwks_uri, so an HTTPS issuer must not name
-# HTTP ones, as Keycloak behind a TLS proxy does without its proxy headers setting.
+# HTTP ones, as Keycloak behind a TLS proxy does without its proxy headers setting. url is where the document came
+# from after redirects.
 - name: Stop when the discovery document of the SSO provider is unreadable or names another issuer
   ansible.builtin.fail:
     msg: >-
@@ -68,7 +69,8 @@
          else 'names endpoints that are not HTTPS: ' ~ vmauth_sso_endpoints | reject('match', 'https://') | join(', ') }}
     vmauth_sso_endpoints: >-
       {{ ['authorization_endpoint', 'token_endpoint', 'jwks_uri']
-         | map('extract', vmauth_sso_discovery.json | default({})) | map('default', 'none', true) | list }}
+         | map('extract', vmauth_sso_discovery.json | default({})) | map('default', 'none', true) | list
+         + [vmauth_sso_discovery.url | default('none')] }}
   when:
     - vmauth_sso_enabled | bool
     - >-

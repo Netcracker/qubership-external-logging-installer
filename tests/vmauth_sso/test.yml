@@ -65,10 +65,12 @@
       loop_control:
         loop_var: case
 
-    - name: Check that vmauth_sso_insecure overrides the default for a TLS proxy in front of vmauth
+    - name: Check that the SSO overrides reach the config
       ansible.builtin.assert:
         that:
           - not auth_yml.sso[0].oidc.insecure
+          - auth_yml.sso[0].src_host == 'logs\.example\.test:8427'
+          - auth_yml.sso[0].oidc.session_duration == '8h'
         quiet: true
       vars:
         vmauth_sso_enabled: true
@@ -77,6 +79,8 @@
         vmauth_password: admin-password
         vmauth_tls: false
         vmauth_sso_insecure: false
+        vmauth_sso_src_host: 'logs\.example\.test:8427'
+        vmauth_sso_session_duration: 8h
 
     - name: Check that SSO on accepts an explicit null sso list in vmauth_config
       ansible.builtin.assert:

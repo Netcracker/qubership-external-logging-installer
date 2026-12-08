@@ -10,9 +10,9 @@ vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
 
 # The user for SSO sessions. vmauth rejects a token without a vm_access claim, which Keycloak does not send, unless
 # default_vm_access_claim is set. vmauth checks the aud claim only when a login completes; on later requests it checks
-# only the issuer and the signature, for a bearer token and for the session cookie alike. match_claims therefore
-# requires the client in aud and in azp: Keycloak adds a client to the aud of tokens that other clients get once the
-# user has a role of that client, and azp names the client that got the token. match_claims values are regular
+# only the expiry, the issuer, and the signature, for a bearer token and for the session cookie alike. match_claims
+# therefore requires the client in aud and in azp: Keycloak adds a client to the aud of tokens that other clients get
+# once the user has a role of that client, and azp names the client that got the token. match_claims values are regular
 # expressions. vmauth tries the JWT users with the most claims first and stops at the first match whose issuer differs,
 # so iss keeps a token of another provider away from this user and lets it reach a JWT user in vmauth_config.
 # Empty Cookie and Authorization headers drop the session cookie and the bearer token from the requests to the backend.

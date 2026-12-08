@@ -100,23 +100,25 @@ working:
 - an `sso` entry with the issuer, the client, the two secrets, the session duration, and `insecure` from
   `vmauth_sso_insecure`. vmauth builds the redirect URI from `insecure` and the `Host` header of the request, so a
   proxy in front of vmauth must pass the original `Host` header;
-- a user named `sso` with a `jwt` section. vmauth checks the `aud` claim only when a login completes. On later
-  requests it checks only the issuer and the signature of the token, whether the token comes in the `Authorization`
+- a user named `sso` with a `jwt` section. vmauth checks the `aud` claim only when a login completes. On later requests
+  it checks only the expiry, the issuer, and the signature of the token, whether the token comes in the `Authorization`
   header or in the `_vmauth_sso` cookie. The user's `match_claims` therefore requires `vmauth_sso_client_id` in `aud`
   and in `azp`. Keycloak adds a client to the `aud` of the tokens that other clients get once the user has a role of
-  that client, and `azp` names the client that got the token. `match_claims` also requires `vmauth_sso_issuer` in
-  `iss`, so the tokens of another provider reach the JWT users in `vmauth_config` instead of being rejected by this
-  user. The user's `default_vm_access_claim` lets in tokens without a `vm_access` claim, which Keycloak does not send.
-  It sets no tenant, because the user's `url_prefix` has no tenant placeholders. The user's empty `Cookie` and
-  `Authorization` headers keep the session cookie and the bearer token out of the requests to the backend.
+  that client, and `azp` names the client that got the token. `match_claims` also requires `vmauth_sso_issuer` in `iss`,
+  so the tokens of another provider reach the JWT users in `vmauth_config` instead of being rejected by this user. The
+  user's `default_vm_access_claim` lets in tokens without a `vm_access` claim, which Keycloak does not send. It sets no
+  tenant, because the user's `url_prefix` has no tenant placeholders. The user's empty `Cookie` and `Authorization`
+  headers keep the session cookie and the bearer token out of the requests to the backend.
 
 Before vmauth starts, the role reads `<issuer>/.well-known/openid-configuration` from the host. It stops when the
 document is unreadable or names an issuer other than `vmauth_sso_issuer`, because vmauth would then load no provider
-keys and every login would fail. When the host needs a proxy, set `https_proxy` in the `environment` of the play for
-this check, and set `HTTPS_PROXY` and `NO_PROXY` in `vmauth_env` for vmauth, which reaches the provider from its
-container. vmauth fetches the provider keys when it starts, then every 5 minutes. When the first fetch fails, SSO
-logins fail and vmauth retries every 10 seconds until a fetch succeeds. When a later fetch fails, vmauth keeps the keys
-it has and retries every 10 seconds.
+keys and every login would fail. For an HTTPS issuer, it also stops when the document comes over HTTP or names an
+`authorization_endpoint`, `token_endpoint`, or `jwks_uri` that is not HTTPS; behind a TLS proxy, make the provider
+publish its public HTTPS URL, as the proxy settings of Keycloak do. When the host needs a proxy, set `https_proxy` in
+the `environment` of the play for this check, and set `HTTPS_PROXY` and `NO_PROXY` in `vmauth_env` for vmauth, which
+reaches the provider from its container. vmauth fetches the provider keys when it starts, then every 5 minutes. When the
+first fetch fails, SSO logins fail and vmauth retries every 10 seconds until a fetch succeeds. When a later fetch fails,
+vmauth keeps the keys it has and retries every 10 seconds.
 
 For a provider whose certificate comes from a private CA, set `vmauth_sso_ca_file` to the PEM CA file on the host. The
 role copies it to `<vmauth_config_dir>/sso-ca/` and sets `SSL_CERT_DIR` for the container to that directory,
