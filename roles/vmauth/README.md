@@ -27,7 +27,7 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_password` | required | Password of the default user. Keep it in a vault. |
 | `vmauth_config` | one user | The whole `auth.yml`, see [the vmauth documentation](https://docs.victoriametrics.com/victoriametrics/vmauth/). Every user with a `username` needs a nonempty `password`; users with `bearer_token` or `jwt` need none. |
 | `vmauth_sso_enabled` | `false` | Log users in through an OpenID Connect provider, such as Keycloak. See [Single sign-on](#single-sign-on). |
-| `vmauth_sso_issuer` | required with SSO | Issuer URL of the provider, such as `https://keycloak.example.com/realms/<realm>`. It must equal the `iss` claim of the tokens. |
+| `vmauth_sso_issuer` | required with SSO | Issuer URL of the provider, such as `https://keycloak.example.com/realms/<realm>`. It must equal the `iss` claim of the tokens. An `http://` issuer sends the provider metadata and keys in plain text, so use it only for isolated development. |
 | `vmauth_sso_client_id` | required with SSO | Client of the provider. vmauth accepts only tokens whose `aud` claim contains this client and whose `azp` claim is it. |
 | `vmauth_sso_client_secret` | required with SSO | Secret of the client. Keep it in a vault. |
 | `vmauth_sso_cookie_secret` | required with SSO | 16 or more characters that vmauth signs the CSRF cookie of a login with. Generate it with `openssl rand -base64 32` and keep it in a vault. |
