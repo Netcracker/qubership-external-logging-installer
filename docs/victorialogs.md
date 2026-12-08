@@ -336,17 +336,26 @@ the agents for the move:
 1. Stop Fluent Bit on every agent that sends to these hosts, and on the hosts themselves when `victorialogs_components`
    lists `fluentbit`: `docker stop fluentbit`, or `podman stop fluentbit` with Podman. Fluent Bit keeps its read
    positions and its buffer on disk, so it goes on from where it stopped.
-2. Run the playbook with `victorialogs_topology: ha`. It starts the local Fluent Bit again with the node credentials.
-3. On each host, send a test record through vmauth with the credentials of the agents, and read it back:
+2. Remove `fluentbit_victorialogs_targets`, `fluentbit_http_host`, and `fluentbit_http_port` from the inventory of
+   the VictoriaLogs hosts, unless `fluentbit_http_host` is `vlsingle`. A target that the inventory pins, such as
+   `victorialogs:9428` without credentials, stays after the move, and VictoriaLogs rejects it with 401. The default
+   targets are every host, with the node credentials.
+3. Run the playbook with `victorialogs_topology: ha`. It starts the local Fluent Bit again with its new targets.
+4. On each host, send a test record through vmauth with the user of the agents, and read it back with a reader. curl
+   asks for the passwords, so they stay out of the shell history:
 
    ```bash
-   curl -u '<agent-user>:<agent-password>' --cacert <ca> -H 'Content-Type: application/stream+json' \
-     --data-binary '{"_msg": "cutover-test"}' https://<host>:8427/insert/jsonline
-   curl -u '<reader-user>:<reader-password>' --cacert <ca> \
-     --data-urlencode 'query=_msg:="cutover-test"' https://<host>:8427/select/logsql/query
+   curl -u '<agent-user>' --cacert <ca> -H 'Content-Type: application/stream+json' \
+     --data-binary '{"_msg": "cutover-test"}' https://<host>:<vmauth-port>/insert/jsonline
+   curl -u '<reader-user>' --cacert <ca> \
+     --data-urlencode 'query=_msg:="cutover-test"' https://<host>:<vmauth-port>/select/logsql/query
    ```
 
-4. Set `fluentbit_victorialogs_targets` of the agents to every host, as in the example above, and run the `log_agents`
+   The vmauth port is `vmauth_port`, 8427 by default. Without `vmauth_tls`, use `http://` and leave out `--cacert`.
+   To check the local Fluent Bit, read the same way from each host, which answers from its own copy, the records
+   of every other host, such as `query=_time:5m hostname:"<other-host>"`. The `hostname` field holds the host name
+   of the sending host.
+5. Set `fluentbit_victorialogs_targets` of the agents to every host, as in the example above, and run the `log_agents`
    playbook, which starts Fluent Bit on them again.
 
 `victorialogs_ha_group` decides which hosts are peers, and `victorialogs_target_hosts` which hosts the play runs on.

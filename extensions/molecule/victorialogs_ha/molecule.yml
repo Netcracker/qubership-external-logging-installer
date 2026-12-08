@@ -56,7 +56,9 @@ provisioner:
           features:
             containerd-snapshotter: false
         victorialogs_topology: ha
-        victorialogs_http_auth_password: molecule-node-secret
+        # The password holds a literal environment reference, which Fluent Bit must send as it is. The double dollar
+        # keeps Molecule from expanding it.
+        victorialogs_http_auth_password: molecule-node-$${HOME}-secret
         vmauth_password: molecule-secret
         # prepare.yml writes the certificates and the CA on the controller.
         observability_tls_cert_source: local_file
