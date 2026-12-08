@@ -33,7 +33,7 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_sso_cookie_secret` | required with SSO | 16 or more characters that vmauth signs the CSRF cookie of a login with. Generate it with `openssl rand -base64 32` and keep it in a vault. |
 | `vmauth_sso_src_host` | `.*` | Regular expression for the whole `Host` header, port included, of the requests that get the SSO login page, such as `logs\.example\.com:8427`. |
 | `vmauth_sso_session_duration` | `1h` | Longest session, as a Go duration such as `90m` or `8h`, with no `d` for days. A session also ends when the ID token expires. A value under `1s`, such as `0s`, sets no limit of its own. |
-| `vmauth_sso_insecure` | `true` without `vmauth_tls` | `true` makes vmauth send an `http://` redirect URI and set the login cookies without the `Secure` flag. Set `false` when a proxy in front of vmauth serves HTTPS. |
+| `vmauth_sso_insecure` | `false` | `true` makes vmauth send an `http://` redirect URI and set the login cookies without the `Secure` flag, so the browser gets the ID token over HTTP. Set `true` only when users open vmauth over HTTP without a TLS proxy in front. |
 | `vmauth_sso_ca_file` | `""` | PEM CA certificate on the host for a provider with a private CA. vmauth trusts it in addition to the CAs in its image. |
 | `vmauth_max_concurrent_requests` | `1000` | Concurrent requests for all users. |
 | `vmauth_max_concurrent_per_user_requests` | 8 per CPU | Concurrent requests per user. Keep it at or above `victorialogs_max_concurrent_inserts`. |
@@ -42,7 +42,7 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_tls` | `true` when `observability_tls_cert_source` is not `none` | Serve HTTPS. |
 | `vmauth_tls_cert_file`, `vmauth_tls_key_file` | the `host_prepare` certificate | Certificate and key on the host. See [Certificate copies](#certificate-copies). |
 | `vmauth_extra_args` | `[]` | More command-line flags. |
-| `vmauth_env` | `{}` | Container environment, as a mapping. A `key=value` string works only without `vmauth_sso_ca_file`. |
+| `vmauth_env` | `{}` | Container environment, as a mapping. A `key=value` string works only without Compose and without `vmauth_sso_ca_file`. |
 
 The role writes `auth.yml` with mode `0640`. The container carries the file's checksum in a label, so a changed file
 recreates vmauth, also on a later run when the run that changed it failed earlier.

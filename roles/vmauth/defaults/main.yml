@@ -74,8 +74,9 @@ vmauth_sso_src_host: ".*"
 # Longest session. A session also ends when the ID token expires, after the Access Token Lifespan in Keycloak.
 vmauth_sso_session_duration: 1h
 # true makes vmauth send an http:// redirect URI to the provider and set the login cookies without the Secure flag,
-# which a browser needs over HTTP. Set it to false when a proxy in front of vmauth serves HTTPS.
-vmauth_sso_insecure: "{{ not vmauth_tls | bool }}"
+# which a browser needs over HTTP. The browser then gets the ID token over HTTP, so set it only when users open vmauth
+# over HTTP without a TLS proxy in front.
+vmauth_sso_insecure: false
 # PEM CA certificate on the host for a provider with a private CA. vmauth trusts it in addition to the CAs in its image.
 vmauth_sso_ca_file: ""
 

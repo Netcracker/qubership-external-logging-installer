@@ -148,10 +148,10 @@ the password of the default user.
 
 1. In the realm, create a client with client authentication on and the standard flow enabled.
 2. Add `https://<vmauth host>:8427/_vmauth/sso/callback` to the valid redirect URIs of the client. The host and port
-   are those that users open, such as those of a TLS proxy in front of vmauth. The scheme is `http` when
-   `vmauth_sso_insecure` is true, which is the default without `vmauth_tls`. Behind a TLS proxy, set
-   `vmauth_sso_insecure: false`, use the `https` URL that the browser opens, and have the proxy pass the original
-   `Host` header. Add one URI for each address that users open, such as a DNS name and an IP address.
+   are those that users open, such as those of a TLS proxy in front of vmauth. Behind a TLS proxy, use the `https`
+   URL that the browser opens, and have the proxy pass the original `Host` header. When users open vmauth over HTTP
+   with no proxy in front, set `vmauth_sso_insecure: true` and use the `http` URL; the browser then gets the ID token
+   over HTTP. Add one URI for each address that users open, such as a DNS name and an IP address.
 3. In the advanced settings of the client, set the Access Token Lifespan to the session length you want, such as 1
    hour; the realm default is 5 minutes. A session ends when the ID token expires, and Keycloak issues no ID token
    that outlives the user's Keycloak session, so SSO Session Max of the realm and Client Session Max of the client

@@ -38,7 +38,7 @@
           - sso[0].oidc.client_secret == 'client-secret'
           - sso[0].oidc.cookie_secret == 'cookie-secret-0123456789'
           - sso[0].oidc.session_duration == '1h'
-          - sso[0].oidc.insecure == case.insecure
+          - not sso[0].oidc.insecure
           - users | length == 2
           - users[0].username == 'admin'
           - users[0].password == 'admin-password'
@@ -49,6 +49,7 @@
           - "users[1].headers == ['Cookie:', 'Authorization:']"
           - users[1].url_prefix == users[0].url_prefix
           - "vmauth_sso_env == ({'SSL_CERT_DIR': '/etc/vmauth/sso-ca:/etc/ssl/certs:/etc/pki/tls/certs'} if case.ca | length > 0 else {})"
+          - "vmauth_container.env == vmauth_sso_env | combine({'HTTPS_PROXY': 'http://proxy.example.test:3128'})"
         quiet: true
       vars:
         vmauth_sso_enabled: true
@@ -59,18 +60,20 @@
         vmauth_password: admin-password
         vmauth_tls: "{{ case.tls }}"
         vmauth_sso_ca_file: "{{ case.ca }}"
+        vmauth_env:
+          HTTPS_PROXY: http://proxy.example.test:3128
         sso: "{{ auth_yml.sso }}"
         users: "{{ auth_yml.users }}"
       loop:
-        - { tls: true, ca: "", client: victorialogs, claim: victorialogs, insecure: false }
-        - { tls: false, ca: /etc/pki/keycloak-ca.crt, client: logs.ui, claim: 'logs\.ui', insecure: true }
+        - { tls: true, ca: "", client: victorialogs, claim: victorialogs }
+        - { tls: false, ca: /etc/pki/keycloak-ca.crt, client: logs.ui, claim: 'logs\.ui' }
       loop_control:
         loop_var: case
 
     - name: Check that the SSO overrides reach the config
       ansible.builtin.assert:
         that:
-          - not auth_yml.sso[0].oidc.insecure
+          - auth_yml.sso[0].oidc.insecure
           - auth_yml.sso[0].src_host == 'logs\.example\.test:8427'
           - auth_yml.sso[0].oidc.session_duration == '8h'
         quiet: true
@@ -80,7 +83,7 @@
         vmauth_sso_client_id: victorialogs
         vmauth_password: admin-password
         vmauth_tls: false
-        vmauth_sso_insecure: false
+        vmauth_sso_insecure: true
         vmauth_sso_src_host: 'logs\.example\.test:8427'
         vmauth_sso_session_duration: 8h
 
