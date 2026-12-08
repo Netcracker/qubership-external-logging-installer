@@ -127,8 +127,9 @@ applies to the whole process, so the HTTPS backends in `vmauth_config` trust it 
 with `tls_ca_file`. A changed CA file recreates the container. An image that sets `SSL_CERT_DIR` itself loses its value;
 add that value and `/etc/vmauth/sso-ca` to `SSL_CERT_DIR` in `vmauth_env`, which replaces the one that the role sets.
 
-To see why vmauth rejects a token, add `-logInvalidAuthTokens` to `vmauth_extra_args`. The log then holds the whole
-credentials of rejected requests, Basic credentials included, so use it only while debugging.
+To see why vmauth rejects a token, add `-logInvalidAuthTokens` to `vmauth_extra_args`. vmauth then writes the whole
+credentials of rejected requests, Basic credentials included, to its log and to the body of the 401 response, so use
+it only in an isolated test environment.
 
 vmauth does not start when two JWT users have the same `match_claims`, so do not add a user with the claims of the `sso`
 user to `vmauth_config`. vmauth tries the JWT users with more claims first, so a JWT user in `vmauth_config` whose

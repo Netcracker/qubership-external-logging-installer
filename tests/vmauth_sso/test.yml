@@ -78,6 +78,7 @@
           - auth_yml.sso[0].oidc.insecure
           - auth_yml.sso[0].src_host == 'logs\.example\.test:8427'
           - auth_yml.sso[0].oidc.session_duration == '8h'
+          - "vmauth_container.env == {'SSL_CERT_DIR': '/etc/vmauth/sso-ca:/opt/certs'}"
         quiet: true
       vars:
         vmauth_sso_enabled: true
@@ -88,6 +89,9 @@
         vmauth_sso_insecure: true
         vmauth_sso_src_host: 'logs\.example\.test:8427'
         vmauth_sso_session_duration: 8h
+        vmauth_sso_ca_file: /etc/pki/keycloak-ca.crt
+        vmauth_env:
+          SSL_CERT_DIR: /etc/vmauth/sso-ca:/opt/certs
 
     - name: Check that SSO on accepts an explicit null sso list and keeps unauthorized_user
       ansible.builtin.assert:
