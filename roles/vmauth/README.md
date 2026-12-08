@@ -122,9 +122,10 @@ vmauth keeps the keys it has and retries every 10 seconds.
 
 For a provider whose certificate comes from a private CA, set `vmauth_sso_ca_file` to the PEM CA file on the host. The
 role copies it to `<vmauth_config_dir>/sso-ca/` and sets `SSL_CERT_DIR` for the container to that directory,
-`/etc/ssl/certs`, and `/etc/pki/tls/certs`, so vmauth trusts this CA and the CAs that the image keeps there. A changed
-CA file recreates the container. An image that sets `SSL_CERT_DIR` itself loses its value; add that value and
-`/etc/vmauth/sso-ca` to `SSL_CERT_DIR` in `vmauth_env`, which replaces the one that the role sets.
+`/etc/ssl/certs`, and `/etc/pki/tls/certs`, so vmauth trusts this CA and the CAs that the image keeps there. The CA
+applies to the whole process, so the HTTPS backends in `vmauth_config` trust it too; give a route its own trust roots
+with `tls_ca_file`. A changed CA file recreates the container. An image that sets `SSL_CERT_DIR` itself loses its value;
+add that value and `/etc/vmauth/sso-ca` to `SSL_CERT_DIR` in `vmauth_env`, which replaces the one that the role sets.
 
 To see why vmauth rejects a token, add `-logInvalidAuthTokens` to `vmauth_extra_args`. The log then holds whole bearer
 tokens, so use it only while debugging.

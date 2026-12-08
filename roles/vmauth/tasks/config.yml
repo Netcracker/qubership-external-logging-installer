@@ -28,10 +28,13 @@
       - vmauth_sso_cookie_secret | length >= 16
       # vmauth parses it with Go time.ParseDuration and does not start on an error.
       - vmauth_sso_session_duration | string is match('^\+?((([0-9]+(\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+|0)\Z')
+      # The role adds SSL_CERT_DIR to vmauth_env for the provider CA.
+      - vmauth_sso_ca_file | length == 0 or vmauth_env is mapping
     fail_msg: >-
       vmauth_sso_enabled is on, so set vmauth_sso_issuer to the issuer URL of the provider, set vmauth_sso_client_id
       and vmauth_sso_client_secret, and set vmauth_sso_cookie_secret to 16 or more characters.
-      vmauth_sso_session_duration takes Go durations such as 90m or 8h; d for days is not accepted.
+      vmauth_sso_session_duration takes Go durations such as 90m or 8h; d for days is not accepted. With
+      vmauth_sso_ca_file, vmauth_env must be a mapping.
     quiet: true
   when: vmauth_sso_enabled | bool
 

@@ -84,11 +84,12 @@
         vmauth_sso_src_host: 'logs\.example\.test:8427'
         vmauth_sso_session_duration: 8h
 
-    - name: Check that SSO on accepts an explicit null sso list in vmauth_config
+    - name: Check that SSO on accepts an explicit null sso list and keeps unauthorized_user
       ansible.builtin.assert:
         that:
           - auth_yml.sso | length == 1
           - auth_yml.users | length == 2
+          - auth_yml.unauthorized_user == vmauth_config.unauthorized_user
         quiet: true
       vars:
         vmauth_sso_enabled: true
@@ -100,3 +101,5 @@
             - username: admin
               password: admin-password
               url_prefix: http://victorialogs:9428
+          unauthorized_user:
+            url_prefix: http://victorialogs:9428/health
