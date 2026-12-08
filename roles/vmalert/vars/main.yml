@@ -12,8 +12,9 @@ vmalert_container_config_dir: /etc/vmalert
 
 # The rule directory is mounted, not the file: a mounted file keeps the old content when the file on the host is
 # replaced.
-# The label holds the checksum of rules.yml. A changed label makes Docker, Podman, and Compose recreate the
-# container, also on a later run when the run that changed the file failed before the restart.
+# The label holds the checksums of rules.yml and the datasource CA, which vmalert reads only at start. A changed
+# label makes Docker, Podman, and Compose recreate the container, also on a later run when the run that changed a
+# file failed before the restart.
 vmalert_container: >-
   {{ {
        'name': vmalert_container_name,
@@ -38,7 +39,8 @@ vmalert_container: >-
        + vmalert_extra_args,
        'volumes': [vmalert_config_dir ~ ':' ~ vmalert_container_config_dir ~ ':ro,z'],
        'env': vmalert_env,
-       'labels': {'org.qubership.observability.config-sha1': vmalert_rules_result.checksum | default('')},
+       'labels': {'org.qubership.observability.config-sha1': vmalert_rules_result.checksum | default('')
+                                                             ~ vmalert_datasource_ca_result.checksum | default('')},
      } | combine({'network_mode': 'host'} if vmalert_host_network else {
        'networks': [{'name': vmalert_network}],
        'ports': [vmalert_listen_address ~ ':' ~ vmalert_port ~ ':8880'] if vmalert_publish_port | bool else [],

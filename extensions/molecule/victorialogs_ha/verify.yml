@@ -153,6 +153,19 @@
              | selectattr('1', 'search', ' ' ~ vip ~ '/') | map(attribute='0') | first }}
       run_once: true
 
+    # Readers connect to the virtual IP, so the certificate must cover it.
+    - name: Find the record of the node that holds the virtual IP through the virtual IP
+      ansible.builtin.uri:
+        url: "https://{{ vip }}:8427/select/logsql/query?query={{ ('fluentbit-' ~ vip_owner) | urlencode }}&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: vip_read
+      failed_when: vip_read.content | trim | length == 0
+      when: inventory_hostname != vip_owner
+
     # The rest stops VictoriaLogs on that node. vmauth there must read from the other node, and the virtual IP must
     # move.
     - name: Stop VictoriaLogs on the node that holds the virtual IP
@@ -179,6 +192,18 @@
       until: ((' ' ~ vip ~ '/') in moved.stdout) != (inventory_hostname == vip_owner)
       retries: 15
       delay: 2
+
+    - name: Find the same record through the virtual IP on the other node
+      ansible.builtin.uri:
+        url: "https://{{ vip }}:8427/select/logsql/query?query={{ ('fluentbit-' ~ vip_owner) | urlencode }}&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: vip_read
+      failed_when: vip_read.content | trim | length == 0
+      when: inventory_hostname != vip_owner
 
     - name: Start VictoriaLogs again
       ansible.builtin.command: docker start victorialogs

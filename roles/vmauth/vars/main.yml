@@ -34,8 +34,9 @@ vmauth_container_config_dir: /etc/vmauth
 # The config directory is mounted, not auth.yml: a mounted file keeps the old content when the file on the host is
 # replaced. The directory also holds the copies of the certificate and key.
 
-# The label holds the checksum of auth.yml. A changed label makes Docker, Podman, and Compose recreate the
-# container, also on a later run when the run that changed the file failed before the restart.
+# The label holds the checksums of auth.yml and the backend CA, which vmauth reads only when it loads auth.yml. A
+# changed label makes Docker, Podman, and Compose recreate the container, also on a later run when the run that
+# changed a file failed before the restart.
 vmauth_container: >-
   {{ {
        'name': vmauth_container_name,
@@ -54,7 +55,8 @@ vmauth_container: >-
        + vmauth_extra_args,
        'volumes': [vmauth_config_dir ~ ':' ~ vmauth_container_config_dir ~ ':ro,z'],
        'env': vmauth_env,
-       'labels': {'org.qubership.observability.config-sha1': vmauth_config_result.checksum | default('')},
+       'labels': {'org.qubership.observability.config-sha1': vmauth_config_result.checksum | default('')
+                                                             ~ vmauth_backend_ca_result.checksum | default('')},
      } | combine({'network_mode': 'host'} if vmauth_host_network else {
        'networks': [{'name': vmauth_network}],
        'ports': [vmauth_listen_address ~ ':' ~ vmauth_port ~ ':8427'],

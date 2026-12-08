@@ -196,7 +196,9 @@ VictoriaLogs does not replicate data itself. In the `ha` topology, each host of 
   and `fluentbit_victorialogs_retry_limit`. Records that an agent drops do not reach that host, so the copies can
   differ after a long outage.
 - vmauth on each host sends inserts to the local VictoriaLogs only, and every other request, such as queries and the
-  UI, to the local VictoriaLogs first and to the other hosts when it does not answer.
+  UI, to the local VictoriaLogs first and to the other hosts when it does not answer. vmauth resends only request
+  bodies up to 16 KiB, so a longer POST query fails with 503 instead. To raise that limit, add
+  `-maxRequestBodySizeToRetry=<size>`, such as `-maxRequestBodySizeToRetry=1MiB`, to `vmauth_extra_args`.
 - vmalert on each host evaluates the rules against the local VictoriaLogs. Set `vmalert_notifier_url` to the same
   Alertmanager on every host: every host then sends the same alerts, and Alertmanager removes the duplicates. Without
   it, vmalert evaluates the rules and sends no alerts.
@@ -217,8 +219,9 @@ set an address that accepts connections on the advertise address. The role rejec
 Every host of the group sends its own `victorialogs_http_auth_username` and `victorialogs_http_auth_password` to the
 other hosts, so set the same pair for all of them, such as in the group variables. While the hosts have different
 passwords, such as during a run that has reached only some of them, requests between those hosts fail with 401:
-vmauth cannot read from the other hosts when the local VictoriaLogs is down, and the local Fluent Bit buffers the
-records for them until they accept the password. Run the playbook on all hosts to change the password.
+vmauth cannot read from the other hosts when the local VictoriaLogs is down, and the local Fluent Bit drops the records
+that another host rejects, so that host never gets them. Run the playbook on all hosts to change the password; new
+records then reach every host again.
 
 ```yaml
 # inventory.yml
@@ -313,6 +316,19 @@ a network that you trust.
 A run limited with `--limit` configures the hosts it reaches, and still lists every host of the group as a peer.
 To add a host, add it to the group and run the playbook on all hosts, so vmauth on the old hosts learns about it. A
 new host starts empty: it has only the records that agents send after they learn about it.
+
+Moving from `single` to `ha` copies no records either: each host keeps the records that it had, and only the records
+sent after the move are on every host. A reader at the VIP sees the records of the host that holds it, so to read the
+older records, query each host at its own address.
+
+`victorialogs_ha_group` decides which hosts are peers, and `victorialogs_target_hosts` which hosts the play runs on.
+Ansible picks the hosts of the play before it reads the inventory variables, so for a group outside `victorialogs`,
+set `victorialogs_ha_group` in the inventory and pass `victorialogs_target_hosts` on the command line:
+
+```bash
+ansible-playbook -i inventory.yml --ask-vault-pass -e victorialogs_target_hosts=logs_ha \
+  qubership.observability.victorialogs
+```
 
 ## Deploy modes
 

@@ -19,7 +19,10 @@
     net.keepalive_max_recycle   {{ fluentbit_victorialogs_keepalive_max_recycle }}
     Retry_Limit                 {{ fluentbit_victorialogs_retry_limit | string | lower }}
     storage.total_limit_size    {{ fluentbit_victorialogs_total_limit_size }}
-{% if password | default('', true) | length > 0 %}
+{% if password | default('', true) | length > 0 and target.literal_password | default(false) | bool %}
+{# Fluent Bit replaces ${NAME} in every value; the base64 form has no such sequence. #}
+    Header                      Authorization Basic {{ (target.user | default(fluentbit_victorialogs_user) ~ ':' ~ password) | b64encode }}
+{% elif password | default('', true) | length > 0 %}
     HTTP_User                   {{ target.user | default(fluentbit_victorialogs_user) }}
     HTTP_Passwd                 {{ password }}
 {% endif %}

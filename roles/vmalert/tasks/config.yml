@@ -45,6 +45,7 @@
     remote_src: true
     mode: "0644"
     setype: container_file_t
+  register: vmalert_datasource_ca_result
   when:
     - vmalert_datasource_ca_file | default('', true) | length > 0
     - not (ansible_check_mode and vmalert_config_dir_result is changed)

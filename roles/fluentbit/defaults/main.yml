@@ -103,6 +103,8 @@ fluentbit_tls_verify: true
 #   ca_file     full path on the host of the CA that signed the certificate. The role copies it.
 #   user        basic authentication user of vmauth, default fluentbit_victorialogs_user
 #   password    its password, default fluentbit_victorialogs_password. An empty password sends no credentials.
+#   literal_password  true sends the password as it is; by default Fluent Bit replaces ${NAME} in it with the
+#               environment variable NAME. The default targets of a VictoriaLogs host set it.
 # On a VictoriaLogs host the default target is the local VictoriaLogs, with the credentials of
 # victorialogs_http_auth_password when it is set. In the ha topology the defaults are all nodes, from the
 # victorialogs_ha_nodes fact of the playbook, with those credentials and victorialogs_tls_ca_file. The old
@@ -123,7 +125,8 @@ fluentbit_victorialogs_local_targets: >-
      if victorialogs_ha_nodes | default([]) | length > 0
      else [fluentbit_victorialogs_local_target | combine(fluentbit_victorialogs_local_auth)] }}
 fluentbit_victorialogs_local_auth: >-
-  {{ {'user': victorialogs_http_auth_username | default('victorialogs'), 'password': victorialogs_http_auth_password}
+  {{ {'user': victorialogs_http_auth_username | default('victorialogs'), 'password': victorialogs_http_auth_password,
+      'literal_password': true}
      if victorialogs_http_auth_password | default('', true) | length > 0 else {} }}
 fluentbit_victorialogs_user: admin
 # fluentbit_victorialogs_password: ""

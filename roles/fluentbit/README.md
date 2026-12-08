@@ -104,6 +104,9 @@ Each target in `fluentbit_victorialogs_targets` is a mapping:
 - `user`: vmauth user. Default `fluentbit_victorialogs_user`.
 - `password`: vmauth password. A target without this field takes `fluentbit_victorialogs_password`;
   `password: ""` sends no credentials.
+- `literal_password`: send `password` as it is. Default `false`, which lets Fluent Bit replace `${NAME}` in the password
+  with the environment variable `NAME`. The default targets of a VictoriaLogs host set it, because the node password
+  must reach VictoriaLogs unchanged.
 
 The self-signed certificate of `host_prepare` covers the host's `ansible_host` and `inventory_hostname`.
 

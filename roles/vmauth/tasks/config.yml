@@ -91,6 +91,7 @@
     remote_src: true
     mode: "0644"
     setype: container_file_t
+  register: vmauth_backend_ca_result
   when:
     - vmauth_backend_ca_file | default('', true) | length > 0
     - not (ansible_check_mode and vmauth_config_dir_result is changed)
