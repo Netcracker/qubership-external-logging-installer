@@ -88,7 +88,7 @@
         vmauth_sso_issuer: https://keycloak.example.test/realms/logs
         vmauth_sso_client_id: victorialogs
         vmauth_config:
-          sso:
+          sso: null
           users:
             - username: admin
               password: admin-password
