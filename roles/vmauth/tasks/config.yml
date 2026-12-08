@@ -27,7 +27,7 @@
       - vmauth_sso_client_secret | length > 0
       - vmauth_sso_cookie_secret | length >= 16
       # vmauth parses it with Go time.ParseDuration and does not start on an error.
-      - vmauth_sso_session_duration | string is match('^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$')
+      - vmauth_sso_session_duration | string is match('^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+\Z')
     fail_msg: >-
       vmauth_sso_enabled is on, so set vmauth_sso_issuer to the issuer URL of the provider, set vmauth_sso_client_id
       and vmauth_sso_client_secret, and set vmauth_sso_cookie_secret to 16 or more characters.
@@ -41,6 +41,8 @@
   ansible.builtin.uri:
     url: "{{ vmauth_sso_issuer | regex_replace('/$', '') }}/.well-known/openid-configuration"
     ca_path: "{{ vmauth_sso_ca_file if vmauth_sso_ca_file | length > 0 else omit }}"
+    # The document is public; keep the credentials in ~/.netrc away from the provider.
+    use_netrc: false
   register: vmauth_sso_discovery
   failed_when: false
   check_mode: false
@@ -161,15 +163,36 @@
 
 - name: Remove the SSO provider CA
   ansible.builtin.file:
-    path: "{{ vmauth_config_dir }}/{{ vmauth_sso_ca_dir }}"
+    path: "{{ vmauth_config_dir }}/{{ vmauth_sso_ca_dir }}/ca.crt"
     state: absent
   when: vmauth_sso_env | length == 0
 
-# The file holds passwords.
+# vmauth stops at startup on a config it cannot parse, and log ingestion stops with it, so the image checks the new file
+# before it replaces the old one. The check needs no network: vmauth logs an unreachable SSO provider and still accepts
+# the config.
 - name: Write the vmauth config
-  ansible.builtin.template:
-    src: auth.yml.j2
-    dest: "{{ vmauth_config_dir }}/auth.yml"
-    mode: "0640"
-  register: vmauth_config_result
+  # The file and the vmauth output can hold passwords.
   no_log: true
+  block:
+    - name: Write and check the vmauth config
+      ansible.builtin.template:
+        src: auth.yml.j2
+        dest: "{{ vmauth_config_dir }}/auth.yml"
+        mode: "0640"
+        # The new file goes outside the read-only directory mount: on the first run the directory has no auth.yml to
+        # mount it over.
+        validate: >-
+          {{ vmauth_container_engine }} run --rm --network none
+          -v {{ vmauth_config_dir }}:{{ vmauth_container_config_dir }}:ro,z
+          -v %s:/tmp/auth.yml:ro,z
+          {{ vmauth_image_ref }} -dryRun -auth.config=/tmp/auth.yml
+      register: vmauth_config_result
+  rescue:
+    - name: Report the rejected vmauth config
+      ansible.builtin.fail:
+        msg: >-
+          The role could not write {{ vmauth_config_dir }}/auth.yml, or vmauth {{ vmauth_image_ref }} rejected it with
+          -dryRun, so the previous file stays in place. The output is hidden because it can hold passwords. Check
+          vmauth_config for duplicate match_claims and invalid regular expressions, check the vmauth_sso_* settings,
+          and check that the host can run {{ vmauth_container_engine }} and pull the image.
+      no_log: false
