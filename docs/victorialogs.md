@@ -341,8 +341,8 @@ the agents for the move:
    `victorialogs:9428` without credentials, stays after the move, and VictoriaLogs rejects it with 401. The default
    targets are every host, with the node credentials.
 3. Run the playbook with `victorialogs_topology: ha`. It starts the local Fluent Bit again with its new targets.
-4. On each host, send a test record through vmauth with the user of the agents, and read it back with a reader. curl
-   asks for the passwords, so they stay out of the shell history:
+4. On each host, send a test record through vmauth with the user of the agents, and read it back with a reader.
+   `curl` asks for the passwords, so they stay out of the shell history:
 
    ```bash
    curl -u '<agent-user>' --cacert <ca> -H 'Content-Type: application/stream+json' \
@@ -353,7 +353,7 @@ the agents for the move:
 
    The vmauth port is `vmauth_port`, 8427 by default. Without `vmauth_tls`, use `http://` and leave out `--cacert`.
    To check the local Fluent Bit, read the same way from each host, which answers from its own copy, the records
-   of every other host, such as `query=_time:5m hostname:"<other-host>"`. The `hostname` field holds the host name
+   of every other host, such as `query=_time:5m hostname:"<other-host>"`. The `hostname` field holds the hostname
    of the sending host.
 5. Set `fluentbit_victorialogs_targets` of the agents to every host, as in the example above, and run the `log_agents`
    playbook, which starts Fluent Bit on them again.
