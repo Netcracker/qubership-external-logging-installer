@@ -330,8 +330,17 @@
   become: true
   vars:
     node_url: "https://{{ observability_advertise_address }}:9428"
+    vmauth_url: "https://{{ observability_advertise_address }}:8427"
     ca: /etc/molecule-ca/ca.crt
+    new_password: molecule-rotated-secret
+    rotated_marker: "rotated-{{ inventory_hostname }}-{{ rotated_at.stdout }}"
   tasks:
+    - name: Note when the password changed
+      ansible.builtin.command: date -u +%Y-%m-%dT%H:%M:%SZ
+      register: rotated_at
+      changed_when: false
+      run_once: true
+
     - name: Check that VictoriaLogs accepts the new password and rejects the old one
       ansible.builtin.uri:
         url: "{{ node_url }}/select/logsql/query?query=*&limit=1"
@@ -345,7 +354,7 @@
       retries: 15
       delay: 2
       loop:
-        - { password: molecule-rotated-secret, status: 200 }
+        - { password: "{{ new_password }}", status: 200 }
         - { password: "{{ victorialogs_http_auth_password }}", status: 401 }
       loop_control:
         label: "{{ item.status }}"
@@ -364,3 +373,119 @@
       vars:
         before: "{{ (inspect_before.stdout | from_json)[0] }}"
         after: "{{ (inspect_after.stdout | from_json)[0] }}"
+
+    # vmauth and the local Fluent Bit must send the new password too.
+    - name: Send a record through vmauth after the password change
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/insert/jsonline"
+        method: POST
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        headers: { Content-Type: application/stream+json }
+        body: '{"_msg": "{{ rotated_marker }}"}'
+
+    - name: Find the record through vmauth
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query={{ logsql | urlencode }}&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: rotated_read
+      until: rotated_read.content | trim | length > 0
+      retries: 15
+      delay: 2
+      vars:
+        logsql: '_msg:="{{ rotated_marker }}"'
+
+    - name: Find new records of both Fluent Bit instances in the local VictoriaLogs
+      ansible.builtin.uri:
+        url: "{{ node_url }}/select/logsql/query?query={{ logsql | urlencode }}&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: victorialogs
+        url_password: "{{ new_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: rotated_records
+      until: rotated_records.content | trim | length > 0
+      retries: 30
+      delay: 2
+      loop: "{{ groups['victorialogs'] }}"
+      vars:
+        # Fluent Bit sets the time of its records, so a newer record left with the new password.
+        logsql: '_msg:="fluentbit-{{ item }}" _time:>{{ rotated_at.stdout }}'
+
+# The fixture serves vmauth over HTTPS, so the HTTP branch of the built-in keepalived check runs against a second,
+# plain HTTP vmauth on another port.
+- name: Check the keepalived probe against a plain HTTP vmauth
+  hosts: vl-ha-1
+  gather_facts: false
+  become: true
+  vars:
+    probe_dir: /tmp/plain-vmauth
+  tasks:
+    - name: Read the vmauth container
+      ansible.builtin.command: docker inspect vmauth
+      register: vmauth_inspect
+      changed_when: false
+
+    - name: Create the directory of the plain HTTP vmauth
+      ansible.builtin.file:
+        path: "{{ probe_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Write the config of the plain HTTP vmauth
+      ansible.builtin.copy:
+        dest: "{{ probe_dir }}/auth.yml"
+        content: |
+          users:
+            - username: probe
+              password: probe
+              url_prefix: http://127.0.0.1:1
+        mode: "0644"
+
+    - name: Start the plain HTTP vmauth
+      ansible.builtin.command: >-
+        docker run -d --name vmauth-plain -p 127.0.0.1:18427:8427 -v {{ probe_dir }}:/c:ro
+        {{ (vmauth_inspect.stdout | from_json)[0].Config.Image }} -auth.config=/c/auth.yml -httpListenAddr=:8427
+      changed_when: true
+
+    - name: Read the built-in keepalived check
+      ansible.builtin.slurp:
+        src: /etc/keepalived/observability_check.sh
+      register: check_script
+
+    - name: Write the check with the port of the plain HTTP vmauth
+      ansible.builtin.copy:
+        dest: "{{ probe_dir }}/check.sh"
+        content: "{{ check_script.content | b64decode | replace('127.0.0.1:8427', '127.0.0.1:18427') }}"
+        mode: "0755"
+      failed_when: "'127.0.0.1:8427' not in check_script.content | b64decode"
+
+    - name: Check that the check passes with the plain HTTP vmauth
+      ansible.builtin.command: "{{ probe_dir }}/check.sh"
+      register: plain_probe
+      changed_when: false
+      failed_when: false
+      until: plain_probe.rc == 0
+      retries: 10
+      delay: 1
+
+    - name: Stop the plain HTTP vmauth
+      ansible.builtin.command: docker rm -f vmauth-plain
+      changed_when: true
+
+    - name: Check that the check fails without the plain HTTP vmauth
+      ansible.builtin.command: "{{ probe_dir }}/check.sh"
+      register: stopped_probe
+      changed_when: false
+      failed_when: stopped_probe.rc == 0
+
+    - name: Stop when the check failed with the plain HTTP vmauth
+      ansible.builtin.assert:
+        that: plain_probe.rc == 0
+        quiet: true

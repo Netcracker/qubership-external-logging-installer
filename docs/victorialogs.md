@@ -330,10 +330,11 @@ node credentials, so in `ha` VictoriaLogs rejects them, and with `victorialogs_t
 [Separate ingestion and queries](../roles/vmauth/README.md#separate-ingestion-and-queries). Leave the users of other
 services, such as the vmalert user of that example, as they are.
 
-Also remove `vmalert_datasource_url` when it points to the local VictoriaLogs, such as the `http://victorialogs:9428`
-of the [migration guide](migration.md). With that override, vmalert keeps querying without the node credentials, and
-its rules fail in `ha`. With the default, vmalert queries the local node with the node credentials and
-`victorialogs_tls_ca_file`.
+Also remove `vmauth_backend_url` and `vmalert_datasource_url` when they point to the local VictoriaLogs, such as the
+`http://victorialogs:9428` of the [migration guide](migration.md). With those overrides, vmauth and vmalert keep
+sending requests without the node credentials, so in `ha` VictoriaLogs rejects them, and vmauth reads from no peer.
+With the defaults, both use the local node with the node credentials and `victorialogs_tls_ca_file`, and vmauth
+falls back to the peers. Keep the overrides that point to other services.
 
 During the move, VictoriaLogs can require the node credentials before vmauth loads its new routes. In that gap, vmauth
 passes on the credentials of the agents, VictoriaLogs rejects them with 401, and Fluent Bit drops those records. Pause
