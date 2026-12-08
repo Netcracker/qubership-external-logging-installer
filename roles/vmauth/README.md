@@ -124,8 +124,10 @@ To see why vmauth rejects a token, add `-logInvalidAuthTokens` to `vmauth_extra_
 tokens, so use it only while debugging.
 
 vmauth does not start when two JWT users have the same `match_claims`, so do not add a user with the claims of the `sso`
-user to `vmauth_config`. To change what the role generates, such as the scopes, set `vmauth_sso_enabled: false` and
-write the `sso` section and the users in `vmauth_config` yourself. See
+user to `vmauth_config`. vmauth tries the JWT users with more claims first, so a JWT user in `vmauth_config` for the
+same issuer and client gets no tokens that the `sso` user accepts; give it a client of its own. To change what the
+role generates, such as the scopes, set `vmauth_sso_enabled: false` and write the `sso` section and the users in
+`vmauth_config` yourself. See
 [the vmauth SSO documentation](https://docs.victoriametrics.com/victoriametrics/vmauth/#single-sign-on-sso).
 
 ## Old variable names

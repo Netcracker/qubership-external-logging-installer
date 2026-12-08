@@ -27,7 +27,7 @@
       - vmauth_sso_client_secret | length > 0
       - vmauth_sso_cookie_secret | length >= 16
       # vmauth parses it with Go time.ParseDuration and does not start on an error.
-      - vmauth_sso_session_duration | string is match('^(([0-9]+(\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+\Z')
+      - vmauth_sso_session_duration | string is match('^\+?((([0-9]+(\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+|0)\Z')
     fail_msg: >-
       vmauth_sso_enabled is on, so set vmauth_sso_issuer to the issuer URL of the provider, set vmauth_sso_client_id
       and vmauth_sso_client_secret, and set vmauth_sso_cookie_secret to 16 or more characters.
@@ -49,8 +49,9 @@
   when: vmauth_sso_enabled | bool
 
 # vmauth drops the keys of a provider whose discovery document names another issuer, as Keycloak does when its
-# hostname setting differs from the URL in vmauth_sso_issuer. vmauth sends the client secret to the token endpoint, so
-# an HTTPS issuer must not name an HTTP one, as Keycloak behind a TLS proxy does without its proxy headers setting.
+# hostname setting differs from the URL in vmauth_sso_issuer. vmauth sends the client secret to the token endpoint and
+# reads the signing keys from jwks_uri, so an HTTPS issuer must not name HTTP ones, as Keycloak behind a TLS proxy does
+# without its proxy headers setting.
 - name: Stop when the discovery document of the SSO provider is unreadable or names another issuer
   ansible.builtin.fail:
     msg: >-
@@ -64,14 +65,16 @@
          if vmauth_sso_discovery.status | default(-1) != 200
          else 'names the issuer ' ~ vmauth_sso_discovery.json.issuer | default('none')
          if vmauth_sso_discovery.json.issuer | default('') != vmauth_sso_issuer
-         else 'names the token endpoint ' ~ vmauth_sso_discovery.json.token_endpoint | default('none') }}
+         else 'names the token endpoint ' ~ vmauth_sso_discovery.json.token_endpoint | default('none')
+              ~ ' and the key set ' ~ vmauth_sso_discovery.json.jwks_uri | default('none') }}
   when:
     - vmauth_sso_enabled | bool
     - >-
       vmauth_sso_discovery.status | default(-1) != 200
       or vmauth_sso_discovery.json.issuer | default('') != vmauth_sso_issuer
       or (vmauth_sso_issuer is match('https://')
-          and vmauth_sso_discovery.json.token_endpoint | default('') is not match('https://'))
+          and (vmauth_sso_discovery.json.token_endpoint | default('') is not match('https://')
+               or vmauth_sso_discovery.json.jwks_uri | default('') is not match('https://')))
 
 - name: Check the vmauth certificate
   ansible.builtin.stat:
