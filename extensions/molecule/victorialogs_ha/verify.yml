@@ -418,6 +418,24 @@
         # Fluent Bit sets the time of its records, so a newer record left with the new password.
         logsql: '_msg:="fluentbit-{{ item }}" _time:>{{ rotated_at.stdout }}'
 
+    # vmalert must query with the new password too, or its evaluations fail.
+    - name: Check that vmalert evaluates the rule after the password change
+      ansible.builtin.command: >-
+        docker exec vmauth wget -qO-
+        {{ 'http://127.0.0.1:8880' if observability_container_network_mode | default('bridge') == 'host'
+           else 'http://vmalert:8880' }}/api/v1/rules
+      register: rotated_rules
+      changed_when: false
+      until: >-
+        rotated_rules.rc == 0
+        and (rotated_rules.stdout | from_json).data.groups | map(attribute='rules') | flatten | length > 0
+        and (rotated_rules.stdout | from_json).data.groups | map(attribute='rules') | flatten
+            | rejectattr('lastError', 'eq', '') | list | length == 0
+        and (rotated_rules.stdout | from_json).data.groups | map(attribute='rules') | flatten
+            | map(attribute='lastEvaluation') | reject('gt', rotated_at.stdout) | list | length == 0
+      retries: 30
+      delay: 2
+
 # The fixture serves vmauth over HTTPS, so the HTTP branch of the built-in keepalived check runs against a second,
 # plain HTTP vmauth on another port.
 - name: Check the keepalived probe against a plain HTTP vmauth

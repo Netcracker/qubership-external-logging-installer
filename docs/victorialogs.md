@@ -214,7 +214,9 @@ from the inventory, so it must not depend on gathered facts.
 
 The `ha` default of `victorialogs_listen_address` is the advertise address, or `0.0.0.0` when it is a name, instead of
 the `127.0.0.1` of `single`. An address that the inventory sets stays, so when you move from `single`, remove it or
-set an address that accepts connections on the advertise address. The role rejects a loopback address in `ha`.
+set an address that accepts connections on the advertise address. The role rejects a loopback address in `ha`. In
+bridge mode, also remove a `victorialogs_publish_port: false` that the inventory keeps from `single`, or set it to
+`true`: `ha` publishes the port by default, and the role rejects `false`.
 
 Every host of the group sends its own `victorialogs_http_auth_username` and `victorialogs_http_auth_password` to the
 other hosts, so set the same pair for all of them, such as in the group variables. While the hosts have different
@@ -347,6 +349,9 @@ the agents for the move:
    the VictoriaLogs hosts, unless `fluentbit_http_host` is `vlsingle`. A target that the inventory pins, such as
    `victorialogs:9428` without credentials, stays after the move, and VictoriaLogs rejects it with 401. The default
    targets are every host, with the node credentials.
+   With `fluentbit_keep_custom_config: true`, the playbook writes no Fluent Bit config and keeps the files on the
+   hosts. Update their VictoriaLogs outputs to every host, with the node credentials, and with `victorialogs_tls`
+   with HTTPS and the CA, or set `fluentbit_keep_custom_config` to `false` for the move.
 3. Run the playbook with `victorialogs_topology: ha`. It starts the local Fluent Bit again with its new targets.
 4. Set `fluentbit_victorialogs_targets` of the agents to every host, as in the example above, but do not run the
    `log_agents` playbook yet. Every target gets `fluentbit_victorialogs_user` and `fluentbit_victorialogs_password`,
