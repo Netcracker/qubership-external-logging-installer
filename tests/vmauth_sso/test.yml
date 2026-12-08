@@ -21,9 +21,11 @@
         that:
           - auth_yml == vmauth_config
           - vmauth_sso_env == {}
+          - vmauth_container.env == 'EXAMPLE=preserve-me'
         quiet: true
       vars:
         vmauth_password: admin-password
+        vmauth_env: EXAMPLE=preserve-me
         vmauth_sso_ca_file: /etc/pki/keycloak-ca.crt
 
     - name: Check the config with SSO on

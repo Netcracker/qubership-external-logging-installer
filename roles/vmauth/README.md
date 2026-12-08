@@ -42,7 +42,7 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_tls` | `true` when `observability_tls_cert_source` is not `none` | Serve HTTPS. |
 | `vmauth_tls_cert_file`, `vmauth_tls_key_file` | the `host_prepare` certificate | Certificate and key on the host. See [Certificate copies](#certificate-copies). |
 | `vmauth_extra_args` | `[]` | More command-line flags. |
-| `vmauth_env` | `{}` | Container environment. |
+| `vmauth_env` | `{}` | Container environment, as a mapping. A `key=value` string works only without `vmauth_sso_ca_file`. |
 
 The role writes `auth.yml` with mode `0640`. The container carries the file's checksum in a label, so a changed file
 recreates vmauth, also on a later run when the run that changed it failed earlier.

@@ -153,7 +153,9 @@ the password of the default user.
    `vmauth_sso_insecure: false`, use the `https` URL that the browser opens, and have the proxy pass the original
    `Host` header. Add one URI for each address that users open, such as a DNS name and an IP address.
 3. In the advanced settings of the client, set the Access Token Lifespan to the session length you want, such as 1
-   hour. The ID token lasts that long, and a session ends when the ID token expires; the realm default is 5 minutes.
+   hour; the realm default is 5 minutes. A session ends when the ID token expires, and Keycloak issues no ID token
+   that outlives the user's Keycloak session, so SSO Session Max of the realm and Client Session Max of the client
+   must be at least as long.
 4. Set the SSO variables for the `victorialogs` hosts:
 
    ```yaml
