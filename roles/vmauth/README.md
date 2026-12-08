@@ -42,7 +42,7 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_tls` | `true` when `observability_tls_cert_source` is not `none` | Serve HTTPS. |
 | `vmauth_tls_cert_file`, `vmauth_tls_key_file` | the `host_prepare` certificate | Certificate and key on the host. See [Certificate copies](#certificate-copies). |
 | `vmauth_extra_args` | `[]` | More command-line flags. |
-| `vmauth_env` | `{}` | Container environment, as a mapping. A `key=value` string works only without Compose and without `vmauth_sso_ca_file`. |
+| `vmauth_env` | `{}` | Container environment, as a mapping. A `key=value` string works only without Compose, and not when SSO is on with `vmauth_sso_ca_file`. |
 
 The role writes `auth.yml` with mode `0640`. The container carries the file's checksum in a label, so a changed file
 recreates vmauth, also on a later run when the run that changed it failed earlier.
@@ -127,8 +127,8 @@ applies to the whole process, so the HTTPS backends in `vmauth_config` trust it 
 with `tls_ca_file`. A changed CA file recreates the container. An image that sets `SSL_CERT_DIR` itself loses its value;
 add that value and `/etc/vmauth/sso-ca` to `SSL_CERT_DIR` in `vmauth_env`, which replaces the one that the role sets.
 
-To see why vmauth rejects a token, add `-logInvalidAuthTokens` to `vmauth_extra_args`. The log then holds whole bearer
-tokens, so use it only while debugging.
+To see why vmauth rejects a token, add `-logInvalidAuthTokens` to `vmauth_extra_args`. The log then holds the whole
+credentials of rejected requests, Basic credentials included, so use it only while debugging.
 
 vmauth does not start when two JWT users have the same `match_claims`, so do not add a user with the claims of the `sso`
 user to `vmauth_config`. vmauth tries the JWT users with more claims first, so a JWT user in `vmauth_config` whose

@@ -47,7 +47,8 @@
           - "users[1].jwt.match_claims == {'iss': 'https://keycloak\\.example\\.test/realms/logs', 'aud': case.claim, 'azp': case.claim}"
           - "users[1].jwt.default_vm_access_claim == {'logs_account_id': 0, 'logs_project_id': 0}"
           - "users[1].headers == ['Cookie:', 'Authorization:']"
-          - users[1].url_prefix == users[0].url_prefix
+          - users[1].url_prefix == case.backend
+          - users[0].url_prefix == case.backend
           - "vmauth_sso_env == ({'SSL_CERT_DIR': '/etc/vmauth/sso-ca:/etc/ssl/certs:/etc/pki/tls/certs'} if case.ca | length > 0 else {})"
           - "vmauth_container.env == vmauth_sso_env | combine({'HTTPS_PROXY': 'http://proxy.example.test:3128'})"
         quiet: true
@@ -60,13 +61,14 @@
         vmauth_password: admin-password
         vmauth_tls: "{{ case.tls }}"
         vmauth_sso_ca_file: "{{ case.ca }}"
+        observability_container_network_mode: "{{ case.mode }}"
         vmauth_env:
           HTTPS_PROXY: http://proxy.example.test:3128
         sso: "{{ auth_yml.sso }}"
         users: "{{ auth_yml.users }}"
       loop:
-        - { tls: true, ca: "", client: victorialogs, claim: victorialogs }
-        - { tls: false, ca: /etc/pki/keycloak-ca.crt, client: logs.ui, claim: 'logs\.ui' }
+        - { tls: true, ca: "", client: victorialogs, claim: victorialogs, mode: bridge, backend: http://victorialogs:9428 }
+        - { tls: false, ca: /etc/pki/keycloak-ca.crt, client: logs.ui, claim: 'logs\.ui', mode: host, backend: http://127.0.0.1:9428 }
       loop_control:
         loop_var: case
 
