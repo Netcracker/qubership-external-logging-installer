@@ -1,5 +1,5 @@
 ---
-# Checks the auth.yml content that the vmauth role builds with SSO off and on. Run it from the repository root.
+# Checks the auth.yml that the vmauth role renders with SSO off and on. Run it from the repository root.
 - name: Test the vmauth SSO config
   hosts: localhost
   connection: local
@@ -9,6 +9,8 @@
   # ranks above task vars, so a case must not set a variable from vars/main.yml.
   vars_files:
     - ../../roles/vmauth/defaults/main.yml
+  vars:
+    auth_yml: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../../roles/vmauth/templates/auth.yml.j2') | from_yaml }}"
   tasks:
     - name: Read the vmauth role variables
       ansible.builtin.include_vars:
@@ -17,10 +19,11 @@
     - name: Check that SSO off leaves vmauth_config as it is
       ansible.builtin.assert:
         that:
-          - vmauth_auth_config == vmauth_config
+          - auth_yml == vmauth_config
           - vmauth_sso_env == {}
         quiet: true
       vars:
+        vmauth_password: admin-password
         vmauth_sso_ca_file: /etc/pki/keycloak-ca.crt
 
     - name: Check the config with SSO on
@@ -38,8 +41,9 @@
           - users[0].username == 'admin'
           - users[1].name == 'sso'
           - users[1].jwt.oidc.issuer == 'https://keycloak.example.test/realms/logs'
-          - "users[1].jwt.match_claims == {'aud': case.claim, 'azp': case.claim}"
+          - "users[1].jwt.match_claims == {'iss': 'https://keycloak\\.example\\.test/realms/logs', 'aud': case.claim, 'azp': case.claim}"
           - "users[1].jwt.default_vm_access_claim == {'logs_account_id': 0, 'logs_project_id': 0}"
+          - "users[1].headers == ['Cookie:']"
           - users[1].url_prefix == users[0].url_prefix
           - "vmauth_sso_env == ({'SSL_CERT_DIR': '/etc/vmauth/sso-ca'} if case.ca | length > 0 else {})"
         quiet: true
@@ -52,8 +56,8 @@
         vmauth_password: admin-password
         vmauth_tls: "{{ case.tls }}"
         vmauth_sso_ca_file: "{{ case.ca }}"
-        sso: "{{ vmauth_auth_config.sso }}"
-        users: "{{ vmauth_auth_config.users }}"
+        sso: "{{ auth_yml.sso }}"
+        users: "{{ auth_yml.users }}"
       loop:
         - { tls: true, ca: "", client: victorialogs, claim: victorialogs, insecure: false }
         - { tls: false, ca: /etc/pki/keycloak-ca.crt, client: logs.ui, claim: 'logs\.ui', insecure: true }
@@ -63,10 +67,12 @@
     - name: Check that vmauth_sso_insecure overrides the default for a TLS proxy in front of vmauth
       ansible.builtin.assert:
         that:
-          - not vmauth_auth_config.sso[0].oidc.insecure
+          - not auth_yml.sso[0].oidc.insecure
         quiet: true
       vars:
         vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
         vmauth_sso_client_id: victorialogs
+        vmauth_password: admin-password
         vmauth_tls: false
         vmauth_sso_insecure: false

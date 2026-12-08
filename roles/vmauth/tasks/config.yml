@@ -26,9 +26,12 @@
       - vmauth_sso_client_id | length > 0
       - vmauth_sso_client_secret | length > 0
       - vmauth_sso_cookie_secret | length >= 16
+      # vmauth parses it with Go time.ParseDuration and does not start on an error.
+      - vmauth_sso_session_duration | string is match('^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$')
     fail_msg: >-
       vmauth_sso_enabled is on, so set vmauth_sso_issuer to the issuer URL of the provider, set vmauth_sso_client_id
       and vmauth_sso_client_secret, and set vmauth_sso_cookie_secret to 16 or more characters.
+      vmauth_sso_session_duration takes Go durations such as 90m or 8h; d for days is not accepted.
     quiet: true
   when: vmauth_sso_enabled | bool
 

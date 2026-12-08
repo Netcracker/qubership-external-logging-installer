@@ -148,7 +148,8 @@ the password of the default user.
 
 1. In the realm, create a client with client authentication on and the standard flow enabled.
 2. Add `https://<vmauth host>:8427/_vmauth/sso/callback` to the valid redirect URIs of the client. The host and port
-   are those that users open, and the scheme is `http` when vmauth serves HTTP. Add one URI for each address that users
+   are those that users open, such as those of a TLS proxy in front of vmauth. The scheme is `http` when
+   `vmauth_sso_insecure` is true, which is the default without `vmauth_tls`. Add one URI for each address that users
    open, such as a DNS name and an IP address.
 3. In the advanced settings of the client, set the Access Token Lifespan to the session length you want, such as 1
    hour. The ID token lasts that long, and a session ends when the ID token expires; the realm default is 5 minutes.
@@ -166,7 +167,9 @@ the password of the default user.
 
    Generate the cookie secret with `openssl rand -base64 32`. `vmauth_sso_issuer` must equal the `iss` claim that
    Keycloak puts in tokens for browser logins, which Keycloak builds from its hostname setting. The role stops when
-   the issuer that Keycloak publishes differs.
+   the issuer that Keycloak publishes differs. vmauth accepts an ID token only when its `iss` claim equals the issuer,
+   its `aud` claim contains the client, and its `azp` claim is the client. Keycloak sets all three; with another
+   provider, check that its ID tokens carry `azp`.
 
 5. Run the playbook. Open `https://<vmauth host>:8427/select/vmui/` and select **Login with SSO**.
 
