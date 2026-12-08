@@ -77,7 +77,7 @@ vmauth_container: >-
            '-tlsKeyFile=' ~ vmauth_container_config_dir ~ '/vmauth-tls.key'] if vmauth_tls | bool else [])
        + vmauth_extra_args,
        'volumes': [vmauth_config_dir ~ ':' ~ vmauth_container_config_dir ~ ':ro,z'],
-       'env': vmauth_sso_env | combine(vmauth_env),
+       'env': vmauth_sso_env | combine(vmauth_env) if vmauth_sso_env | length > 0 else vmauth_env,
        'labels': {'org.qubership.observability.config-sha1': vmauth_config_result.checksum | default('')
                   ~ (('-' ~ vmauth_sso_ca_result.checksum) if vmauth_sso_ca_result.checksum is defined else '')},
      } | combine({'network_mode': 'host'} if vmauth_host_network else {

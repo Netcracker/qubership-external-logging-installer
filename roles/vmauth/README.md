@@ -86,6 +86,9 @@ After the login, vmauth keeps the provider's ID token in the `_vmauth_sso` cooki
 a request picks the tenant with the `AccountID` and `ProjectID` headers. vmauth checks that a token comes from the
 provider and was issued to the client, not whether it is an ID token or an access token.
 
+vmauth sends the client secret to the token endpoint in the request body, as `client_secret_post`. Keycloak accepts
+it; with another provider, register the client for that method.
+
 A session lasts `vmauth_sso_session_duration`, or less when the ID token expires sooner; with Keycloak defaults, the ID
 token expires after 5 minutes. A value under `1s`, such as `0s`, sets no limit of its own, so the session lasts as long
 as the ID token. Browsers send the cookie to every port of the host, so give vmauth a hostname of its own and serve it
@@ -116,16 +119,18 @@ logins fail and vmauth retries every 10 seconds until a fetch succeeds. When a l
 it has and retries every 10 seconds.
 
 For a provider whose certificate comes from a private CA, set `vmauth_sso_ca_file` to the PEM CA file on the host. The
-role copies it to `<vmauth_config_dir>/sso-ca/` and sets `SSL_CERT_DIR` for the container, so vmauth trusts this CA
-and the CAs in its image. A changed CA file recreates the container. An `SSL_CERT_DIR` in `vmauth_env` replaces the
-one that the role sets, so include `/etc/vmauth/sso-ca` in it.
+role copies it to `<vmauth_config_dir>/sso-ca/` and sets `SSL_CERT_DIR` for the container to that directory,
+`/etc/ssl/certs`, and `/etc/pki/tls/certs`, so vmauth trusts this CA and the CAs that the image keeps there. A changed
+CA file recreates the container. An image that sets `SSL_CERT_DIR` itself loses its value; add that value and
+`/etc/vmauth/sso-ca` to `SSL_CERT_DIR` in `vmauth_env`, which replaces the one that the role sets.
 
 To see why vmauth rejects a token, add `-logInvalidAuthTokens` to `vmauth_extra_args`. The log then holds whole bearer
 tokens, so use it only while debugging.
 
 vmauth does not start when two JWT users have the same `match_claims`, so do not add a user with the claims of the `sso`
-user to `vmauth_config`. vmauth tries the JWT users with more claims first, so a JWT user in `vmauth_config` for the
-same issuer and client gets no tokens that the `sso` user accepts; give it a client of its own. To change what the
+user to `vmauth_config`. vmauth tries the JWT users with more claims first, so a JWT user in `vmauth_config` whose
+`match_claims` also match the tokens of `vmauth_sso_client_id`, such as one that checks only `iss`, no longer gets those
+tokens; give such a user a client of its own. To change what the
 role generates, such as the scopes, set `vmauth_sso_enabled: false` and write the `sso` section and the users in
 `vmauth_config` yourself. See
 [the vmauth SSO documentation](https://docs.victoriametrics.com/victoriametrics/vmauth/#single-sign-on-sso).
