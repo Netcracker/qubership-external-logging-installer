@@ -306,3 +306,61 @@
       ansible.builtin.command: docker start vmauth
       changed_when: true
       when: inventory_hostname != vip_owner
+
+# VictoriaLogs rereads its password file, so a new node password must apply without recreating the container, in both
+# deploy modes.
+- name: Note when VictoriaLogs started
+  hosts: victorialogs
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Read the VictoriaLogs container state before the password change
+      ansible.builtin.command: docker inspect victorialogs
+      register: inspect_before
+      changed_when: false
+
+- name: Change the node password
+  ansible.builtin.import_playbook: ../../../playbooks/victorialogs.yml
+  vars:
+    victorialogs_http_auth_password: molecule-rotated-secret
+
+- name: Verify the new node password
+  hosts: victorialogs
+  gather_facts: false
+  become: true
+  vars:
+    node_url: "https://{{ observability_advertise_address }}:9428"
+    ca: /etc/molecule-ca/ca.crt
+  tasks:
+    - name: Check that VictoriaLogs accepts the new password and rejects the old one
+      ansible.builtin.uri:
+        url: "{{ node_url }}/select/logsql/query?query=*&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: victorialogs
+        url_password: "{{ item.password }}"
+        force_basic_auth: true
+        status_code: [200, 401]
+      register: rotated
+      until: rotated.status == item.status
+      retries: 15
+      delay: 2
+      loop:
+        - { password: molecule-rotated-secret, status: 200 }
+        - { password: "{{ victorialogs_http_auth_password }}", status: 401 }
+      loop_control:
+        label: "{{ item.status }}"
+
+    - name: Read the VictoriaLogs container state after the password change
+      ansible.builtin.command: docker inspect victorialogs
+      register: inspect_after
+      changed_when: false
+
+    - name: Check that the VictoriaLogs container kept running
+      ansible.builtin.assert:
+        that:
+          - after.Id == before.Id
+          - after.State.StartedAt == before.State.StartedAt
+        quiet: true
+      vars:
+        before: "{{ (inspect_before.stdout | from_json)[0] }}"
+        after: "{{ (inspect_after.stdout | from_json)[0] }}"

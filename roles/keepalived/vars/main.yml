@@ -1,3 +1,6 @@
 ---
 keepalived_config_dir: /etc/keepalived
 keepalived_check_script_path: "{{ keepalived_config_dir }}/observability_check.sh"
+# True in check mode when the run would install keepalived: its systemd unit does not exist yet.
+keepalived_install_planned: >-
+  {{ ansible_check_mode and (keepalived_apt_result is changed or keepalived_package_result is changed) }}

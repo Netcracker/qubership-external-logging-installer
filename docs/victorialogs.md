@@ -308,7 +308,7 @@ The settings of the `ha` topology:
 | `victorialogs_tls` | `false` | Serve HTTPS from VictoriaLogs with the host certificate. The certificate must cover `observability_advertise_address`. |
 | `victorialogs_tls_ca_file` | `""` | Path on each host of the CA that signed the certificates of all hosts. Required with `victorialogs_tls`. The self-signed certificates of `host_prepare` have no common CA: with them, set `victorialogs_tls_cert_file` and `victorialogs_tls_key_file` to certificates that the CA signed. |
 | `observability_vip` | `""` | Virtual IP for readers. Empty runs no keepalived. The other keepalived settings are in [the keepalived role](../roles/keepalived/README.md). |
-| `victorialogs_keepalived_check_script` | built-in script | Health check of keepalived. The built-in one needs `curl` on the host. It passes while the local VictoriaLogs answers `/health` and vmauth answers on its port. |
+| `victorialogs_keepalived_check_script` | built-in script | Health check of keepalived. The built-in one needs `curl` on the host. It passes while the local VictoriaLogs answers `/health` and vmauth answers an `OPTIONS *` request on its port, which no route of `vmauth_config` handles. |
 
 Without `victorialogs_tls`, the traffic between the hosts, the node password included, is plain HTTP. Use it only on
 a network that you trust.
@@ -323,11 +323,12 @@ Moving from `single` to `ha` copies no records either: each host keeps the recor
 sent after the move are on every host. A reader at the VIP sees the records of the host that holds it, so to read the
 older records, query each host at its own address.
 
-Before the move, check `vmauth_config` for users with their own `url_prefix`, such as the separate ingestion and query
-users of the 0.29.0 example. Those users keep sending to `http://victorialogs:9428` without the node credentials, so
-in `ha` VictoriaLogs rejects them, and with `victorialogs_tls` it also expects HTTPS. Combine `vmauth_backend_route`
-into each of them instead, as in
-[Separate ingestion and queries](../roles/vmauth/README.md#separate-ingestion-and-queries).
+Before the move, check `vmauth_config` for users with a `url_prefix` that points to the local VictoriaLogs, such as the
+separate ingestion and query users of the 0.29.0 example. Those users keep sending to their old endpoint without the
+node credentials, so in `ha` VictoriaLogs rejects them, and with `victorialogs_tls` it also expects HTTPS. Combine
+`vmauth_backend_route` into each of them instead, as in
+[Separate ingestion and queries](../roles/vmauth/README.md#separate-ingestion-and-queries). Leave the users of other
+services, such as the vmalert user of that example, as they are.
 
 Also remove `vmalert_datasource_url` when it points to the local VictoriaLogs, such as the `http://victorialogs:9428`
 of the [migration guide](migration.md). With that override, vmalert keeps querying without the node credentials, and
@@ -346,21 +347,29 @@ the agents for the move:
    `victorialogs:9428` without credentials, stays after the move, and VictoriaLogs rejects it with 401. The default
    targets are every host, with the node credentials.
 3. Run the playbook with `victorialogs_topology: ha`. It starts the local Fluent Bit again with its new targets.
-4. On each host, send a test record through vmauth with the user of the agents, and read it back with a reader.
-   `curl` asks for the passwords, so they stay out of the shell history:
+4. Set `fluentbit_victorialogs_targets` of the agents to every host, as in the example above, but do not run the
+   `log_agents` playbook yet. Every target gets `fluentbit_victorialogs_user` and `fluentbit_victorialogs_password`,
+   so vmauth on every host must accept them. When the hosts keep different vmauth users, set `user` and `password` on
+   each target.
+5. On each host, send a test record through vmauth with the user and password that the agents send to that host, and
+   read it back with a reader. The marker is new for each host and each attempt, and with `--fail` an error status
+   fails the command. `curl` asks for the passwords, so they stay out of the shell history:
 
    ```bash
-   curl -u '<agent-user>' --cacert <ca> -H 'Content-Type: application/stream+json' \
-     --data-binary '{"_msg": "cutover-test"}' https://<host>:<vmauth-port>/insert/jsonline
-   curl -u '<reader-user>' --cacert <ca> \
-     --data-urlencode 'query=_msg:="cutover-test"' https://<host>:<vmauth-port>/select/logsql/query
+   marker="cutover-<host>-$(date +%s)"
+   curl --fail -sS -u '<agent-user>' --cacert <ca> -H 'Content-Type: application/stream+json' \
+     --data-binary "{\"_msg\": \"$marker\"}" https://<host>:<vmauth-port>/insert/jsonline
+   curl --fail -sS -u '<reader-user>' --cacert <ca> \
+     --data-urlencode "query=_msg:=\"$marker\"" https://<host>:<vmauth-port>/select/logsql/query
    ```
 
-   The vmauth port is `vmauth_port`, 8427 by default. Without `vmauth_tls`, use `http://` and leave out `--cacert`.
-   To check the local Fluent Bit, read the same way from each host, which answers from its own copy, the records
-   of every other host, such as `query=_time:5m hostname:"<other-host>"`. The `hostname` field holds the hostname
-   of the sending host.
-   To check vmalert, read its rules on each host:
+   The read must return the record; repeat it for a few seconds if it comes back empty. vmauth sends the insert only
+   to the local VictoriaLogs, so an insert that did not land there stays missing even when the read falls back to
+   another host. The vmauth port is `vmauth_port`, 8427 by default. Without `vmauth_tls`, use `http://` and leave out
+   `--cacert`.
+6. To check the local Fluent Bit, read the same way from each host, which answers from its own copy, the records of
+   every other host, such as `query=_time:5m hostname:"<other-host>"`. The `hostname` field holds the hostname of the
+   sending host. To check vmalert, read its rules on each host:
 
    ```bash
    docker exec vmauth wget -qO- http://vmalert:8880/api/v1/rules
@@ -368,8 +377,7 @@ the agents for the move:
 
    Use `podman exec` with Podman, and `http://127.0.0.1:<vmalert_port>` in host mode. Every rule must have an empty
    `lastError` and a `lastEvaluation` after the run.
-5. Set `fluentbit_victorialogs_targets` of the agents to every host, as in the example above, and run the `log_agents`
-   playbook, which starts Fluent Bit on them again.
+7. When every host passes, run the `log_agents` playbook, which starts Fluent Bit on the agents again.
 
 `victorialogs_ha_group` decides which hosts are peers, and `victorialogs_target_hosts` which hosts the play runs on.
 Ansible picks the hosts of the play before it reads the inventory variables, so for a group outside `victorialogs`,

@@ -10,10 +10,11 @@
     victorialogs_playbook_topology: "{{ victorialogs_topology | default('single') }}"
     victorialogs_playbook_ha_group: "{{ victorialogs_ha_group | default('victorialogs') }}"
     victorialogs_playbook_ha_hosts: "{{ groups[victorialogs_playbook_ha_group] | default([]) }}"
-    # The node can serve while the local VictoriaLogs answers /health and vmauth answers on its port with any status,
-    # such as 401 without credentials. curl skips certificate checks, because this is a local liveness check, and
-    # proxies, which keepalived can pass on from its environment. Each request gives up after 2 seconds, within the
-    # default keepalived_check_timeout of 10.
+    # The node can serve while the local VictoriaLogs answers /health and vmauth answers on its port. The Go HTTP
+    # server in vmauth answers OPTIONS * itself, so the probe never reaches a route, such as one of unauthorized_user
+    # to a slow service. curl skips certificate checks, because this is a local liveness check, and proxies, which
+    # keepalived can pass on from its environment. Each request gives up after 2 seconds, within the default
+    # keepalived_check_timeout of 10.
     victorialogs_playbook_vmauth_address: >-
       {{ '127.0.0.1' if vmauth_listen_address | default('0.0.0.0') == '0.0.0.0'
          else vmauth_listen_address }}:{{ vmauth_port | default(vmauth_http_port | default(8427)) }}
@@ -21,11 +22,12 @@
       #!/bin/sh
       probe() { curl -s --noproxy '*' -o /dev/null --max-time 2 "$@"; }
       probe -fk '{{ victorialogs_ha_nodes[0].url }}/health' || exit 1
-      code=$(probe -k -w '%{http_code}' 'https://{{ victorialogs_playbook_vmauth_address }}/')
+      options() { probe -w '%{http_code}' -X OPTIONS --request-target '*' "$@"; }
+      code=$(options -k 'https://{{ victorialogs_playbook_vmauth_address }}')
       if [ "$code" = 000 ]; then
-        code=$(probe -w '%{http_code}' 'http://{{ victorialogs_playbook_vmauth_address }}/')
+        code=$(options 'http://{{ victorialogs_playbook_vmauth_address }}')
       fi
-      [ "$code" != 000 ]
+      [ "$code" = 200 ]
   # No collections keyword, as in graylog.yml: roles resolve from roles_path in a checkout and from this collection
   # when run as qubership.observability.victorialogs.
   tasks:

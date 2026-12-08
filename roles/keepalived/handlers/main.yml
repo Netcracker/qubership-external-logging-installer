@@ -3,3 +3,4 @@
   ansible.builtin.systemd_service:
     name: keepalived
     state: restarted
+  when: not keepalived_install_planned | bool
