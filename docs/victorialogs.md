@@ -314,8 +314,10 @@ Without `victorialogs_tls`, the traffic between the hosts, the node password inc
 a network that you trust.
 
 A run limited with `--limit` configures the hosts it reaches, and still lists every host of the group as a peer.
-To add a host, add it to the group and run the playbook on all hosts, so vmauth on the old hosts learns about it. A
-new host starts empty: it has only the records that agents send after they learn about it.
+To add a host, add it to the group and run the playbook on all hosts, so vmauth on the old hosts learns about it.
+Then add it to `fluentbit_victorialogs_targets` of the external agents and run the `log_agents` playbook again.
+Otherwise the new host misses their records, and while it holds the VIP, readers miss them too. A new host starts
+empty: it has only the records that agents send after they learn about it.
 
 Moving from `single` to `ha` copies no records either: each host keeps the records that it had, and only the records
 sent after the move are on every host. A reader at the VIP sees the records of the host that holds it, so to read the
@@ -326,6 +328,26 @@ users of the 0.29.0 example. Those users keep sending to `http://victorialogs:94
 in `ha` VictoriaLogs rejects them, and with `victorialogs_tls` it also expects HTTPS. Combine `vmauth_backend_route`
 into each of them instead, as in
 [Separate ingestion and queries](../roles/vmauth/README.md#separate-ingestion-and-queries).
+
+During the move, VictoriaLogs can require the node credentials before vmauth loads its new routes. In that gap, vmauth
+passes on the credentials of the agents, VictoriaLogs rejects them with 401, and Fluent Bit drops those records. Pause
+the agents for the move:
+
+1. Stop Fluent Bit on every agent that sends to these hosts, and on the hosts themselves when `victorialogs_components`
+   lists `fluentbit`: `docker stop fluentbit`, or `podman stop fluentbit` with Podman. Fluent Bit keeps its read
+   positions and its buffer on disk, so it goes on from where it stopped.
+2. Run the playbook with `victorialogs_topology: ha`. It starts the local Fluent Bit again with the node credentials.
+3. On each host, send a test record through vmauth with the credentials of the agents, and read it back:
+
+   ```bash
+   curl -u '<agent-user>:<agent-password>' --cacert <ca> -H 'Content-Type: application/stream+json' \
+     --data-binary '{"_msg": "cutover-test"}' https://<host>:8427/insert/jsonline
+   curl -u '<reader-user>:<reader-password>' --cacert <ca> \
+     --data-urlencode 'query=_msg:="cutover-test"' https://<host>:8427/select/logsql/query
+   ```
+
+4. Set `fluentbit_victorialogs_targets` of the agents to every host, as in the example above, and run the `log_agents`
+   playbook, which starts Fluent Bit on them again.
 
 `victorialogs_ha_group` decides which hosts are peers, and `victorialogs_target_hosts` which hosts the play runs on.
 Ansible picks the hosts of the play before it reads the inventory variables, so for a group outside `victorialogs`,
