@@ -93,10 +93,13 @@ Variables that keep their names but change their meaning:
   config moves to that path on the host.
 - `vl_network_name` maps to `victorialogs_network`, which vmalert and vmauth also follow.
 
+Fluent Bit of `vl-compose.yaml` becomes the `fluentbit` component: add it to `victorialogs_components`, and it sends
+the logs of the host to the local VictoriaLogs. To run it on other hosts, use `playbooks/log_agents.yml`; see
+[Sending logs](victorialogs.md#sending-logs). Step 6 removes the old `fluentbit` container with the compose project.
+
 Not in this release:
 
-- nginx and Fluent Bit in the VictoriaLogs stack, and the `*_enabled` switches; use `victorialogs_components` to choose
-  components.
+- nginx in the VictoriaLogs stack, and the `*_enabled` switches; use `victorialogs_components` to choose components.
 - Compose mode on Podman. Podman hosts run in containers mode.
 - The exporters of `vl-individual.yaml`. The collection's exporter roles move to `playbooks/exporters.yml` in a later
   release.
@@ -130,6 +133,47 @@ new name that already names a registry: the reference would hold two registries.
 | `docker_registry_password` | `container_runtime_registry_password` | Q, L, M |
 | `docker_container_timeout` | `container_runtime_container_timeout` | Q, L, V, M |
 | `vl_container_runtime` | `observability_container_runtime` | V |
+
+### fluentbit
+
+`playbooks/log_agents.yml` replaces the `fluentbit` role of the monitoring installer. The Fluent Bit of the Graylog
+stack keeps its container, network, and directories.
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `fluentbit_custom_image` | `fluentbit_image`; a reference that names a registry is used as given, without `docker_registry` | M |
+| `fluentbit_version` | `fluentbit_image`; the old name still sets the tag of the default image | V |
+| `fluentbit_config_host_path` | `fluentbit_config_dir` | M |
+| `fluentbit_storage_host_path` | `fluentbit_data_dir` | M |
+| `fluentbit_http_host`, `fluentbit_http_port` | `fluentbit_victorialogs_targets`, as `[{host: <host>, port: <port>}]`; `vlsingle` on a VictoriaLogs host means the local VictoriaLogs | V |
+| `fluentbit_http_match` | `fluentbit_victorialogs_match` | V |
+| `fluentbit_http_uri` | `fluentbit_victorialogs_uri` | V |
+| `fluentbit_http_compress` | `fluentbit_victorialogs_compress` | V |
+| `fluentbit_http_workers` | `fluentbit_victorialogs_workers` | V |
+| `fluentbit_http_keepalive` | `fluentbit_victorialogs_keepalive` | V |
+| `fluentbit_http_keepalive_idle_timeout` | `fluentbit_victorialogs_keepalive_idle_timeout` | V |
+| `fluentbit_http_keepalive_max_recycle` | `fluentbit_victorialogs_keepalive_max_recycle` | V |
+| `fluentbit_http_retry_limit` | `fluentbit_victorialogs_retry_limit` | V |
+
+`fluentbit_http_format` and `fluentbit_http_json_date_key` are gone: the output always sends JSON lines with the
+`date` field. `fluentbit_uid` and `fluentbit_gid` are unset by default; set them for an image that does not run as
+root, and the role gives them the directories, the config files, and the existing read positions in `db`.
+`fluentbit_total_limit_size` has no effect.
+
+`docker_registry` and `vl_registry` prefix only a `fluentbit_image` that names no registry, such as
+`fluent/fluent-bit:5.2.1`. A reference whose first part has a dot, a port, or is `localhost`, such as
+`registry.example.com/ops/fluent-bit:5.2.1`, is used as given. So a full reference in `fluentbit_custom_image` keeps
+its repository when you rename it to `fluentbit_image`, also with `docker_registry` in the same inventory. To pull it
+through `docker_registry` instead, write that registry into the reference.
+`fluentbit_tls_key_passwd` takes the password of the key; it used to be rendered as a path in the certificate
+directory, which Fluent Bit read as the password.
+
+Fluent Bit no longer mounts the Docker socket. A `docker_events` input in `fluentbit_custom_input_conf` needs it:
+before you upgrade, add the mount back with
+`fluentbit_extra_volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]`.
+
+In the Graylog stack, a `fluentbit_image` without a tag still runs the `latest` tag, as before. Set `fluentbit_version`
+or a tag in `fluentbit_image` to pin it.
 
 ### host_prepare
 

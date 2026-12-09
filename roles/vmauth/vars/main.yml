@@ -8,6 +8,37 @@ vmauth_image_ref: >-
 
 vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
 
+# URLs of the VictoriaLogs nodes in the ha topology, the local one first. The playbook sets victorialogs_ha_nodes.
+vmauth_victorialogs_nodes: "{{ victorialogs_ha_nodes | default([]) | map(attribute='url') | list }}"
+# The local VictoriaLogs, the default of vmauth_backend_url. The backend credentials, CA, and fallback backends follow
+# VictoriaLogs only while vmauth_backend_url is this URL.
+vmauth_victorialogs_url: >-
+  {{ vmauth_victorialogs_nodes[0] if vmauth_victorialogs_nodes | length > 0
+     else 'http://victorialogs:9428' if vmauth_network_mode == 'bridge'
+     else 'http://' ~ vmauth_victorialogs_host ~ ':'
+          ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+vmauth_backend_is_victorialogs: "{{ vmauth_backend_url == vmauth_victorialogs_url }}"
+
+# Routing of a user to the backend. Without backend credentials or fallback backends it is the plain url_prefix of
+# earlier versions. Otherwise inserts go to vmauth_backend_url, and other requests to the first backend that answers.
+# The headers sit in url_map, because vmauth passes the client's Authorization header on over headers of the user.
+# The second entry gets a copy of the list, so that auth.yml has no YAML anchor.
+vmauth_backend_headers: >-
+  {{ ['Authorization: Basic ' ~ (vmauth_backend_username ~ ':' ~ vmauth_backend_password) | b64encode]
+     if vmauth_backend_password | default('', true) | length > 0 else [] }}
+vmauth_backend_route: >-
+  {{ ({'url_prefix': vmauth_backend_url}
+      if vmauth_backend_headers | length == 0 and vmauth_backend_fallback_urls | length == 0
+      else {'url_map': [
+        {'src_paths': ['/insert/.*'], 'url_prefix': vmauth_backend_url} | combine({'headers': vmauth_backend_headers}
+          if vmauth_backend_headers | length > 0 else {}),
+        {'src_paths': ['/.*'], 'url_prefix': [vmauth_backend_url] + vmauth_backend_fallback_urls,
+         'load_balancing_policy': 'first_available'} | combine({'headers': vmauth_backend_headers | list}
+          if vmauth_backend_headers | length > 0 else {}),
+      ]})
+     | combine({'tls_ca_file': vmauth_container_config_dir ~ '/backend-ca.crt'}
+               if vmauth_backend_ca_file | default('', true) | length > 0 else {}) }}
+
 # The user for SSO sessions. vmauth rejects a token without a vm_access claim, which Keycloak does not send, unless
 # default_vm_access_claim is set. vmauth checks the aud claim only when a login completes; on later requests it checks
 # only the expiry, the issuer, and the signature, for a bearer token and for the session cookie alike. match_claims
@@ -15,10 +46,16 @@ vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
 # once the user has a role of that client, and azp names the client that got the token. match_claims values are regular
 # expressions. vmauth tries the JWT users with the most claims first and stops at the first match whose issuer differs,
 # so iss keeps a token of another provider away from this user and lets it reach a JWT user in vmauth_config.
-# Empty Cookie and Authorization headers drop the session cookie and the bearer token from the requests to the backend.
 # The browser sends the session cookie with a form that a page of the same site submits, so the user reaches only the
 # VictoriaLogs start page, UI, and queries, not the ingestion and deletion paths. vmauth cleans the path before it
-# matches src_paths and takes the headers of a url_map entry from that entry.
+# matches src_paths. The route follows vmauth_backend_route: the fallback backends, the
+# backend credentials, and the CA. An empty Cookie header drops the session cookie from the requests to the backend,
+# and the Authorization header carries the backend credentials or, without them, is empty to drop the bearer token.
+vmauth_sso_route:
+  src_paths: ["/", "/select/.*"]
+  url_prefix: "{{ [vmauth_backend_url] + vmauth_backend_fallback_urls }}"
+  load_balancing_policy: first_available
+  headers: "{{ ['Cookie:'] + (vmauth_backend_headers if vmauth_backend_headers | length > 0 else ['Authorization:']) }}"
 vmauth_sso_user:
   name: sso
   jwt:
@@ -31,10 +68,7 @@ vmauth_sso_user:
       iss: "{{ vmauth_sso_issuer | regex_escape }}"
       aud: "{{ vmauth_sso_client_id | regex_escape }}"
       azp: "{{ vmauth_sso_client_id | regex_escape }}"
-  url_map:
-    - src_paths: ["/", "/select/.*"]
-      headers: ["Cookie:", "Authorization:"]
-      url_prefix: "{{ vmauth_backend_url }}"
+  url_map: ["{{ vmauth_sso_route }}"]
 
 # The auth.yml content: vmauth_config, plus the SSO section and the SSO user when vmauth_sso_enabled is on.
 vmauth_auth_config: >-
@@ -50,7 +84,8 @@ vmauth_auth_config: >-
            'insecure': vmauth_sso_insecure | bool,
          },
        }],
-       'users': vmauth_config.users | default([], true) + [vmauth_sso_user],
+       'users': vmauth_config.users | default([], true) + [vmauth_sso_user | combine(vmauth_backend_route
+                   | dict2items | rejectattr('key', 'in', ['url_prefix', 'url_map']) | items2dict)],
      }) }}
 # vmauth reads the provider CA from this directory. SSL_CERT_DIR replaces the default directories of Go on Linux, so it
 # lists them as well; the CA bundle file of the image loads either way.
@@ -62,9 +97,10 @@ vmauth_container_config_dir: /etc/vmauth
 # The config directory is mounted, not auth.yml: a mounted file keeps the old content when the file on the host is
 # replaced. The directory also holds the copies of the certificate and key, and the SSO provider CA in sso-ca/.
 
-# The label holds the checksum of auth.yml, followed by the checksum of the SSO provider CA when there is one. A
-# changed label makes Docker, Podman, and Compose recreate the container, also on a later run when the run that changed
-# the file failed before the restart. The CA goes into the same label because Docker ignores a removed label.
+# The label holds the checksums of auth.yml and the backend CA, followed by the checksum of the SSO provider CA when
+# there is one; vmauth reads the backend CA only when it loads auth.yml. A changed label makes Docker, Podman, and
+# Compose recreate the container, also on a later run when the run that changed a file failed before the restart. The
+# SSO CA goes into the same label because Docker ignores a removed label.
 vmauth_container: >-
   {{ {
        'name': vmauth_container_name,
@@ -84,6 +120,7 @@ vmauth_container: >-
        'volumes': [vmauth_config_dir ~ ':' ~ vmauth_container_config_dir ~ ':ro,z'],
        'env': vmauth_sso_env | combine(vmauth_env) if vmauth_sso_env | length > 0 else vmauth_env,
        'labels': {'org.qubership.observability.config-sha1': vmauth_config_result.checksum | default('')
+                  ~ vmauth_backend_ca_result.checksum | default('')
                   ~ (('-' ~ vmauth_sso_ca_result.checksum) if vmauth_sso_ca_result.checksum is defined else '')},
      } | combine({'network_mode': 'host'} if vmauth_host_network else {
        'networks': [{'name': vmauth_network}],

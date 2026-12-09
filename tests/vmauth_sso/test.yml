@@ -46,10 +46,10 @@
           - users[1].jwt.oidc.issuer == 'https://keycloak.example.test/realms/logs'
           - "users[1].jwt.match_claims == {'iss': 'https://keycloak\\.example\\.test/realms/logs', 'aud': case.claim, 'azp': case.claim}"
           - "users[1].jwt.default_vm_access_claim == {'logs_account_id': 0, 'logs_project_id': 0}"
-          - "'url_prefix' not in users[1] and 'headers' not in users[1]"
+          - "'url_prefix' not in users[1] and 'headers' not in users[1] and 'tls_ca_file' not in users[1]"
           - >-
             users[1].url_map == [{'src_paths': ['/', '/select/.*'], 'headers': ['Cookie:', 'Authorization:'],
-                                  'url_prefix': case.backend}]
+                                  'url_prefix': [case.backend], 'load_balancing_policy': 'first_available'}]
           - users[0].url_prefix == case.backend
           - "vmauth_sso_env == ({'SSL_CERT_DIR': '/etc/vmauth/sso-ca:/etc/ssl/certs:/etc/pki/tls/certs'} if case.ca | length > 0 else {})"
           - "vmauth_container.env == vmauth_sso_env | combine({'HTTPS_PROXY': 'http://proxy.example.test:3128'})"
@@ -73,6 +73,27 @@
         - { tls: false, ca: /etc/pki/keycloak-ca.crt, client: logs.ui, claim: 'logs\.ui', mode: host, backend: http://127.0.0.1:9428 }
       loop_control:
         loop_var: case
+
+    - name: Check that the SSO user follows the backend credentials, fallback backends, and CA of the ha topology
+      ansible.builtin.assert:
+        that:
+          - "auth_yml.users[0] == {'username': 'admin', 'password': 'admin-password'} | combine(vmauth_backend_route)"
+          - auth_yml.users[1].name == 'sso'
+          - auth_yml.users[1].tls_ca_file == '/etc/vmauth/backend-ca.crt'
+          - >-
+            auth_yml.users[1].url_map == [{'src_paths': ['/', '/select/.*'],
+              'url_prefix': ['http://10.0.0.1:9428', 'http://10.0.0.2:9428'],
+              'load_balancing_policy': 'first_available',
+              'headers': ['Cookie:', 'Authorization: Basic ' ~ 'victorialogs:vl-password' | b64encode]}]
+        quiet: true
+      vars:
+        vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
+        vmauth_sso_client_id: victorialogs
+        vmauth_password: admin-password
+        victorialogs_ha_nodes: [{url: "http://10.0.0.1:9428"}, {url: "http://10.0.0.2:9428"}]
+        victorialogs_http_auth_password: vl-password
+        victorialogs_tls_ca_file: /etc/pki/victorialogs-ca.crt
 
     - name: Check that the SSO overrides reach the config
       ansible.builtin.assert:

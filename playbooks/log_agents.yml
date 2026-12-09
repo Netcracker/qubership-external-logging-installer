@@ -1,0 +1,19 @@
+---
+- name: Deploy the log agents
+  hosts: "{{ log_agents_target_hosts | default('log_agents') }}"
+  gather_facts: true
+  become: true
+  # No collections keyword, as in graylog.yml: roles resolve from roles_path in a checkout and from this collection
+  # when run as qubership.observability.log_agents.
+  tasks:
+    - name: Prepare the host
+      ansible.builtin.include_role:
+        name: host_prepare
+
+    - name: Set up the container engine
+      ansible.builtin.include_role:
+        name: container_runtime
+
+    - name: Run Fluent Bit
+      ansible.builtin.include_role:
+        name: fluentbit

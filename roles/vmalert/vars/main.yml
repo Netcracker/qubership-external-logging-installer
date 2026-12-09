@@ -7,12 +7,22 @@ vmalert_image_ref: >-
         else ':' ~ vmalert_version | default(vmalert_default_image | regex_replace('^.*:', ''))) }}
 
 vmalert_host_network: "{{ vmalert_network_mode == 'host' }}"
+vmalert_datasource_auth: "{{ vmalert_datasource_password | default('', true) | length > 0 }}"
 vmalert_container_config_dir: /etc/vmalert
+# The local VictoriaLogs, the default of vmalert_datasource_url. The datasource credentials and CA follow VictoriaLogs
+# only while vmalert_datasource_url is this URL.
+vmalert_victorialogs_url: >-
+  {{ victorialogs_ha_nodes[0].url if victorialogs_ha_nodes | default([]) | length > 0
+     else 'http://victorialogs:9428' if vmalert_network_mode == 'bridge'
+     else 'http://' ~ vmalert_victorialogs_host ~ ':'
+          ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+vmalert_datasource_is_victorialogs: "{{ vmalert_datasource_url == vmalert_victorialogs_url }}"
 
 # The rule directory is mounted, not the file: a mounted file keeps the old content when the file on the host is
 # replaced.
-# The label holds the checksum of rules.yml. A changed label makes Docker, Podman, and Compose recreate the
-# container, also on a later run when the run that changed the file failed before the restart.
+# The label holds the checksums of rules.yml and the datasource CA, which vmalert reads only at start. A changed
+# label makes Docker, Podman, and Compose recreate the container, also on a later run when the run that changed a
+# file failed before the restart.
 vmalert_container: >-
   {{ {
        'name': vmalert_container_name,
@@ -29,10 +39,16 @@ vmalert_container: >-
        + (['-remoteWrite.url=' ~ vmalert_remote_write_url, '-remoteRead.url=' ~ vmalert_remote_write_url]
           if vmalert_remote_write_url | length > 0 else [])
        + (['-external.url=' ~ vmalert_external_url] if vmalert_external_url | length > 0 else [])
+       + (['-datasource.basicAuth.username=' ~ vmalert_datasource_username,
+           '-datasource.basicAuth.passwordFile=' ~ vmalert_container_config_dir ~ '/datasource-password']
+          if vmalert_datasource_auth else [])
+       + (['-datasource.tlsCAFile=' ~ vmalert_container_config_dir ~ '/datasource-ca.crt']
+          if vmalert_datasource_ca_file | default('', true) | length > 0 else [])
        + vmalert_extra_args,
        'volumes': [vmalert_config_dir ~ ':' ~ vmalert_container_config_dir ~ ':ro,z'],
        'env': vmalert_env,
-       'labels': {'org.qubership.observability.config-sha1': vmalert_rules_result.checksum | default('')},
+       'labels': {'org.qubership.observability.config-sha1': vmalert_rules_result.checksum | default('')
+                                                             ~ vmalert_datasource_ca_result.checksum | default('')},
      } | combine({'network_mode': 'host'} if vmalert_host_network else {
        'networks': [{'name': vmalert_network}],
        'ports': [vmalert_listen_address ~ ':' ~ vmalert_port ~ ':8880'] if vmalert_publish_port | bool else [],

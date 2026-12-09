@@ -1,0 +1,60 @@
+---
+# GitHub-hosted runners have no ip_tables kernel module, so netavark's default iptables driver cannot set up NAT
+# inside the Rocky 9 container. The nftables driver works on any kernel with nf_tables.
+- name: Use the nftables firewall driver for Podman networks
+  hosts: podman_hosts
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Install nftables
+      ansible.builtin.dnf:
+        name: nftables
+        state: present
+
+    - name: Create the containers.conf drop-in directory
+      ansible.builtin.file:
+        path: /etc/containers/containers.conf.d
+        state: directory
+        mode: "0755"
+
+    - name: Select the nftables driver
+      ansible.builtin.copy:
+        dest: /etc/containers/containers.conf.d/50-molecule-firewall.conf
+        content: |
+          [network]
+          firewall_driver = "nftables"
+        mode: "0644"
+
+# The receivers run before Fluent Bit, so its first records find them.
+- name: Start the VictoriaLogs receivers
+  hosts: log_agents
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Install the container engine
+      ansible.builtin.include_role:
+        name: container_runtime
+
+    - name: Create the receiver network
+      ansible.builtin.include_role:
+        name: container_runtime
+        tasks_from: network
+      vars:
+        container_runtime_networks: [molecule-logs]
+      when: fluentbit_network is defined
+
+    - name: Run the receivers
+      ansible.builtin.include_role:
+        name: container_runtime
+        tasks_from: run_container
+      vars:
+        container_runtime_container: >-
+          {{ {'name': item.name, 'image': molecule_receiver_image,
+              'command': ['-storageDataPath=/tmp/data']}
+             | combine({'networks': [{'name': 'molecule-logs'}], 'ports': ['127.0.0.1:' ~ item.port ~ ':9428']}
+                       if fluentbit_network is defined
+                       else {'network_mode': 'host',
+                             'command': ['-storageDataPath=/tmp/data', '-httpListenAddr=127.0.0.1:' ~ item.port]}) }}
+      loop: "{{ molecule_receivers }}"
+      loop_control:
+        label: "{{ item.name }}"

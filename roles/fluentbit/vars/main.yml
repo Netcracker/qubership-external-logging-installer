@@ -1,0 +1,103 @@
+---
+# The registry of the earlier installers, which they put in front of the image: docker_registry of the Graylog and
+# monitoring installers, or vl_registry of the VictoriaLogs playbooks. fluentbit_custom_image of the monitoring
+# installer was a full reference already.
+# The Graylog stack reads only docker_registry, so a VictoriaLogs mirror in a shared inventory does not apply to it.
+fluentbit_legacy_registry: >-
+  {{ [docker_registry | default('', true) | string,
+      '' if fluentbit_stack == 'graylog' else vl_registry | default('', true) | string]
+     | reject('in', ['', '0']) | map('regex_replace', '/+$', '') | map('regex_replace', '$', '/') | first
+     | default('') }}
+# An image whose first part names a registry, as Docker reads it (a dot, a port, or localhost), is used as given, so a
+# full reference renamed from fluentbit_custom_image keeps its repository.
+fluentbit_registry_prefix: >-
+  {{ '' if fluentbit_custom_image is defined or fluentbit_image is match('(localhost|[^/]*[.:][^/]*)/')
+     else fluentbit_legacy_registry }}
+# The image to run, with a tag when fluentbit_image has none: the VictoriaLogs playbooks set the version separately.
+# The Graylog installer passed an image without a tag as it was, so Docker pulled latest; the Graylog stack keeps that
+# unless fluentbit_version is set.
+fluentbit_image_ref: >-
+  {{ fluentbit_registry_prefix ~ fluentbit_image
+     ~ ('' if fluentbit_image is search('[:@][^/]*$')
+               or (fluentbit_stack == 'graylog' and fluentbit_version is not defined)
+        else ':' ~ fluentbit_version | default(fluentbit_default_image | regex_replace('^.*:', ''))) }}
+
+fluentbit_host_network: "{{ fluentbit_network_mode == 'host' }}"
+# The Graylog stack runs on Docker, and Fluent Bit must join its logging network there.
+fluentbit_engine: >-
+  {{ 'docker' if fluentbit_stack == 'graylog'
+     else observability_container_runtime | default(vl_container_runtime | default('docker')) }}
+# The network mode of the local VictoriaLogs, as the victorialogs role computes it.
+fluentbit_victorialogs_network_mode: >-
+  {{ victorialogs_network_mode | default(observability_container_network_mode
+     | default(vlsingle_network_mode | default('bridge'))) }}
+
+# Paths inside the container.
+fluentbit_container_config_dir: /fluent-bit/etc/conf
+fluentbit_container_db_dir: /fluent-bit/etc/db
+fluentbit_container_certs_dir: /fluent-bit/etc/certs
+# Port of the HTTP server inside the container in bridge mode; fluentbit_port is published to it.
+fluentbit_container_port: 2020
+
+# The CA files of the VictoriaLogs targets as [number of the target, path on the host]. The tasks that handle them see
+# only these pairs, not the targets with their passwords.
+fluentbit_victorialogs_ca_files: >-
+  {{ range(1, fluentbit_victorialogs_targets | length + 1)
+     | zip(fluentbit_victorialogs_targets | map(attribute='ca_file', default=''))
+     | selectattr('1') | list if fluentbit_output == 'victorialogs' else [] }}
+
+# Config files of the role, by name in fluentbit_config_dir. The custom files are written only when their setting is
+# not empty.
+fluentbit_custom_files:
+  custom-input.conf: "{{ fluentbit_custom_input_conf | default('', true) }}"
+  custom-filter.conf: "{{ fluentbit_custom_filter_conf | default('', true) }}"
+  custom-output.conf: "{{ fluentbit_custom_output_conf | default('', true) }}"
+
+# Docker writes the container logs to /var/lib/docker/containers; Podman does not, so its hosts read only the host
+# logs in /var/log.
+fluentbit_inputs: >-
+  {{ (['input-docker.conf'] if fluentbit_engine == 'docker' else [])
+     + ['input-audit.conf', 'input-messages-varlogsyslog.conf', 'input-messages-varlogmessages.conf'] }}
+
+# The volumes. fluent-bit.conf and parsers.conf are mounted where the image looks for them; the scripts in conf/ are
+# found relative to fluent-bit.conf. A changed file recreates the container, so the file mounts do not keep stale
+# content.
+fluentbit_volumes: >-
+  {{ [fluentbit_data_dir ~ '/db:' ~ fluentbit_container_db_dir ~ ':z',
+      fluentbit_config_dir ~ ':' ~ fluentbit_container_config_dir ~ ':ro,z',
+      fluentbit_config_dir ~ '/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro,z',
+      fluentbit_config_dir ~ '/parsers.conf:/fluent-bit/etc/parsers.conf:ro,z',
+      fluentbit_certs_dir ~ ':' ~ fluentbit_container_certs_dir ~ ':ro,z',
+      '/var/log:/var/log:ro',
+      '/etc/hostname:/etc/docker-hostname:ro']
+     + ([fluentbit_docker_root_dir ~ '/containers:/var/lib/docker/containers:ro'] if fluentbit_engine == 'docker'
+        else [])
+     + fluentbit_extra_volumes }}
+# The data root of the Docker daemon, such as /data/docker with data-root in daemon.json. config.yml reads it.
+fluentbit_docker_root_dir: >-
+  {{ fluentbit_docker_info.stdout | default('', true) | trim | default('/var/lib/docker', true) }}
+
+# The label holds a checksum over the config files. A changed label makes Docker, Podman, and Compose recreate the
+# container, also on a later run when the run that changed a file failed before the restart.
+# Fluent Bit reads /var/log, which SELinux keeps from containers unless they are privileged.
+# Without a named network, bridge mode is passed explicitly on Docker: Docker compares the network mode only when it is
+# set, so a container that ran in host mode would stay there.
+# The Graylog installer restarted Fluent Bit always, also after a reboot, whatever other stacks set. The other stacks
+# take the default policy of container_runtime or compose_stack.
+fluentbit_container: >-
+  {{ {
+       'name': fluentbit_container_name,
+       'image': fluentbit_image_ref,
+       'privileged': true,
+       'volumes': fluentbit_volumes,
+       'labels': {'org.qubership.observability.config-sha1': fluentbit_config_checksum | default('')},
+     } | combine({'network_mode': 'host'} if fluentbit_host_network else {
+       'ports': [fluentbit_listen_address ~ ':' ~ fluentbit_port ~ ':' ~ fluentbit_container_port]
+                if fluentbit_publish_port | bool else [],
+     })
+       | combine({'network_mode': 'bridge'}
+                 if fluentbit_engine == 'docker' and not fluentbit_host_network and fluentbit_network | length == 0
+                 else {})
+       | combine({'networks': [{'name': fluentbit_network, 'aliases': ['fluentbit']}]}
+                 if not fluentbit_host_network and fluentbit_network | length > 0 else {})
+       | combine({'restart_policy': 'always'} if fluentbit_stack == 'graylog' else {}) }}

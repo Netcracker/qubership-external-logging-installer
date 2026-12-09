@@ -1,0 +1,40 @@
+# {{ ansible_managed }}
+{% for target in fluentbit_victorialogs_targets %}
+{# A target without a password field takes the shared one; an empty password sends no credentials. #}
+{% set password = target.password if 'password' in target else fluentbit_victorialogs_password | default('') %}
+[OUTPUT]
+    Name                        http
+    Alias                       victorialogs_{{ loop.index }}
+    Match                       {{ fluentbit_victorialogs_match }}
+    Host                        {{ target.host }}
+    Port                        {{ target.port | default(8427) }}
+    URI                         {{ fluentbit_victorialogs_uri }}
+    Format                      json_lines
+    Json_Date_Key               date
+    Json_Date_Format            iso8601
+    Compress                    {{ fluentbit_victorialogs_compress }}
+    Workers                     {{ fluentbit_victorialogs_workers }}
+    net.keepalive               {{ fluentbit_victorialogs_keepalive }}
+    net.keepalive_idle_timeout  {{ fluentbit_victorialogs_keepalive_idle_timeout }}
+    net.keepalive_max_recycle   {{ fluentbit_victorialogs_keepalive_max_recycle }}
+    Retry_Limit                 {{ fluentbit_victorialogs_retry_limit | string | lower }}
+    storage.total_limit_size    {{ fluentbit_victorialogs_total_limit_size }}
+{% if password | default('', true) | length > 0 and target.literal_password | default(false) | bool %}
+{# Fluent Bit replaces ${NAME} in every value; the base64 form has no such sequence. #}
+    Header                      Authorization Basic {{ (target.user | default(fluentbit_victorialogs_user) ~ ':' ~ password) | b64encode }}
+{% elif password | default('', true) | length > 0 %}
+    HTTP_User                   {{ target.user | default(fluentbit_victorialogs_user) }}
+    HTTP_Passwd                 {{ password }}
+{% endif %}
+{% if target.tls | default(false) | bool %}
+    tls                         On
+    tls.verify                  {{ 'On' if target.tls_verify | default(true) | bool else 'Off' }}
+{% if target.tls_verify | default(true) | bool %}
+    tls.verify_hostname         On
+{% endif %}
+{% if target.ca_file | default('', true) | length > 0 %}
+    tls.ca_file                 {{ fluentbit_container_config_dir }}/victorialogs-{{ loop.index }}-ca.crt
+{% endif %}
+{% endif %}
+
+{% endfor %}

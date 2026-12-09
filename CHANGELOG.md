@@ -40,6 +40,13 @@ All notable changes to this project are documented in this file. The format foll
   provider. Log agents still log in with the password of the default user. `vmauth_sso_ca_file` adds a private CA for
   the provider.
 - `docs/migration.md` lists every renamed variable with its replacement.
+- `playbooks/log_agents.yml` runs Fluent Bit on the `log_agents` inventory group, on Docker or Podman.
+- The `fluentbit` role has three outputs, chosen with `fluentbit_output`: `graylog`, `victorialogs`, and `custom`. The
+  `victorialogs` output sends every record to each target in `fluentbit_victorialogs_targets`, with optional TLS and
+  vmauth credentials. `fluentbit_uninstall` removes Fluent Bit. `fluentbit_uid` and `fluentbit_gid`, when set, own
+  its directories and config files.
+- `victorialogs_components` accepts `fluentbit`, in containers and compose mode, to send the logs of a VictoriaLogs
+  host to the local VictoriaLogs.
 - Each GitHub release has the collection archive, `qubership-observability-<version>.tar.gz`, attached. Release tags
   are the bare version, such as `0.29.0`.
 
@@ -57,6 +64,13 @@ All notable changes to this project are documented in this file. The format foll
 - `playbooks/playbook.yaml`. It still runs `graylog.yml` on all hosts and prints a warning. Use `playbooks/graylog.yml`.
 
 ### Fixed
+
+- Fluent Bit kept its buffer in a directory that was not mounted, so recreating the container lost the buffered
+  records. The buffer is now in `<fluentbit_data_dir>/db/flb-storage`.
+- `fluentbit_tls_key_passwd` was rendered as a path in the certificate directory. It now passes the password.
+- A changed Fluent Bit config file recreates the container, also when an earlier run failed before the restart.
+  Fluent Bit no longer mounts the Docker socket and `/etc/docker/daemon.json`, which it did not read. A custom
+  `docker_events` input needs `fluentbit_extra_volumes`, see `docs/migration.md`.
 
 - Container tasks failed with community.docker 4.x because `purge_networks` was removed. They now use
   `comparisons: {networks: strict}`.
