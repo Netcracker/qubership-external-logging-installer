@@ -425,8 +425,9 @@ this:
   insert batch fails with 503 instead of going to another insert node; raise the limit as in
   [High availability](#high-availability). Agents must use ingestion paths under `/insert/`, such as the
   `/insert/jsonline` of Fluent Bit: a select node rejects ingestion on other paths.
-- vmalert on each select host evaluates the rules against the local select node. Every select host sends the same
-  alerts, and Alertmanager removes the duplicates.
+- vmalert on each select host evaluates the rules against the local select node. Set `vmalert_notifier_url` to the
+  same Alertmanager on every select host: every select host then sends the same alerts, and Alertmanager removes the
+  duplicates. Without it, vmalert evaluates the rules and sends no alerts.
 - Fluent Bit, when `victorialogs_components` lists it, sends the host logs to one insert node: the local one, or the
   first host of `victorialogs_insert`.
 - Point each agent at vmauth on one insert or select host, or at a load balancer in front of them: the cluster stores
@@ -544,9 +545,37 @@ The settings of the `cluster` topology, next to the ones that [High availability
 | `victorialogs_storage_port` | `9491` | Port of the storage node. The other hosts read it from the inventory, so set it there. It must differ from `victorialogs_port` on a host that runs both nodes. |
 | `victorialogs_allow_partial_response` | `false` | Answer queries while a storage node is down, without its logs. |
 
-To add a storage node, add the host to the group and run the playbook on all hosts: the insert and select nodes
-restart with the new list. New logs then go to all storage nodes, and the old logs stay where they are. Do not remove a
-storage node that holds logs you need: the select nodes then no longer read them.
+To add a storage node, add the host to the group and deploy it first, so that the other hosts do not restart with a
+node that is not up yet: their select nodes would then fail queries with 502. Run the playbook with
+`--limit <new-host>`, and check from each insert and select host that it answers with the node credentials:
+
+```bash
+curl --fail -sS -u victorialogs --cacert <ca> https://<new-host>:9491/select/logsql/query -d 'query=*' -d limit=1
+```
+
+Then run the playbook on all hosts. The insert and select nodes restart with the new list. New logs then go to all
+storage nodes, and the old logs stay where they are. Do not remove a storage node that holds logs you need: the select
+nodes then no longer read them.
+
+### Moving to the cluster topology
+
+A host of the `single` or `ha` topology keeps its data in the `victorialogs` container. In `cluster` that name belongs
+to the insert and select node, and the storage node, `victorialogs-storage`, mounts the same data directory. The
+playbook stops on a host where the old container still holds the data, so stop and remove it first:
+
+```bash
+docker stop -t 60 victorialogs
+docker rm victorialogs
+```
+
+Use `podman` with Podman, and `docker compose -f /etc/observability/compose/victorialogs/compose.yml down -t 60` in
+compose mode. Then:
+
+- On a host in the storage group, the storage node keeps the old logs, and the select nodes read them.
+- On a host outside the storage group, the old logs stay in `victorialogs_storage_dir`, and the select nodes do not
+  read them. To keep them readable, add the host to the storage group as well.
+- From `ha`, every host holds a copy of all the old logs, so a query over that time returns each old record once per
+  storage node. Keep the old logs on one storage host only, or start the cluster with empty storage.
 
 ### Two clusters
 

@@ -55,6 +55,37 @@
     quiet: true
   when: victorialogs_cluster
 
+# A single or ha node keeps its data in the container named victorialogs_container_name. In the cluster topology that
+# name is the insert and select node, and the storage node mounts the same directory under another name: with the old
+# container running, the storage node cannot lock the data.
+- name: Find a VictoriaLogs container of the single or ha topology
+  ansible.builtin.command:
+    argv:
+      - "{{ observability_container_runtime | default(vl_container_runtime | default('docker')) }}"
+      - inspect
+      - --format
+      - "{% raw %}{{json .Mounts}}{% endraw %}"
+      - "{{ victorialogs_container_name }}"
+  register: victorialogs_previous_container
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: victorialogs_cluster
+
+- name: Stop when a VictoriaLogs container of the single or ha topology still runs
+  ansible.builtin.fail:
+    msg: >-
+      The container {{ victorialogs_container_name }} keeps the data in {{ victorialogs_storage_dir }}, as in the
+      single or ha topology. Stop and remove it before you move the host to the cluster topology; see Moving to the
+      cluster topology in docs/victorialogs.md.
+  when:
+    - victorialogs_cluster
+    - victorialogs_previous_container.rc | default(1) == 0
+    - >-
+      (victorialogs_previous_container.stdout | from_json | default([], true)) | map(attribute='Source')
+      | map('regex_replace', '/+$', '') | select('eq', victorialogs_storage_dir | regex_replace('/+$', ''))
+      | list | length > 0
+
 - name: Find the VictoriaLogs storage directory
   ansible.builtin.stat:
     path: "{{ victorialogs_storage_dir }}"
