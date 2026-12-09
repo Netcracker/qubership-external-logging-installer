@@ -94,8 +94,8 @@ route or get a 401 with a Basic authentication challenge. Log agents and other c
 each request work as before.
 
 After the login, vmauth keeps the provider's ID token in the `_vmauth_sso` cookie and passes the user's requests to
-`vmauth_backend_url`, or to the first fallback backend that answers, with the backend credentials and the CA of
-`vmauth_backend_route`. An SSO user reaches only the start page `/` and the `/select/` paths, which hold the UI and the
+`vmauth_backend_url` and the fallback backends, picked by `vmauth_backend_load_balancing_policy` as for the default
+user, with the backend credentials and the CA of `vmauth_backend_route`. An SSO user reaches only the start page `/` and the `/select/` paths, which hold the UI and the
 queries; vmauth answers other paths with an error. A browser sends the session cookie with a form that a page of the
 same site submits, so the ingestion and deletion paths stay closed to it, and log agents keep using their own users.
 Every SSO user can query every tenant: a request picks the tenant with the `AccountID` and `ProjectID` headers. vmauth
