@@ -284,8 +284,7 @@ Check the topology details below against the VictoriaLogs documentation for the 
       storage node list from `groups['victorialogs_storage']`. Done: a host in the insert and select groups runs one
       node for both, and a storage host that also takes inserts or queries runs a second container on
       `victorialogs_storage_port`. vmauth sends inserts to the insert nodes and the rest to the select nodes, local
-      first. Queries fail while a storage node is down unless `victorialogs_allow_partial_response` is set. No
-      keepalived, as in `ha`.
+      first. Queries fail while a storage node is down unless `victorialogs_allow_partial_response` is set.
 - [x] HA over a cluster: two clusters with agents writing to both. Document this as a pattern; no extra role.
 - [x] `fluentbit`: accept a list of VictoriaLogs targets for the `victorialogs` output.
 - [x] Support both deploy modes for every topology. In compose mode each host's file holds that host's components.

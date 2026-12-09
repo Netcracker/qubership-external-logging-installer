@@ -88,7 +88,8 @@
       when: victorialogs_playbook_topology == 'cluster'
 
     # vmauth, vmalert, the local Fluent Bit, and the insert and select nodes read these facts. The lists come from the
-    # inventory, not from facts, so a run limited to some hosts still configures every node. observability_advertise_address must therefore not depend on gathered facts.
+    # inventory, not from facts, so a run limited to some hosts still configures every node.
+    # observability_advertise_address must therefore not depend on gathered facts.
     - name: Find the VictoriaLogs nodes of the ha topology
       ansible.builtin.set_fact:
         victorialogs_ha_nodes: "{{ victorialogs_playbook_nodes.ha }}"

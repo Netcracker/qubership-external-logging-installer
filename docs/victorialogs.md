@@ -426,9 +426,8 @@ this:
   alerts, and Alertmanager removes the duplicates.
 - Fluent Bit, when `victorialogs_components` lists it, sends the host logs to one insert node: the local one, or the
   first host of `victorialogs_insert`.
-- The playbook runs no keepalived and sets up no virtual IP, as in `ha`. Point each agent at vmauth on one insert or
-  select host, or at a load balancer in front of them: the cluster stores a record once for every target that sends
-  it. Point readers at vmauth on any of these hosts.
+- Point each agent at vmauth on one insert or select host, or at a load balancer in front of them: the cluster stores
+  a record once for every target that sends it. Point readers at vmauth on any of these hosts.
 
 The nodes connect to each other at `observability_advertise_address`, as in [High availability](#high-availability),
 and require basic authentication. The insert and select nodes reach the storage nodes with the same

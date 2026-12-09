@@ -50,4 +50,3 @@
         src: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/pki/ca.crt"
         dest: /etc/molecule-ca/ca.crt
         mode: "0644"
-
