@@ -553,9 +553,11 @@ node that is not up yet: their select nodes would then fail queries with 502. Ru
 curl --fail -sS -u victorialogs --cacert <ca> https://<new-host>:9491/select/logsql/query -d 'query=*' -d limit=1
 ```
 
-Then run the playbook on all hosts. The insert and select nodes restart with the new list. New logs then go to all
-storage nodes, and the old logs stay where they are. Do not remove a storage node that holds logs you need: the select
-nodes then no longer read them.
+Then run the playbook on all hosts. The insert and select nodes restart with the new list, on all hosts at once, so
+inserts and queries fail until they are up again. To keep them served, run the playbook in batches with `--limit`, so
+that each batch leaves an insert node and a select node of another host up. New logs then go to all storage nodes,
+and the old logs stay where they are. Do not remove a storage node that holds logs you need: the select nodes then no
+longer read them.
 
 ### Moving to the cluster topology
 
@@ -576,6 +578,11 @@ compose mode. Then:
   read them. To keep them readable, add the host to the storage group as well.
 - From `ha`, every host holds a copy of all the old logs, so a query over that time returns each old record once per
   storage node. Keep the old logs on one storage host only, or start the cluster with empty storage.
+- In containers mode, the playbook leaves the containers of components that a host no longer runs. Stop and remove
+  `vmalert` on a host without a select node, and `vmauth` on a host without an insert or select node. Use the names
+  in `vmalert_container_name` and `vmauth_container_name` if the inventory sets them. Compose mode removes them.
+- Log agents need one target per cluster, as in [Cluster](#cluster). An agent that keeps the target list of `ha`
+  writes each record once per target. Change `fluentbit_victorialogs_targets` and run `playbooks/log_agents.yml`.
 
 ### Two clusters
 
