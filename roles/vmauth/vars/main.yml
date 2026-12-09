@@ -48,15 +48,18 @@ vmauth_backend_headers: >-
 # vmauth_backend_url can be a list of backends. flatten keeps url_prefix a flat list, with the fallback backends last.
 vmauth_backend_urls: "{{ [vmauth_backend_url] | flatten + vmauth_backend_fallback_urls }}"
 # With one insert backend the route keeps it as it is, so a vmauth_backend_url list stays the url_prefix of inserts.
+# A url_prefix list gets the load balancing policy; a single URL needs none.
+vmauth_insert_url_prefix: >-
+  {{ vmauth_insert_backend_urls[0] if vmauth_insert_backend_urls | length == 1 else vmauth_insert_backend_urls }}
 vmauth_insert_route: >-
-  {{ ({'src_paths': ['/insert/.*'], 'url_prefix': vmauth_insert_backend_urls[0]}
-      if vmauth_insert_backend_urls | length == 1
-      else {'src_paths': ['/insert/.*'], 'url_prefix': vmauth_insert_backend_urls,
-            'load_balancing_policy': vmauth_insert_load_balancing_policy})
+  {{ {'src_paths': ['/insert/.*'], 'url_prefix': vmauth_insert_url_prefix}
+     | combine({'load_balancing_policy': vmauth_insert_load_balancing_policy}
+               if vmauth_insert_url_prefix is not string else {})
      | combine({'headers': vmauth_backend_headers}
                if vmauth_backend_headers | length > 0 and vmauth_insert_is_victorialogs | bool else {}) }}
 vmauth_backend_route: >-
-  {{ ({'url_prefix': vmauth_backend_url}
+  {{ ({'url_prefix': vmauth_backend_url} | combine({'load_balancing_policy': vmauth_backend_load_balancing_policy}
+                                                    if vmauth_backend_url is not string else {})
       if vmauth_backend_headers | length == 0 and vmauth_backend_fallback_urls | length == 0
          and vmauth_insert_backend_urls == [vmauth_backend_url]
       else {'url_map': [
