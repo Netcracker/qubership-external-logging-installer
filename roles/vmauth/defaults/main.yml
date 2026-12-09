@@ -56,8 +56,8 @@ vmauth_config:
       url_prefix: "{{ vmauth_backend_url }}"
 
 # Single sign-on through an OpenID Connect provider, such as Keycloak. When it is on, the role adds an `sso` section and
-# a user for browser sessions to vmauth_config. That user reaches vmauth_backend_url, and the users already in
-# vmauth_config keep working.
+# a user for browser sessions to vmauth_config. That user reaches the UI and queries of vmauth_backend_url, and the
+# users already in vmauth_config keep working.
 vmauth_sso_enabled: false
 # Issuer URL of the provider, such as https://keycloak.example.com/realms/<realm>. vmauth compares it with the iss claim
 # character for character.

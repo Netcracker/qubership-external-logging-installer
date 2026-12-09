@@ -16,6 +16,9 @@ vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
 # expressions. vmauth tries the JWT users with the most claims first and stops at the first match whose issuer differs,
 # so iss keeps a token of another provider away from this user and lets it reach a JWT user in vmauth_config.
 # Empty Cookie and Authorization headers drop the session cookie and the bearer token from the requests to the backend.
+# The browser sends the session cookie with a form that a page of the same site submits, so the user reaches only the
+# VictoriaLogs start page, UI, and queries, not the ingestion and deletion paths. vmauth cleans the path before it
+# matches src_paths and takes the headers of a url_map entry from that entry.
 vmauth_sso_user:
   name: sso
   jwt:
@@ -28,8 +31,10 @@ vmauth_sso_user:
       iss: "{{ vmauth_sso_issuer | regex_escape }}"
       aud: "{{ vmauth_sso_client_id | regex_escape }}"
       azp: "{{ vmauth_sso_client_id | regex_escape }}"
-  headers: ["Cookie:", "Authorization:"]
-  url_prefix: "{{ vmauth_backend_url }}"
+  url_map:
+    - src_paths: ["/", "/select/.*"]
+      headers: ["Cookie:", "Authorization:"]
+      url_prefix: "{{ vmauth_backend_url }}"
 
 # The auth.yml content: vmauth_config, plus the SSO section and the SSO user when vmauth_sso_enabled is on.
 vmauth_auth_config: >-

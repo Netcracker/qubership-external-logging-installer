@@ -55,7 +55,7 @@
 # hostname setting differs from the URL in vmauth_sso_issuer. vmauth sends the browser to the authorization endpoint,
 # the client secret to the token endpoint, and reads the signing keys from jwks_uri, so an HTTPS issuer must not name
 # HTTP ones, as Keycloak behind a TLS proxy does without its proxy headers setting. url is where the document came
-# from after redirects.
+# from after redirects; vmauth refuses a redirect to another host or port.
 - name: Stop when the discovery document of the SSO provider is unreadable or names another issuer
   ansible.builtin.fail:
     msg: >-
@@ -69,6 +69,8 @@
          if vmauth_sso_discovery.status | default(-1) != 200
          else 'names the issuer ' ~ vmauth_sso_discovery.json.issuer | default('none')
          if vmauth_sso_discovery.json.issuer | default('') != vmauth_sso_issuer
+         else 'comes from another host or port: ' ~ vmauth_sso_discovery.url
+         if vmauth_sso_discovery.url | urlsplit('netloc') | lower != vmauth_sso_issuer | urlsplit('netloc') | lower
          else 'names endpoints that are not HTTPS: ' ~ vmauth_sso_endpoints | reject('match', 'https://') | join(', ') }}
     vmauth_sso_endpoints: >-
       {{ ['authorization_endpoint', 'token_endpoint', 'jwks_uri']
@@ -79,6 +81,7 @@
     - >-
       vmauth_sso_discovery.status | default(-1) != 200
       or vmauth_sso_discovery.json.issuer | default('') != vmauth_sso_issuer
+      or vmauth_sso_discovery.url | urlsplit('netloc') | lower != vmauth_sso_issuer | urlsplit('netloc') | lower
       or (vmauth_sso_issuer is match('https://')
           and vmauth_sso_endpoints | reject('match', 'https://') | list | length > 0)
 

@@ -83,9 +83,12 @@ route or get a 401 with a Basic authentication challenge. Log agents and other c
 each request work as before.
 
 After the login, vmauth keeps the provider's ID token in the `_vmauth_sso` cookie and passes the user's requests to
-`vmauth_backend_url`. Every SSO user gets the same access to the backend as the default user, every tenant included:
-a request picks the tenant with the `AccountID` and `ProjectID` headers. vmauth checks that a token comes from the
-provider and was issued to the client, not whether it is an ID token or an access token.
+`vmauth_backend_url`. An SSO user reaches only the start page `/` and the `/select/` paths, which hold the UI and the
+queries; vmauth answers other paths with an error. A browser sends the session cookie with a form that a page of the
+same site submits, so the ingestion and deletion paths stay closed to it, and log agents keep using their own users.
+Every SSO user can query every tenant: a request picks the tenant with the `AccountID` and `ProjectID` headers. vmauth
+checks that a token comes from the provider and was issued to the client, not whether it is an ID token or an access
+token.
 
 vmauth sends the client secret to the token endpoint in the request body, as `client_secret_post`. Keycloak accepts
 it; with another provider, register the client for that method.
@@ -108,18 +111,20 @@ working:
   that client, and `azp` names the client that got the token. `match_claims` also requires `vmauth_sso_issuer` in `iss`,
   so the tokens of another provider reach the JWT users in `vmauth_config` instead of being rejected by this user. The
   user's `default_vm_access_claim` lets in tokens without a `vm_access` claim, which Keycloak does not send. It sets no
-  tenant, because the user's `url_prefix` has no tenant placeholders. The user's empty `Cookie` and `Authorization`
-  headers keep the session cookie and the bearer token out of the requests to the backend.
+  tenant, because the `url_prefix` of the user's route has no tenant placeholders. The user's empty `Cookie` and
+  `Authorization` headers keep the session cookie and the bearer token out of the requests to the backend.
 
 Before vmauth starts, the role reads `<issuer>/.well-known/openid-configuration` from the host. It stops when the
-document is unreadable or names an issuer other than `vmauth_sso_issuer`, because vmauth would then load no provider
-keys and every login would fail. For an HTTPS issuer, it also stops when the document comes over HTTP or names an
-`authorization_endpoint`, `token_endpoint`, or `jwks_uri` that is not HTTPS; behind a TLS proxy, make the provider
-publish its public HTTPS URL, as the proxy settings of Keycloak do. When the host needs a proxy, set `https_proxy` in
-the `environment` of the play for this check, and set `HTTPS_PROXY` and `NO_PROXY` in `vmauth_env` for vmauth, which
-reaches the provider from its container. vmauth fetches the provider keys when it starts, then every 5 minutes. When the
-first fetch fails, SSO logins fail and vmauth retries every 10 seconds until a fetch succeeds. When a later fetch fails,
-vmauth keeps the keys it has and retries every 10 seconds.
+document is unreadable, comes from another host or port after redirects, or names an issuer other than
+`vmauth_sso_issuer`, because vmauth would then load no provider keys and every login would fail. vmauth follows
+redirects only within the host and port of the issuer, so a TLS proxy must not redirect the discovery request elsewhere.
+For an HTTPS issuer, it also stops when the document comes over HTTP or names an `authorization_endpoint`,
+`token_endpoint`, or `jwks_uri` that is not HTTPS; behind a TLS proxy, make the provider publish its public HTTPS URL,
+as the proxy settings of Keycloak do. When the host needs a proxy, set `https_proxy` in the `environment` of the play
+for this check, and set `HTTPS_PROXY` and `NO_PROXY` in `vmauth_env` for vmauth, which reaches the provider from its
+container. vmauth fetches the provider keys when it starts, then every 5 minutes. When the first fetch fails, SSO logins
+fail and vmauth retries every 10 seconds until a fetch succeeds. When a later fetch fails, vmauth keeps the keys it has
+and retries every 10 seconds.
 
 For a provider whose certificate comes from a private CA, set `vmauth_sso_ca_file` to the PEM CA file on the host. The
 role copies it to `<vmauth_config_dir>/sso-ca/` and sets `SSL_CERT_DIR` for the container to that directory,
