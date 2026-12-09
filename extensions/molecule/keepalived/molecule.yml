@@ -67,8 +67,6 @@ scenario:
     - syntax
     - create
     - prepare
-    # A dry run on hosts without keepalived must pass before the package exists.
-    - check
     - converge
     - idempotence
     - verify

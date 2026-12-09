@@ -202,8 +202,8 @@ VictoriaLogs does not replicate data itself. In the `ha` topology, each host of 
 - vmalert on each host evaluates the rules against the local VictoriaLogs. Set `vmalert_notifier_url` to the same
   Alertmanager on every host: every host then sends the same alerts, and Alertmanager removes the duplicates. Without
   it, vmalert evaluates the rules and sends no alerts.
-- keepalived holds `observability_vip` on a host where VictoriaLogs and vmauth answer. Point readers, such as Grafana,
-  at the VIP. Point agents at every host, not at the VIP.
+- The playbook runs no keepalived and sets up no virtual IP. Point readers, such as Grafana, at vmauth on one of the
+  hosts, or at a load balancer in front of them. Point agents at every host.
 
 vmauth on one host connects to VictoriaLogs on the others, so in `ha` VictoriaLogs listens on
 `observability_advertise_address` (in bridge mode the role publishes its port there) and requires basic
@@ -229,13 +229,13 @@ records then reach every host again.
 # inventory.yml
 victorialogs:
   hosts:
-    logs-1: { ansible_host: 10.0.0.11, keepalived_priority: 110 }
-    logs-2: { ansible_host: 10.0.0.12, keepalived_priority: 100 }
+    logs-1: { ansible_host: 10.0.0.11 }
+    logs-2: { ansible_host: 10.0.0.12 }
   vars:
     victorialogs_topology: ha
     victorialogs_http_auth_password: "{{ vault_victorialogs_password }}"
     vmauth_password: "{{ vault_vmauth_password }}"
-    # Certificates that one CA signed, each for the host address and the VIP. See host_prepare for the sources.
+    # Certificates that one CA signed, each for the host address. See host_prepare for the sources.
     observability_tls_cert_source: local_file
     host_prepare_tls_cert_file: "{{ inventory_dir }}/pki/{{ inventory_hostname }}.crt"
     host_prepare_tls_key_file: "{{ inventory_dir }}/pki/{{ inventory_hostname }}.key"
@@ -243,11 +243,6 @@ victorialogs:
     victorialogs_tls_ca_file: /etc/pki/observability/ca.crt
     # The Alertmanager that receives the alerts of every host.
     vmalert_notifier_url: http://10.0.0.30:9093
-    observability_vip: 10.0.0.10
-    observability_vip_interface: eth0
-    keepalived_vip_prefix: 24
-    keepalived_virtual_router_id: 60
-    keepalived_auth_password: "{{ vault_keepalived_password }}"
 
 log_agents:
   hosts:
@@ -266,8 +261,8 @@ The same inventory in INI format, with the agent targets in `group_vars/log_agen
 ```ini
 # inventory.ini
 [victorialogs]
-logs-1 ansible_host=10.0.0.11 keepalived_priority=110
-logs-2 ansible_host=10.0.0.12 keepalived_priority=100
+logs-1 ansible_host=10.0.0.11
+logs-2 ansible_host=10.0.0.12
 
 [victorialogs:vars]
 victorialogs_topology=ha
@@ -279,11 +274,6 @@ host_prepare_tls_key_file="{{ inventory_dir }}/pki/{{ inventory_hostname }}.key"
 victorialogs_tls=true
 victorialogs_tls_ca_file=/etc/pki/observability/ca.crt
 vmalert_notifier_url=http://10.0.0.30:9093
-observability_vip=10.0.0.10
-observability_vip_interface=eth0
-keepalived_vip_prefix=24
-keepalived_virtual_router_id=60
-keepalived_auth_password="{{ vault_keepalived_password }}"
 
 [log_agents]
 app-1 ansible_host=10.0.0.21
@@ -309,8 +299,6 @@ The settings of the `ha` topology:
 | `victorialogs_http_auth_password` | required | Password of the user `victorialogs_http_auth_username` (`victorialogs`) that VictoriaLogs requires on every path but `/health`. Keep it in a vault. |
 | `victorialogs_tls` | `false` | Serve HTTPS from VictoriaLogs with the host certificate. The certificate must cover `observability_advertise_address`. |
 | `victorialogs_tls_ca_file` | `""` | Path on each host of the CA that signed the certificates of all hosts. Required with `victorialogs_tls`. The self-signed certificates of `host_prepare` have no common CA: with them, set `victorialogs_tls_cert_file` and `victorialogs_tls_key_file` to certificates that the CA signed. |
-| `observability_vip` | `""` | Virtual IP for readers. Empty runs no keepalived. The other keepalived settings are in [the keepalived role](../roles/keepalived/README.md). |
-| `victorialogs_keepalived_check_script` | built-in script | Health check of keepalived. The built-in one needs `curl` on the host. It passes while the local VictoriaLogs answers `/health` and vmauth answers an `OPTIONS *` request on its port, which no route of `vmauth_config` handles. |
 
 Without `victorialogs_tls`, the traffic between the hosts, the node password included, is plain HTTP. Use it only on
 a network that you trust.
@@ -318,12 +306,12 @@ a network that you trust.
 A run limited with `--limit` configures the hosts it reaches, and still lists every host of the group as a peer.
 To add a host, add it to the group and run the playbook on all hosts, so vmauth on the old hosts learns about it.
 Then add it to `fluentbit_victorialogs_targets` of the external agents and run the `log_agents` playbook again.
-Otherwise the new host misses their records, and while it holds the VIP, readers miss them too. A new host starts
-empty: it has only the records that agents send after they learn about it.
+Otherwise the new host misses their records, and so do readers that query it. A new host starts empty: it has only
+the records that agents send after they learn about it.
 
 Moving from `single` to `ha` copies no records either: each host keeps the records that it had, and only the records
-sent after the move are on every host. A reader at the VIP sees the records of the host that holds it, so to read the
-older records, query each host at its own address.
+sent after the move are on every host. A reader sees the records of the host that it queries, so to read the older
+records, query each host.
 
 Before the move, check `vmauth_config` for users with a `url_prefix` that points to the local VictoriaLogs, such as the
 separate ingestion and query users of the 0.29.0 example. Those users keep sending to their old endpoint without the
@@ -345,6 +333,11 @@ the agents for the move:
 1. Stop Fluent Bit on every agent that sends to these hosts, and on the hosts themselves when `victorialogs_components`
    lists `fluentbit`: `docker stop fluentbit`, or `podman stop fluentbit` with Podman. Fluent Bit keeps its read
    positions and its buffer on disk, so it goes on from where it stopped.
+   Keep log rotation out of the pause. Fluent Bit reads only the paths of its inputs, such as `/var/log/syslog` and
+   `/var/lib/docker/containers/*/*-json.log`, so after the restart it does not read a file that was rotated while it
+   was stopped: the records written there during the pause stay only in that rotated file on the host. Stop
+   `logrotate.timer`, or the `logrotate` cron job, for the move and start it again afterward. auditd, and Docker with
+   `max-size`, rotate their logs by size, so keep the pause short.
 2. Remove `fluentbit_victorialogs_targets`, `fluentbit_http_host`, and `fluentbit_http_port` from the inventory of
    the VictoriaLogs hosts, unless `fluentbit_http_host` is `vlsingle`. A target that the inventory pins, such as
    `victorialogs:9428` without credentials, stays after the move, and VictoriaLogs rejects it with 401. The default
@@ -383,7 +376,10 @@ the agents for the move:
 
    Use `podman exec` with Podman, and `http://127.0.0.1:<vmalert_port>` in host mode. Every rule must have an empty
    `lastError` and a `lastEvaluation` after the run.
-7. When every host passes, run the `log_agents` playbook, which starts Fluent Bit on the agents again.
+7. When every host passes, run the `log_agents` playbook, which starts Fluent Bit on the agents again. On agents with
+   `fluentbit_keep_custom_config: true`, the playbook keeps their old outputs, which send only to the old host: update
+   their VictoriaLogs outputs to every host first, or set `fluentbit_keep_custom_config` to `false`. Then read from
+   each host a new record of each agent, such as `query=_time:5m hostname:"<agent>"`.
 
 `victorialogs_ha_group` decides which hosts are peers, and `victorialogs_target_hosts` which hosts the play runs on.
 Ansible picks the hosts of the play before it reads the inventory variables, so for a group outside `victorialogs`,

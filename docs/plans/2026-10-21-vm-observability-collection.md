@@ -278,7 +278,8 @@ Check the topology details below against the VictoriaLogs documentation for the 
 - [x] `ha`: two or more independent single-node instances. Agents write every record to all instances, through
       Fluent Bit's multiple outputs or `vlagent`. `vmauth` balances reads, and `keepalived` holds one virtual IP.
       Done with Fluent Bit: vmauth reads the local node first and the others as fallback, VictoriaLogs requires basic
-      auth, and HTTPS between nodes needs a CA from the inventory. `vlagent` is not used yet.
+      auth, and HTTPS between nodes needs a CA from the inventory. `vlagent` is not used yet. No keepalived and no
+      virtual IP: readers use vmauth on any host or a load balancer.
 - [ ] `cluster`: `victorialogs_cluster_role: storage | insert | select`, taken from the host's inventory group. Insert
       and select nodes get the storage node list from `groups['victorialogs_storage']`.
 - [ ] HA over a cluster: two clusters with agents writing to both. Document this as a pattern; no extra role.

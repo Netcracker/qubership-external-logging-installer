@@ -6,7 +6,8 @@
   vars:
     node_url: "https://{{ observability_advertise_address }}:9428"
     vmauth_url: "https://{{ observability_advertise_address }}:8427"
-    vip: "{{ observability_vip }}"
+    # The outage checks stop VictoriaLogs on this node.
+    down_node: vl-ha-1
     ca: /etc/molecule-ca/ca.crt
     markers: "{{ groups['victorialogs'] | map('regex_replace', '^', 'fluentbit-') | list }}"
     exact_query: '_msg:="vmauth-%s"'
@@ -131,48 +132,11 @@
       retries: 30
       delay: 2
 
-    - name: Find the node that holds the virtual IP
-      ansible.builtin.command: ip -4 -o addr show dev eth0
-      register: addresses
-      changed_when: false
-
-    - name: Check that one node holds the virtual IP
-      ansible.builtin.assert:
-        that:
-          - >-
-            groups['victorialogs'] | map('extract', hostvars, ['addresses', 'stdout'])
-            | select('search', ' ' ~ vip ~ '/') | list | length == 1
-        quiet: true
-      run_once: true
-
-    # With nopreempt, either node can keep the virtual IP, for example vl-ha-2 when vl-ha-1 became healthy later. The
-    # failover below starts from the node that holds it.
-    - name: Remember the node that holds the virtual IP
-      ansible.builtin.set_fact:
-        vip_owner: >-
-          {{ groups['victorialogs'] | zip(groups['victorialogs'] | map('extract', hostvars, ['addresses', 'stdout']))
-             | selectattr('1', 'search', ' ' ~ vip ~ '/') | map(attribute='0') | first }}
-      run_once: true
-
-    # Readers connect to the virtual IP, so the certificate must cover it.
-    - name: Find the record of the node that holds the virtual IP through the virtual IP
-      ansible.builtin.uri:
-        url: "https://{{ vip }}:8427/select/logsql/query?query={{ ('fluentbit-' ~ vip_owner) | urlencode }}&limit=1"
-        ca_path: "{{ ca }}"
-        url_username: admin
-        url_password: "{{ vmauth_password }}"
-        force_basic_auth: true
-        return_content: true
-      register: vip_read
-      failed_when: vip_read.content | trim | length == 0
-      when: inventory_hostname != vip_owner
-
-    # The rest stops VictoriaLogs on that node. vmauth there must read from the other node, and the virtual IP must
-    # move.
-    - name: Stop VictoriaLogs on the node that holds the virtual IP
+    # The rest stops VictoriaLogs on one node. vmauth there must read from the other node.
+    - name: Stop VictoriaLogs on one node
       ansible.builtin.command: docker stop -t 30 victorialogs
       changed_when: true
-      when: inventory_hostname == vip_owner
+      when: inventory_hostname == down_node
 
     - name: Note when VictoriaLogs stopped
       ansible.builtin.command: date -u +%Y-%m-%dT%H:%M:%SZ
@@ -196,11 +160,11 @@
             | map(attribute='lastEvaluation') | select('gt', stopped_at.stdout) | list | length > 0
       retries: 15
       delay: 2
-      when: inventory_hostname != vip_owner
+      when: inventory_hostname != down_node
 
     - name: Find the local record through vmauth while the local VictoriaLogs is down
       ansible.builtin.uri:
-        url: "{{ vmauth_url }}/select/logsql/query?query={{ ('fluentbit-' ~ vip_owner) | urlencode }}&limit=1"
+        url: "{{ vmauth_url }}/select/logsql/query?query={{ ('fluentbit-' ~ down_node) | urlencode }}&limit=1"
         ca_path: "{{ ca }}"
         url_username: admin
         url_password: "{{ vmauth_password }}"
@@ -208,7 +172,7 @@
         return_content: true
       register: fallback
       failed_when: fallback.content | trim | length == 0
-      when: inventory_hostname == vip_owner
+      when: inventory_hostname == down_node
 
     # Inserts must not take the read fallback: with the local node down, vmauth there rejects them.
     - name: Check that vmauth rejects an insert while the local VictoriaLogs is down
@@ -222,32 +186,16 @@
         headers: { Content-Type: application/stream+json }
         body: '{"_msg": "outage-{{ inventory_hostname }}"}'
         status_code: [502, 503]
-      when: inventory_hostname == vip_owner
+      when: inventory_hostname == down_node
 
-    - name: Check that the virtual IP moved to the other node
-      ansible.builtin.command: ip -4 -o addr show dev eth0
-      register: moved
-      changed_when: false
-      until: ((' ' ~ vip ~ '/') in moved.stdout) != (inventory_hostname == vip_owner)
-      retries: 15
-      delay: 2
+    # VictoriaLogs makes a record searchable within a second, so a misrouted insert would show up by then.
+    - name: Give a misrouted insert time to become searchable
+      ansible.builtin.pause:
+        seconds: 5
 
-    - name: Find the same record through the virtual IP on the other node
-      ansible.builtin.uri:
-        url: "https://{{ vip }}:8427/select/logsql/query?query={{ ('fluentbit-' ~ vip_owner) | urlencode }}&limit=1"
-        ca_path: "{{ ca }}"
-        url_username: admin
-        url_password: "{{ vmauth_password }}"
-        force_basic_auth: true
-        return_content: true
-      register: vip_read
-      failed_when: vip_read.content | trim | length == 0
-      when: inventory_hostname != vip_owner
-
-    # The check runs after the virtual IP moved, which gives a misrouted insert time to become searchable.
     - name: Check that the insert of the stopped node did not reach the other node
       ansible.builtin.uri:
-        url: "{{ node_url }}/select/logsql/query?query={{ outage_query | format(vip_owner) | urlencode }}&limit=1"
+        url: "{{ node_url }}/select/logsql/query?query={{ outage_query | format(down_node) | urlencode }}&limit=1"
         ca_path: "{{ ca }}"
         url_username: victorialogs
         url_password: "{{ victorialogs_http_auth_password }}"
@@ -255,12 +203,12 @@
         return_content: true
       register: outage_record
       failed_when: outage_record.status != 200 or outage_record.content | trim | length > 0
-      when: inventory_hostname != vip_owner
+      when: inventory_hostname != down_node
 
     - name: Start VictoriaLogs again
       ansible.builtin.command: docker start victorialogs
       changed_when: true
-      when: inventory_hostname == vip_owner
+      when: inventory_hostname == down_node
 
     - name: Wait for the restarted VictoriaLogs
       ansible.builtin.uri:
@@ -270,42 +218,7 @@
       until: health.status == 200
       retries: 15
       delay: 2
-      when: inventory_hostname == vip_owner
-
-    # The check must also cover vmauth: with only vmauth down on the node that holds the virtual IP, readers lose
-    # the endpoint while VictoriaLogs there still answers /health.
-    - name: Stop vmauth on the node that holds the virtual IP now
-      ansible.builtin.command: docker stop -t 30 vmauth
-      changed_when: true
-      when: inventory_hostname != vip_owner
-
-    # The first node must pass the check rise times in a row again before it can take the virtual IP back.
-    - name: Check that the virtual IP moved back to the first node
-      ansible.builtin.command: ip -4 -o addr show dev eth0
-      register: moved_back
-      changed_when: false
-      until: ((' ' ~ vip ~ '/') in moved_back.stdout) == (inventory_hostname == vip_owner)
-      retries: 30
-      delay: 2
-
-    - name: Find the record of the node without vmauth through the virtual IP
-      ansible.builtin.uri:
-        url: "https://{{ vip }}:8427/select/logsql/query?query={{ own_marker | urlencode }}&limit=1"
-        ca_path: "{{ ca }}"
-        url_username: admin
-        url_password: "{{ vmauth_password }}"
-        force_basic_auth: true
-        return_content: true
-      register: vip_read
-      failed_when: vip_read.content | trim | length == 0
-      when: inventory_hostname != vip_owner
-      vars:
-        own_marker: "fluentbit-{{ inventory_hostname }}"
-
-    - name: Start vmauth again
-      ansible.builtin.command: docker start vmauth
-      changed_when: true
-      when: inventory_hostname != vip_owner
+      when: inventory_hostname == down_node
 
 # VictoriaLogs rereads its password file, so a new node password must apply without recreating the container, in both
 # deploy modes.
@@ -436,74 +349,127 @@
       retries: 30
       delay: 2
 
-# The fixture serves vmauth over HTTPS, so the HTTP branch of the built-in keepalived check runs against a second,
-# plain HTTP vmauth on another port.
-- name: Check the keepalived probe against a plain HTTP vmauth
-  hosts: vl-ha-1
+# The fixture serves the backends over HTTPS. Without victorialogs_tls and its CA, the peer routes of vmauth and the
+# targets of Fluent Bit must use plain HTTP.
+# The playbook reads victorialogs_tls of every node from hostvars, which has host facts but not play variables.
+- name: Turn off TLS of the backends
+  hosts: victorialogs
+  gather_facts: false
+  tasks:
+    - name: Set the plain HTTP backend settings
+      ansible.builtin.set_fact:
+        victorialogs_tls: false
+        victorialogs_tls_ca_file: ""
+
+- name: Switch the backends to plain HTTP
+  ansible.builtin.import_playbook: ../../../playbooks/victorialogs.yml
+  vars:
+    victorialogs_http_auth_password: molecule-rotated-secret
+
+- name: Verify the plain HTTP backends
+  hosts: victorialogs
   gather_facts: false
   become: true
   vars:
-    probe_dir: /tmp/plain-vmauth
+    node_url: "http://{{ observability_advertise_address }}:9428"
+    vmauth_url: "https://{{ observability_advertise_address }}:8427"
+    ca: /etc/molecule-ca/ca.crt
+    password: molecule-rotated-secret
+    plain_marker: "plain-{{ inventory_hostname }}-{{ switched_at.stdout }}"
   tasks:
-    - name: Read the vmauth container
-      ansible.builtin.command: docker inspect vmauth
-      register: vmauth_inspect
+    - name: Note when the backends switched to plain HTTP
+      ansible.builtin.command: date -u +%Y-%m-%dT%H:%M:%SZ
+      register: switched_at
       changed_when: false
+      run_once: true
 
-    - name: Create the directory of the plain HTTP vmauth
-      ansible.builtin.file:
-        path: "{{ probe_dir }}"
-        state: directory
-        mode: "0755"
+    - name: Check the plain HTTP health endpoint
+      ansible.builtin.uri:
+        url: "{{ node_url }}/health"
+      register: health
+      until: health.status == 200
+      retries: 15
+      delay: 2
 
-    - name: Write the config of the plain HTTP vmauth
-      ansible.builtin.copy:
-        dest: "{{ probe_dir }}/auth.yml"
-        content: |
-          users:
-            - username: probe
-              password: probe
-              url_prefix: http://127.0.0.1:1
-        mode: "0644"
+    - name: Find new records of both Fluent Bit instances in the local VictoriaLogs
+      ansible.builtin.uri:
+        url: "{{ node_url }}/select/logsql/query?query={{ logsql | urlencode }}&limit=1"
+        url_username: victorialogs
+        url_password: "{{ password }}"
+        force_basic_auth: true
+        return_content: true
+      register: plain_records
+      until: plain_records.content | trim | length > 0
+      retries: 30
+      delay: 2
+      loop: "{{ groups['victorialogs'] }}"
+      vars:
+        logsql: '_msg:="fluentbit-{{ item }}" _time:>{{ switched_at.stdout }}'
 
-    - name: Start the plain HTTP vmauth
-      ansible.builtin.command: >-
-        docker run -d --name vmauth-plain -p 127.0.0.1:18427:8427 -v {{ probe_dir }}:/c:ro
-        {{ (vmauth_inspect.stdout | from_json)[0].Config.Image }} -auth.config=/c/auth.yml -httpListenAddr=:8427
+    # vmauth sends inserts only to the local node, so each marker is only on the node that received it.
+    - name: Send a record through vmauth to the plain HTTP backend
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/insert/jsonline"
+        method: POST
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        headers: { Content-Type: application/stream+json }
+        body: '{"_msg": "{{ plain_marker }}"}'
+
+    - name: Find the record in the local VictoriaLogs
+      ansible.builtin.uri:
+        url: "{{ node_url }}/select/logsql/query?query={{ logsql | urlencode }}&limit=1"
+        url_username: victorialogs
+        url_password: "{{ password }}"
+        force_basic_auth: true
+        return_content: true
+      register: plain_local
+      until: plain_local.content | trim | length > 0
+      retries: 15
+      delay: 2
+      vars:
+        logsql: '_msg:="{{ plain_marker }}"'
+
+# One node at a time stops its VictoriaLogs, so vmauth there reads the marker of the other node over the HTTP
+# peer route.
+- name: Check the plain HTTP peer route
+  hosts: victorialogs
+  gather_facts: false
+  become: true
+  serial: 1
+  vars:
+    node_url: "http://{{ observability_advertise_address }}:9428"
+    vmauth_url: "https://{{ observability_advertise_address }}:8427"
+    ca: /etc/molecule-ca/ca.crt
+    peer: "{{ groups['victorialogs'] | difference([inventory_hostname]) | first }}"
+  tasks:
+    - name: Stop the local VictoriaLogs
+      ansible.builtin.command: docker stop -t 30 victorialogs
       changed_when: true
 
-    - name: Read the built-in keepalived check
-      ansible.builtin.slurp:
-        src: /etc/keepalived/observability_check.sh
-      register: check_script
+    - name: Read the record of the other node through vmauth
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query={{ logsql | urlencode }}&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: peer_read
+      failed_when: peer_read.content | trim | length == 0
+      vars:
+        logsql: '_msg:="plain-{{ peer }}-{{ hostvars[peer].switched_at.stdout }}"'
 
-    - name: Write the check with the port of the plain HTTP vmauth
-      ansible.builtin.copy:
-        dest: "{{ probe_dir }}/check.sh"
-        content: "{{ check_script.content | b64decode | replace('127.0.0.1:8427', '127.0.0.1:18427') }}"
-        mode: "0755"
-      failed_when: "'127.0.0.1:8427' not in check_script.content | b64decode"
-
-    - name: Check that the check passes with the plain HTTP vmauth
-      ansible.builtin.command: "{{ probe_dir }}/check.sh"
-      register: plain_probe
-      changed_when: false
-      failed_when: false
-      until: plain_probe.rc == 0
-      retries: 10
-      delay: 1
-
-    - name: Stop the plain HTTP vmauth
-      ansible.builtin.command: docker rm -f vmauth-plain
+    - name: Start the local VictoriaLogs again
+      ansible.builtin.command: docker start victorialogs
       changed_when: true
 
-    - name: Check that the check fails without the plain HTTP vmauth
-      ansible.builtin.command: "{{ probe_dir }}/check.sh"
-      register: stopped_probe
-      changed_when: false
-      failed_when: stopped_probe.rc == 0
-
-    - name: Stop when the check failed with the plain HTTP vmauth
-      ansible.builtin.assert:
-        that: plain_probe.rc == 0
-        quiet: true
+    - name: Wait for the restarted VictoriaLogs
+      ansible.builtin.uri:
+        url: "{{ node_url }}/health"
+      register: health
+      until: health.status == 200
+      retries: 15
+      delay: 2

@@ -40,7 +40,6 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
-  register: keepalived_apt_result
   when:
     - ansible_facts['os_family'] == 'Debian'
     - keepalived_dpkg_query.stdout | default('') != 'install ok installed'
@@ -60,7 +59,6 @@
   ansible.builtin.package:
     name: keepalived
     state: present
-  register: keepalived_package_result
   when:
     - ansible_facts['os_family'] != 'Debian'
     - keepalived_rpm_query.rc != 0
@@ -107,10 +105,8 @@
   diff: false
   notify: "keepalived : Restart keepalived"
 
-# In check mode the package that the run would install, and so its unit, is not there yet.
 - name: Start keepalived
   ansible.builtin.systemd_service:
     name: keepalived
     state: started
     enabled: true
-  when: not keepalived_install_planned | bool

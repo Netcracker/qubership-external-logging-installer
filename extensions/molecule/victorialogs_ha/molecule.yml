@@ -1,6 +1,6 @@
 ---
-# Deploys playbooks/victorialogs.yml in the ha topology on two nodes that share a virtual IP: containers in bridge mode
-# on vl-ha-1 and a compose stack in the host network on vl-ha-2. VictoriaLogs serves HTTPS with certificates of a test
+# Deploys playbooks/victorialogs.yml in the ha topology on two nodes: containers in bridge mode on vl-ha-1 and a
+# compose stack in the host network on vl-ha-2. VictoriaLogs serves HTTPS with certificates of a test
 # CA that prepare.yml creates, and requires basic authentication.
 # Run from the extensions/ directory: molecule test -s victorialogs_ha
 driver:
@@ -80,23 +80,11 @@ provisioner:
             rules:
               - alert: MoleculeErrors
                 expr: 'level:error | stats count() as errors | filter errors:>100'
-        observability_vip: 172.31.251.250
-        observability_vip_interface: eth0
-        keepalived_vip_prefix: 24
-        keepalived_virtual_router_id: 52
-        keepalived_auth_password: molecule
-        keepalived_check_interval: 1
-        keepalived_check_fall: 1
-        keepalived_check_rise: 1
     host_vars:
       vl-ha-1:
         observability_advertise_address: 172.31.251.11
-        keepalived_priority: 110
-        keepalived_unicast_peers: [172.31.251.12]
       vl-ha-2:
         observability_advertise_address: 172.31.251.12
-        keepalived_priority: 100
-        keepalived_unicast_peers: [172.31.251.11]
         victorialogs_deploy_mode: compose
         observability_container_network_mode: host
 scenario:
