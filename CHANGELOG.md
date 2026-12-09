@@ -47,6 +47,9 @@ All notable changes to this project are documented in this file. The format foll
   its directories and config files.
 - `victorialogs_components` accepts `fluentbit`, in containers and compose mode, to send the logs of a VictoriaLogs
   host to the local VictoriaLogs.
+- `victorialogs_topology` sets how `playbooks/victorialogs.yml` lays out VictoriaLogs: `single`, the default; `ha`, a
+  full copy of the logs on every host of the group; or `cluster`, with storage, insert, and select nodes taken from
+  inventory groups. vmauth routes inserts and queries to the nodes. See `docs/victorialogs.md`.
 - Each GitHub release has the collection archive, `qubership-observability-<version>.tar.gz`, attached. Release tags
   are the bare version, such as `0.29.0`.
 

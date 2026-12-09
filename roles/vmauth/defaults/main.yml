@@ -33,17 +33,30 @@ vmauth_config_dir: >-
 
 # Backend that the default users reach. The default is VictoriaLogs on the same host: its `victorialogs` network
 # alias in bridge mode, and victorialogs_port on the loopback interface in host mode. In the ha topology it is the
-# local node at its advertise address, from the victorialogs_ha_nodes fact of the playbook. Set it when the backend
-# runs elsewhere; the backend credentials, CA, and fallback backends below then default to none, so the VictoriaLogs
-# node password does not go to another service.
+# local node at its advertise address, from the victorialogs_ha_nodes fact of the playbook. In the cluster topology it
+# is the first select node, the local one when there is one, from the victorialogs_select_nodes fact. Set it when the
+# backend runs elsewhere; the backend credentials, CA, fallback backends, and insert nodes below then default to none,
+# so the VictoriaLogs node password does not go to another service.
 vmauth_backend_url: "{{ vmauth_victorialogs_url }}"
 # In host mode, the IPv4 address VictoriaLogs listens on, or loopback when it listens on all addresses.
 vmauth_victorialogs_host: >-
   {{ '127.0.0.1' if victorialogs_listen_address | default('127.0.0.1', true) == '0.0.0.0'
      else victorialogs_listen_address | default('127.0.0.1', true) }}
-# Backends that serve reads when vmauth_backend_url fails: the other nodes of the ha topology. Inserts go only to
-# vmauth_backend_url, because log agents write every record to every node themselves.
+# Backends that serve reads when vmauth_backend_url fails: the other nodes of the ha topology, or the other select nodes
+# of the cluster topology.
 vmauth_backend_fallback_urls: "{{ vmauth_victorialogs_nodes[1:] if vmauth_backend_is_victorialogs | bool else [] }}"
+# How vmauth picks one of vmauth_backend_url and vmauth_backend_fallback_urls: first_available, or least_loaded. The
+# default is least_loaded on a host of a cluster that runs no select node, so that the hosts do not all read from the
+# same node, and first_available elsewhere.
+vmauth_backend_load_balancing_policy: >-
+  {{ 'least_loaded' if vmauth_victorialogs_cluster and not vmauth_victorialogs_select_local else 'first_available' }}
+# Backends of inserts. In the ha topology inserts go only to vmauth_backend_url, because log agents write every record
+# to every node themselves. In the cluster topology they go to the insert nodes, the local one first. vmauth sends the
+# backend credentials to inserts only with this default, so another list gets no VictoriaLogs node password.
+vmauth_insert_backend_urls: "{{ vmauth_victorialogs_insert_urls }}"
+# How vmauth picks one of several vmauth_insert_backend_urls.
+vmauth_insert_load_balancing_policy: >-
+  {{ 'least_loaded' if vmauth_victorialogs_cluster and not vmauth_victorialogs_insert_local else 'first_available' }}
 
 # Basic authentication that vmauth sends to the backend instead of the credentials of the client. With the default
 # vmauth_backend_url it follows victorialogs_http_auth_password. With an empty password vmauth passes the client

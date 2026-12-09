@@ -4,24 +4,63 @@
   gather_facts: true
   become: true
   vars:
-    # fluentbit, when listed in victorialogs_components, sends the host logs to the local VictoriaLogs, and in the ha
-    # topology to every node.
+    # fluentbit, when listed in victorialogs_components, sends the host logs to the local VictoriaLogs, in the ha
+    # topology to every node, and in the cluster topology to one insert node.
     fluentbit_stack: victorialogs
     victorialogs_playbook_topology: "{{ victorialogs_topology | default('single') }}"
     victorialogs_playbook_ha_group: "{{ victorialogs_ha_group | default('victorialogs') }}"
     victorialogs_playbook_ha_hosts: "{{ groups[victorialogs_playbook_ha_group] | default([]) }}"
+    victorialogs_playbook_cluster_groups:
+      storage: "{{ victorialogs_storage_group | default('victorialogs_storage') }}"
+      insert: "{{ victorialogs_insert_group | default('victorialogs_insert') }}"
+      select: "{{ victorialogs_select_group | default('victorialogs_select') }}"
+    victorialogs_playbook_cluster_roles: >-
+      {{ victorialogs_playbook_cluster_groups | dict2items | selectattr('value', 'in', group_names)
+         | map(attribute='key') | list }}
+    # In the cluster topology a host of the storage group alone runs only the storage node. A host of the select group
+    # runs vmalert, and a host of the insert or select group runs vmauth.
+    victorialogs_playbook_components: >-
+      {{ victorialogs_components | default(
+           ['victorialogs', 'vmalert', 'vmauth'] if victorialogs_playbook_topology != 'cluster'
+           else ['victorialogs']
+                + (['vmalert'] if 'select' in victorialogs_playbook_cluster_roles else [])
+                + (['vmauth'] if victorialogs_playbook_cluster_roles | select('in', ['insert', 'select']) | list
+                   | length > 0 else [])) }}
+    # The nodes of each group in victorialogs_playbook_node_groups, which the tasks set. A storage node listens on
+    # victorialogs_storage_port, the other nodes on victorialogs_port. The insert and select nodes come local node
+    # first. The storage nodes keep the inventory order, because an insert node places a stream by its index in the
+    # list, so every insert node needs the same order.
+    victorialogs_playbook_nodes: >-
+      {%- set lists = {} -%}
+      {%- for kind, group in victorialogs_playbook_node_groups.items() -%}
+        {%- set nodes = [] -%}
+        {%- for name in groups[group] | default([]) -%}
+          {%- set host = hostvars[name].observability_advertise_address
+                         | default(hostvars[name].ansible_host | default(name)) -%}
+          {%- set port = hostvars[name].victorialogs_storage_port | default(9491) if kind == 'storage'
+                         else hostvars[name].victorialogs_port
+                              | default(hostvars[name].vlsingle_http_port | default(9428)) -%}
+          {%- set tls = hostvars[name].victorialogs_tls | default(false) | bool -%}
+          {%- set _ = nodes.append({'name': name, 'host': host, 'port': port | int, 'tls': tls,
+                                    'address': host ~ ':' ~ port,
+                                    'url': ('https' if tls else 'http') ~ '://' ~ host ~ ':' ~ port}) -%}
+        {%- endfor -%}
+        {%- set _ = lists.update({kind: nodes if kind == 'storage'
+                                  else nodes | selectattr('name', 'eq', inventory_hostname) | list
+                                       + nodes | rejectattr('name', 'eq', inventory_hostname) | list}) -%}
+      {%- endfor -%}
+      {{ lists }}
   # No collections keyword, as in graylog.yml: roles resolve from roles_path in a checkout and from this collection
   # when run as qubership.observability.victorialogs.
   tasks:
     - name: Check the VictoriaLogs deployment settings
       ansible.builtin.assert:
         that:
-          - victorialogs_playbook_topology in ['single', 'ha']
+          - victorialogs_playbook_topology in ['single', 'ha', 'cluster']
           - victorialogs_deploy_mode | default('containers') in ['containers', 'compose']
           - victorialogs_components | default([]) is sequence
         fail_msg: >-
-          victorialogs_topology must be single or ha, and victorialogs_deploy_mode containers or compose. The cluster
-          topology comes in a later release.
+          victorialogs_topology must be single, ha, or cluster, and victorialogs_deploy_mode containers or compose.
         quiet: true
 
     - name: Check the ha topology settings
@@ -35,28 +74,37 @@
         quiet: true
       when: victorialogs_playbook_topology == 'ha'
 
-    # vmauth, vmalert, and the local Fluent Bit read this fact. The list comes from the inventory, not from facts, so
-    # a run limited to some hosts still configures every node. observability_advertise_address must therefore not
-    # depend on gathered facts.
-    - name: Find the VictoriaLogs nodes of the ha topology, the local one first
+    - name: Check the cluster topology settings
+      ansible.builtin.assert:
+        that:
+          - >-
+            victorialogs_playbook_cluster_groups.values() | select('in', groups) | map('extract', groups) | select
+            | list | length == 3
+          - victorialogs_playbook_cluster_roles | length > 0
+        fail_msg: >-
+          The cluster topology needs at least one host in each of the inventory groups
+          {{ victorialogs_playbook_cluster_groups.values() | join(', ') }}, and this host must belong to one of them.
+        quiet: true
+      when: victorialogs_playbook_topology == 'cluster'
+
+    # vmauth, vmalert, the local Fluent Bit, and the insert and select nodes read these facts. The lists come from the
+    # inventory, not from facts, so a run limited to some hosts still configures every node.
+    # observability_advertise_address must therefore not depend on gathered facts.
+    - name: Find the VictoriaLogs nodes of the ha topology
       ansible.builtin.set_fact:
-        victorialogs_ha_nodes: >-
-          {{ victorialogs_playbook_nodes | selectattr('name', 'eq', inventory_hostname) | list
-             + victorialogs_playbook_nodes | rejectattr('name', 'eq', inventory_hostname) | list }}
+        victorialogs_ha_nodes: "{{ victorialogs_playbook_nodes.ha }}"
       vars:
-        victorialogs_playbook_nodes: >-
-          {%- set nodes = [] -%}
-          {%- for name in victorialogs_playbook_ha_hosts -%}
-            {%- set host = hostvars[name].observability_advertise_address
-                           | default(hostvars[name].ansible_host | default(name)) -%}
-            {%- set port = hostvars[name].victorialogs_port
-                           | default(hostvars[name].vlsingle_http_port | default(9428)) -%}
-            {%- set tls = hostvars[name].victorialogs_tls | default(false) | bool -%}
-            {%- set _ = nodes.append({'name': name, 'host': host, 'port': port | int, 'tls': tls,
-                                      'url': ('https' if tls else 'http') ~ '://' ~ host ~ ':' ~ port}) -%}
-          {%- endfor -%}
-          {{ nodes }}
+        victorialogs_playbook_node_groups: { ha: "{{ victorialogs_playbook_ha_group }}" }
       when: victorialogs_playbook_topology == 'ha'
+
+    - name: Find the VictoriaLogs nodes of the cluster topology
+      ansible.builtin.set_fact:
+        victorialogs_storage_nodes: "{{ victorialogs_playbook_nodes.storage }}"
+        victorialogs_insert_nodes: "{{ victorialogs_playbook_nodes.insert }}"
+        victorialogs_select_nodes: "{{ victorialogs_playbook_nodes.select }}"
+      vars:
+        victorialogs_playbook_node_groups: "{{ victorialogs_playbook_cluster_groups }}"
+      when: victorialogs_playbook_topology == 'cluster'
 
     - name: Prepare the host
       ansible.builtin.include_role:
@@ -69,7 +117,7 @@
     - name: Run the components as containers
       ansible.builtin.include_role:
         name: "{{ victorialogs_component }}"
-      loop: "{{ victorialogs_components | default(['victorialogs', 'vmalert', 'vmauth']) }}"
+      loop: "{{ victorialogs_playbook_components }}"
       loop_control:
         loop_var: victorialogs_component
       when: victorialogs_deploy_mode | default('containers') == 'containers'
@@ -79,5 +127,5 @@
         name: compose_stack
       vars:
         compose_stack_project: victorialogs
-        compose_stack_components: "{{ victorialogs_components | default(['victorialogs', 'vmalert', 'vmauth']) }}"
+        compose_stack_components: "{{ victorialogs_playbook_components }}"
       when: victorialogs_deploy_mode | default('containers') == 'compose'

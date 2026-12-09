@@ -1,0 +1,52 @@
+---
+# A test CA signs one certificate per node, for the node address and its name. host_prepare copies the
+# node certificate from the controller, and VictoriaLogs, vmauth, vmalert, and Fluent Bit trust the CA.
+- name: Create a test CA and the node certificates
+  hosts: localhost
+  gather_facts: false
+  vars:
+    pki_dir: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/pki"
+  tasks:
+    - name: Create the certificate directory
+      ansible.builtin.file:
+        path: "{{ pki_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Create the CA
+      ansible.builtin.command:
+        cmd: >-
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=molecule-ca
+          -keyout {{ pki_dir }}/ca.key -out {{ pki_dir }}/ca.crt
+        creates: "{{ pki_dir }}/ca.crt"
+
+    - name: Create the node certificates
+      ansible.builtin.shell:
+        cmd: |
+          set -e
+          openssl req -new -newkey rsa:2048 -nodes -subj /CN={{ item }} \
+            -keyout {{ pki_dir }}/{{ item }}.key -out {{ pki_dir }}/{{ item }}.csr
+          printf 'subjectAltName=DNS:%s,IP:%s\n' {{ item }} {{ hostvars[item].observability_advertise_address }} \
+            > {{ pki_dir }}/{{ item }}.ext
+          openssl x509 -req -days 2 -in {{ pki_dir }}/{{ item }}.csr -CA {{ pki_dir }}/ca.crt \
+            -CAkey {{ pki_dir }}/ca.key -CAcreateserial -extfile {{ pki_dir }}/{{ item }}.ext \
+            -out {{ pki_dir }}/{{ item }}.crt
+        creates: "{{ pki_dir }}/{{ item }}.crt"
+      loop: "{{ groups['victorialogs'] }}"
+
+- name: Trust the test CA on the nodes
+  hosts: victorialogs
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Create the CA directory
+      ansible.builtin.file:
+        path: /etc/molecule-ca
+        state: directory
+        mode: "0755"
+
+    - name: Copy the CA certificate
+      ansible.builtin.copy:
+        src: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/pki/ca.crt"
+        dest: /etc/molecule-ca/ca.crt
+        mode: "0644"

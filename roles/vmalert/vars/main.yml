@@ -12,10 +12,15 @@ vmalert_container_config_dir: /etc/vmalert
 # The local VictoriaLogs, the default of vmalert_datasource_url. The datasource credentials and CA follow VictoriaLogs
 # only while vmalert_datasource_url is this URL.
 vmalert_victorialogs_url: >-
-  {{ victorialogs_ha_nodes[0].url if victorialogs_ha_nodes | default([]) | length > 0
+  {{ vmalert_victorialogs_nodes[0].url if vmalert_victorialogs_nodes | length > 0
      else 'http://victorialogs:9428' if vmalert_network_mode == 'bridge'
      else 'http://' ~ vmalert_victorialogs_host ~ ':'
           ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+# The VictoriaLogs nodes that answer queries, the local one first, from the facts of the playbook: the ha nodes, or
+# the select nodes of the cluster topology.
+vmalert_victorialogs_nodes: >-
+  {{ victorialogs_select_nodes | default([]) if victorialogs_topology | default('single') == 'cluster'
+     else victorialogs_ha_nodes | default([]) }}
 vmalert_datasource_is_victorialogs: "{{ vmalert_datasource_url == vmalert_victorialogs_url }}"
 
 # The rule directory is mounted, not the file: a mounted file keeps the old content when the file on the host is

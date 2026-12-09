@@ -11,9 +11,14 @@
     container_runtime_networks: ["{{ victorialogs_network }}"]
   when: not victorialogs_host_network
 
-- name: Run the VictoriaLogs container
+# A host of a cluster runs a storage node, an insert and select node, or both.
+- name: Run the VictoriaLogs containers
   ansible.builtin.include_role:
     name: container_runtime
     tasks_from: run_container
   vars:
-    container_runtime_container: "{{ victorialogs_container }}"
+    container_runtime_container: "{{ victorialogs_container_item }}"
+  loop: "{{ victorialogs_containers }}"
+  loop_control:
+    loop_var: victorialogs_container_item
+    label: "{{ victorialogs_container_item.name }}"

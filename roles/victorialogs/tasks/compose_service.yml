@@ -6,4 +6,4 @@
 - name: Add VictoriaLogs to the compose services
   # The compose_service contract appends to compose_stack_services, the list that compose_stack owns.
   ansible.builtin.set_fact:  # noqa: var-naming[no-role-prefix]
-    compose_stack_services: "{{ compose_stack_services + [victorialogs_container] }}"
+    compose_stack_services: "{{ compose_stack_services + victorialogs_containers }}"

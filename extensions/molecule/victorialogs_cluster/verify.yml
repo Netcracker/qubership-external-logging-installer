@@ -1,0 +1,214 @@
+---
+- name: Verify
+  hosts: victorialogs
+  gather_facts: false
+  become: true
+  vars:
+    front_url: "https://{{ observability_advertise_address }}:9428"
+    storage_url: "https://{{ observability_advertise_address }}:9491"
+    vmauth_url: "https://{{ observability_advertise_address }}:8427"
+    ca: /etc/molecule-ca/ca.crt
+    markers: [fluentbit-vlc-2]
+    # VictoriaLogs ignores a JSON lines body without a JSON content type.
+    json_lines: { Content-Type: application/stream+json }
+  tasks:
+    # vlc-1 is in the storage and insert groups and keeps the default victorialogs_components: no vmalert.
+    - name: List the containers on vlc-1
+      ansible.builtin.command:
+        argv: [docker, ps, --format, "{% raw %}{{.Names}}{% endraw %}"]
+      register: containers
+      changed_when: false
+      when: inventory_hostname == 'vlc-1'
+
+    - name: Check that vlc-1 runs the default components of a storage and insert host
+      ansible.builtin.assert:
+        that:
+          - containers.stdout_lines | sort == ['victorialogs', 'victorialogs-storage', 'vmauth']
+        fail_msg: "vlc-1 runs {{ containers.stdout_lines | sort }}"
+        quiet: true
+      when: inventory_hostname == 'vlc-1'
+
+    - name: Check the health endpoints of both nodes without credentials
+      ansible.builtin.uri:
+        url: "{{ item }}/health"
+        ca_path: "{{ ca }}"
+      register: health
+      until: health.status == 200
+      retries: 15
+      delay: 2
+      loop: ["{{ front_url }}", "{{ storage_url }}"]
+
+    - name: Check that both nodes reject queries without credentials
+      ansible.builtin.uri:
+        url: "{{ item }}/select/logsql/query?query=*&limit=1"
+        ca_path: "{{ ca }}"
+        status_code: 401
+      loop: ["{{ front_url }}", "{{ storage_url }}"]
+
+    # Fluent Bit on vlc-2, which runs no insert node, writes to the insert node on vlc-1. vmauth on both hosts reads
+    # from the select node.
+    - name: Find the record of Fluent Bit through vmauth
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query={{ item | urlencode }}&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: vmauth_records
+      until: vmauth_records.status == 200 and vmauth_records.content | trim | length > 0
+      retries: 30
+      delay: 2
+      loop: "{{ markers }}"
+
+    # The insert node spreads the streams over the storage nodes, so with 20 streams each storage node gets some.
+    - name: Send records of 20 streams through vmauth
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/insert/jsonline?_stream_fields=stream"
+        method: POST
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        headers: "{{ json_lines }}"
+        body: |
+          {% for i in range(20) %}{"_msg": "spread-{{ inventory_hostname }}", "stream": "s{{ i }}"}
+          {% endfor %}
+      when: inventory_hostname == 'vlc-1'
+
+    - name: Find some of the records on each storage node
+      ansible.builtin.uri:
+        url: "{{ storage_url }}/select/logsql/query?query={{ 'spread-vlc-1' | urlencode }}&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: victorialogs
+        url_password: "{{ victorialogs_http_auth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: storage_records
+      until: storage_records.status == 200 and storage_records.content | trim | length > 0
+      retries: 15
+      delay: 2
+
+    - name: Check that the insert node on vlc-1 rejects queries
+      ansible.builtin.uri:
+        url: "{{ front_url }}/select/logsql/query?query=*&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: victorialogs
+        url_password: "{{ victorialogs_http_auth_password }}"
+        force_basic_auth: true
+        status_code: 400
+      when: inventory_hostname == 'vlc-1'
+
+    - name: Check that the select node on vlc-2 rejects inserts
+      ansible.builtin.uri:
+        url: "{{ front_url }}/insert/jsonline"
+        method: POST
+        ca_path: "{{ ca }}"
+        url_username: victorialogs
+        url_password: "{{ victorialogs_http_auth_password }}"
+        force_basic_auth: true
+        headers: "{{ json_lines }}"
+        body: '{"_msg": "rejected"}'
+        status_code: 400
+      when: inventory_hostname == 'vlc-2'
+
+    # Either storage node would also evaluate the rules, but would see only its own logs.
+    - name: Read the vmalert arguments on vlc-2
+      ansible.builtin.command:
+        argv: [docker, inspect, --format, "{% raw %}{{json .Args}}{% endraw %}", vmalert]
+      register: vmalert_args
+      changed_when: false
+      when: inventory_hostname == 'vlc-2'
+
+    - name: Check that vmalert queries the select node, not a storage node
+      ansible.builtin.assert:
+        that:
+          - >-
+            vmalert_args.stdout | from_json | select('match', '^-datasource[.]url=https://[^/]+:9428/?$')
+            | list | length == 1
+        fail_msg: "vmalert runs with {{ vmalert_args.stdout }}"
+        quiet: true
+      when: inventory_hostname == 'vlc-2'
+
+    - name: Read the vmalert rules on vlc-2
+      ansible.builtin.command: docker exec vmauth wget -qO- http://127.0.0.1:8880/api/v1/rules
+      register: rules
+      changed_when: false
+      # The rule must finish an evaluation without an error, which needs the datasource credentials and the CA.
+      until: >-
+        rules.rc == 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten | length > 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten
+            | rejectattr('lastError', 'eq', '') | list | length == 0
+        and (rules.stdout | from_json).data.groups | map(attribute='rules') | flatten
+            | map(attribute='lastEvaluation') | select('match', '^0001-') | list | length == 0
+      retries: 30
+      delay: 2
+      when: inventory_hostname == 'vlc-2'
+
+    # Without a storage node, the insert node writes to the other one, and the select node fails the queries, because
+    # victorialogs_allow_partial_response is false.
+    - name: Stop the storage node on vlc-1
+      ansible.builtin.command: docker stop -t 30 victorialogs-storage
+      changed_when: true
+      when: inventory_hostname == 'vlc-1'
+
+    - name: Send a record through vmauth on vlc-2 while a storage node is down
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/insert/jsonline"
+        method: POST
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        headers: "{{ json_lines }}"
+        body: '{"_msg": "degraded"}'
+      when: inventory_hostname == 'vlc-2'
+
+    - name: Check that the select node fails queries while a storage node is down
+      ansible.builtin.uri:
+        url: "{{ front_url }}/select/logsql/query?query=*&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: victorialogs
+        url_password: "{{ victorialogs_http_auth_password }}"
+        force_basic_auth: true
+        status_code: 502
+      register: degraded_query
+      until: degraded_query.status == 502
+      retries: 10
+      delay: 2
+      when: inventory_hostname == 'vlc-2'
+
+    # The record must be on the storage node that stayed up before the other one returns.
+    - name: Find the record on the storage node of vlc-2 while the other one is down
+      ansible.builtin.uri:
+        url: "{{ storage_url }}/select/logsql/query?query=degraded&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: victorialogs
+        url_password: "{{ victorialogs_http_auth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: surviving_record
+      until: surviving_record.status == 200 and surviving_record.content | trim | length > 0
+      retries: 15
+      delay: 2
+      when: inventory_hostname == 'vlc-2'
+
+    - name: Start the storage node on vlc-1 again
+      ansible.builtin.command: docker start victorialogs-storage
+      changed_when: true
+      when: inventory_hostname == 'vlc-1'
+
+    - name: Find the record that was sent while a storage node was down
+      ansible.builtin.uri:
+        url: "{{ vmauth_url }}/select/logsql/query?query=degraded&limit=1"
+        ca_path: "{{ ca }}"
+        url_username: admin
+        url_password: "{{ vmauth_password }}"
+        force_basic_auth: true
+        return_content: true
+      register: degraded_record
+      until: degraded_record.status == 200 and degraded_record.content | trim | length > 0
+      retries: 15
+      delay: 2
+      when: inventory_hostname == 'vlc-2'

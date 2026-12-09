@@ -29,7 +29,7 @@ vmalert_config_dir: >-
 
 # Datasource that the rules query. The default is VictoriaLogs on the same host, as for vmauth_backend_url. In the ha
 # topology each node runs vmalert against its own VictoriaLogs, so Alertmanager gets every alert from each node and
-# removes the duplicates.
+# removes the duplicates. In the cluster topology each select node runs vmalert against itself, with the same result.
 vmalert_datasource_url: "{{ vmalert_victorialogs_url }}"
 # In host mode, the IPv4 address VictoriaLogs listens on, or loopback when it listens on all addresses.
 vmalert_victorialogs_host: >-
