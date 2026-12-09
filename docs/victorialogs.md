@@ -551,6 +551,7 @@ node that is not up yet: their select nodes would then fail queries with 502. Ru
 `--limit <new-host>`, and check from each insert and select host that it answers with the node credentials:
 
 ```bash
+# With the default user and port; without victorialogs_tls, use http:// and drop --cacert
 curl --fail -sS -u victorialogs --cacert <ca> https://<new-host>:9491/select/logsql/query -d 'query=*' -d limit=1
 ```
 
