@@ -1,0 +1,174 @@
+---
+# Checks the auth.yml that the vmauth role renders with SSO off and on. Run it from the repository root.
+- name: Test the vmauth SSO config
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  # Play files rank below task vars, so the cases below override these defaults as an inventory would. include_vars
+  # ranks above task vars, so a case must not set a variable from vars/main.yml.
+  vars_files:
+    - ../../roles/vmauth/defaults/main.yml
+  vars:
+    auth_yml: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../../roles/vmauth/templates/auth.yml.j2') | from_yaml }}"
+  tasks:
+    - name: Read the vmauth role variables
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../roles/vmauth/vars/main.yml"
+
+    - name: Check that SSO off leaves vmauth_config as it is
+      ansible.builtin.assert:
+        that:
+          - auth_yml == vmauth_config
+          - vmauth_sso_env == {}
+          - vmauth_container.env == 'EXAMPLE=preserve-me'
+        quiet: true
+      vars:
+        vmauth_password: admin-password
+        vmauth_env: EXAMPLE=preserve-me
+        vmauth_sso_ca_file: /etc/pki/keycloak-ca.crt
+
+    - name: Check the config with SSO on
+      ansible.builtin.assert:
+        that:
+          - sso | length == 1
+          - sso[0].src_host == '.*'
+          - sso[0].oidc.issuer == 'https://keycloak.example.test/realms/logs'
+          - sso[0].oidc.client_id == case.client
+          - sso[0].oidc.client_secret == 'client-secret'
+          - sso[0].oidc.cookie_secret == 'cookie-secret-0123456789'
+          - sso[0].oidc.session_duration == '1h'
+          - not sso[0].oidc.insecure
+          - users | length == 2
+          - users[0].username == 'admin'
+          - users[0].password == 'admin-password'
+          - users[1].name == 'sso'
+          - users[1].jwt.oidc.issuer == 'https://keycloak.example.test/realms/logs'
+          - "users[1].jwt.match_claims == {'iss': 'https://keycloak\\.example\\.test/realms/logs', 'aud': case.claim, 'azp': case.claim}"
+          - "users[1].jwt.default_vm_access_claim == {'logs_account_id': 0, 'logs_project_id': 0}"
+          - "'url_prefix' not in users[1] and 'headers' not in users[1] and 'tls_ca_file' not in users[1]"
+          - >-
+            users[1].url_map == [{'src_paths': ['', '/select/.*'], 'headers': ['Cookie:', 'Authorization:'],
+                                  'url_prefix': [case.backend], 'load_balancing_policy': 'first_available'}]
+          - users[0].url_prefix == case.backend
+          - "vmauth_sso_env == ({'SSL_CERT_DIR': '/etc/vmauth/sso-ca:/etc/ssl/certs:/etc/pki/tls/certs'} if case.ca | length > 0 else {})"
+          - "vmauth_container.env == vmauth_sso_env | combine({'HTTPS_PROXY': 'http://proxy.example.test:3128'})"
+        quiet: true
+      vars:
+        vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
+        vmauth_sso_client_id: "{{ case.client }}"
+        vmauth_sso_client_secret: client-secret
+        vmauth_sso_cookie_secret: cookie-secret-0123456789
+        vmauth_password: admin-password
+        vmauth_tls: "{{ case.tls }}"
+        vmauth_sso_ca_file: "{{ case.ca }}"
+        observability_container_network_mode: "{{ case.mode }}"
+        vmauth_env:
+          HTTPS_PROXY: http://proxy.example.test:3128
+        sso: "{{ auth_yml.sso }}"
+        users: "{{ auth_yml.users }}"
+      loop:
+        - { tls: true, ca: "", client: victorialogs, claim: victorialogs, mode: bridge, backend: http://victorialogs:9428 }
+        - { tls: false, ca: /etc/pki/keycloak-ca.crt, client: logs.ui, claim: 'logs\.ui', mode: host, backend: http://127.0.0.1:9428 }
+      loop_control:
+        loop_var: case
+
+    - name: Check that the SSO user follows the backend credentials, fallback backends, and CA of the ha topology
+      ansible.builtin.assert:
+        that:
+          - "auth_yml.users[0] == {'username': 'admin', 'password': 'admin-password'} | combine(vmauth_backend_route)"
+          - auth_yml.users[1].name == 'sso'
+          - auth_yml.users[1].tls_ca_file == '/etc/vmauth/backend-ca.crt'
+          - >-
+            auth_yml.users[1].url_map == [{'src_paths': ['', '/select/.*'],
+              'url_prefix': ['http://10.0.0.1:9428', 'http://10.0.0.2:9428'],
+              'load_balancing_policy': 'first_available',
+              'headers': ['Cookie:', 'Authorization: Basic ' ~ 'victorialogs:vl-password' | b64encode]}]
+        fail_msg: "Rendered SSO user: {{ auth_yml.users[1] | default('none') | to_json }}"
+        quiet: true
+      vars:
+        vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
+        vmauth_sso_client_id: victorialogs
+        vmauth_password: admin-password
+        victorialogs_ha_nodes: [{ url: "http://10.0.0.1:9428" }, { url: "http://10.0.0.2:9428" }]
+        victorialogs_http_auth_password: vl-password
+        victorialogs_tls_ca_file: /etc/pki/victorialogs-ca.crt
+
+    - name: Check that SSO on keeps a list of backends flat
+      ansible.builtin.assert:
+        that:
+          - "auth_yml.users[0].url_prefix == ['http://10.0.0.1:9428', 'http://10.0.0.2:9428']"
+          - "auth_yml.users[1].url_map[0].url_prefix == ['http://10.0.0.1:9428', 'http://10.0.0.2:9428']"
+        fail_msg: "Rendered users: {{ auth_yml.users | to_json }}"
+        quiet: true
+      vars:
+        vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
+        vmauth_sso_client_id: victorialogs
+        vmauth_password: admin-password
+        vmauth_backend_url: [http://10.0.0.1:9428, http://10.0.0.2:9428]
+
+    - name: Check that the SSO overrides reach the config
+      ansible.builtin.assert:
+        that:
+          - auth_yml.sso[0].oidc.insecure
+          - auth_yml.sso[0].src_host == 'logs\.example\.test:8427'
+          - auth_yml.sso[0].oidc.session_duration == '8h'
+          - "vmauth_container.env == {'SSL_CERT_DIR': '/etc/vmauth/sso-ca:/opt/certs'}"
+        quiet: true
+      vars:
+        vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
+        vmauth_sso_client_id: victorialogs
+        vmauth_password: admin-password
+        vmauth_tls: false
+        vmauth_sso_insecure: true
+        vmauth_sso_src_host: 'logs\.example\.test:8427'
+        vmauth_sso_session_duration: 8h
+        vmauth_sso_ca_file: /etc/pki/keycloak-ca.crt
+        vmauth_env:
+          SSL_CERT_DIR: /etc/vmauth/sso-ca:/opt/certs
+
+    - name: Check that SSO on accepts an explicit null sso list and keeps the users and unauthorized_user
+      ansible.builtin.assert:
+        that:
+          - auth_yml.sso | length == 1
+          - auth_yml.users | length == 3
+          - auth_yml.users[:2] == vmauth_config.users
+          - auth_yml.users[2].name == 'sso'
+          - auth_yml.unauthorized_user == vmauth_config.unauthorized_user
+        quiet: true
+      vars:
+        vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
+        vmauth_sso_client_id: victorialogs
+        vmauth_config:
+          sso: null
+          users:
+            - username: ingest
+              password: ingest-password
+              url_prefix: http://victorialogs:9428
+              max_concurrent_requests: 64
+            - username: query
+              password: query-password
+              url_prefix: http://victorialogs:9428
+              max_concurrent_requests: 16
+          unauthorized_user:
+            url_prefix: http://victorialogs:9428/health
+
+    - name: Check that SSO on works without a users list
+      ansible.builtin.assert:
+        that:
+          - auth_yml.users | length == 1
+          - auth_yml.users[0].name == 'sso'
+          - auth_yml.unauthorized_user == vmauth_config.unauthorized_user
+        quiet: true
+      vars:
+        vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
+        vmauth_sso_client_id: victorialogs
+        vmauth_config:
+          unauthorized_user:
+            url_prefix: http://victorialogs:9428/health

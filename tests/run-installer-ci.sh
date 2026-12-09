@@ -141,6 +141,9 @@ ansible-playbook -i localhost, "${root}/tests/raw_artifacts_origin/test.yml"
 echo "==> Test the processing rule request renderer"
 ansible-playbook -i localhost, "${root}/tests/graylog_processing_rule/test.yml"
 
+echo "==> Test the vmauth SSO config"
+ansible-playbook -i localhost, "${root}/tests/vmauth_sso/test.yml"
+
 # Runs a command and keeps its output in run_output. On failure, prints the output with the secret in $1 replaced,
 # so the failing task shows, and returns the command's exit status.
 run_redacted() {

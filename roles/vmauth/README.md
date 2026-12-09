@@ -29,6 +29,15 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_username` | `admin` | Username of the default user. |
 | `vmauth_password` | required | Password of the default user. Keep it in a vault. |
 | `vmauth_config` | one user | The whole `auth.yml`, see [the vmauth documentation](https://docs.victoriametrics.com/victoriametrics/vmauth/). Every user with a `username` needs a nonempty `password`; users with `bearer_token` or `jwt` need none. |
+| `vmauth_sso_enabled` | `false` | Log users in through an OpenID Connect provider, such as Keycloak. See [Single sign-on](#single-sign-on). |
+| `vmauth_sso_issuer` | required with SSO | Issuer URL of the provider, such as `https://keycloak.example.com/realms/<realm>`. It must equal the `iss` claim of the tokens. An `http://` issuer sends the provider metadata and keys in plain text, so use it only for isolated development. |
+| `vmauth_sso_client_id` | required with SSO | Client of the provider. vmauth accepts only tokens whose `aud` claim contains this client and whose `azp` claim is it. |
+| `vmauth_sso_client_secret` | required with SSO | Secret of the client. Keep it in a vault. |
+| `vmauth_sso_cookie_secret` | required with SSO | 16 or more characters that vmauth signs the CSRF cookie of a login with. Generate it with `openssl rand -base64 32` and keep it in a vault. |
+| `vmauth_sso_src_host` | `.*` | Regular expression for the whole `Host` header, port included, of the requests that get the SSO login page, such as `logs\.example\.com:8427`. |
+| `vmauth_sso_session_duration` | `1h` | Longest session, as a Go duration such as `90m` or `8h`, with no `d` for days. A session also ends when the ID token expires. A value under `1s`, such as `0s`, sets no limit of its own. |
+| `vmauth_sso_insecure` | `false` | `true` makes vmauth send an `http://` redirect URI and set the login cookies without the `Secure` flag, so the browser gets the ID token over HTTP. Set `true` only when users open vmauth over HTTP without a TLS proxy in front. |
+| `vmauth_sso_ca_file` | `""` | PEM CA certificate on the host for a provider with a private CA. vmauth trusts it in addition to the CAs in its image. |
 | `vmauth_max_concurrent_requests` | `1000` | Concurrent requests for all users. |
 | `vmauth_max_concurrent_per_user_requests` | 8 per CPU | Concurrent requests per user. Keep it at or above `victorialogs_max_concurrent_inserts`. |
 | `vmauth_max_queue_duration` | `60s` | How long a request waits for a slot in vmauth. Keep it above `victorialogs_insert_max_queue_duration`. The wait for the backend's response is a separate limit, `-responseTimeout`, 5 minutes by default; set it in `vmauth_extra_args` when VictoriaLogs can queue requests longer. |
@@ -36,7 +45,7 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_tls` | `true` when `observability_tls_cert_source` is not `none` | Serve HTTPS. |
 | `vmauth_tls_cert_file`, `vmauth_tls_key_file` | the `host_prepare` certificate | Certificate and key on the host. See [Certificate copies](#certificate-copies). |
 | `vmauth_extra_args` | `[]` | More command-line flags. |
-| `vmauth_env` | `{}` | Container environment. |
+| `vmauth_env` | `{}` | Container environment, as a mapping. A `key=value` string works only without Compose, and not when SSO is on with `vmauth_sso_ca_file`. |
 
 The role writes `auth.yml` with mode `0640`. The container carries the file's checksum in a label, so a changed file
 recreates vmauth, also on a later run when the run that changed it failed earlier.
@@ -68,6 +77,81 @@ Without backend credentials and fallback backends, `vmauth_backend_route` is `ur
 Otherwise it is a `url_map`: `/insert/` paths go to `vmauth_backend_url`, and other paths to the first backend of
 `vmauth_backend_url` and `vmauth_backend_fallback_urls` that answers. The backend credentials sit in each `url_map`
 entry as an `Authorization` header, because vmauth passes the client header on over the `headers` of a user.
+
+## Single sign-on
+
+SSO needs vmauth v1.154.0 or later: v1.153.0 added SSO, and v1.154.0 fixed a race that failed logins with `Invalid
+state parameter`. With `vmauth_sso_enabled: true`, a GET or HEAD request without credentials whose
+`Host` matches `vmauth_sso_src_host` gets a vmauth login page with status 401, and the page sends the user to the
+provider. Such requests no longer reach an `unauthorized_user` in `vmauth_config`, and a browser no longer shows a
+password prompt for the default user. Other requests without credentials reach a configured `unauthorized_user`
+route or get a 401 with a Basic authentication challenge. Log agents and other clients that send credentials with
+each request work as before.
+
+After the login, vmauth keeps the provider's ID token in the `_vmauth_sso` cookie and passes the user's requests to
+`vmauth_backend_url`, or to the first fallback backend that answers, with the backend credentials and the CA of
+`vmauth_backend_route`. An SSO user reaches only the start page `/` and the `/select/` paths, which hold the UI and the
+queries; vmauth answers other paths with an error. A browser sends the session cookie with a form that a page of the
+same site submits, so the ingestion and deletion paths stay closed to it, and log agents keep using their own users.
+Every SSO user can query every tenant: a request picks the tenant with the `AccountID` and `ProjectID` headers. vmauth
+checks that a token comes from the provider and was issued to the client, not whether it is an ID token or an access
+token.
+
+vmauth sends the client secret to the token endpoint in the request body, as `client_secret_post`. Keycloak accepts
+it; with another provider, register the client for that method.
+
+A session lasts `vmauth_sso_session_duration`, or less when the ID token expires sooner; with Keycloak defaults, the ID
+token expires after 5 minutes. A value under `1s`, such as `0s`, sets no limit of its own, so the session lasts as long
+as the ID token. Browsers send the cookie to every port of the host, so give vmauth a hostname of its own and serve it
+over HTTPS.
+
+The role adds two entries to `vmauth_config`, so the users already there, such as the one that log agents use, keep
+working:
+
+- an `sso` entry with the issuer, the client, the two secrets, the session duration, and `insecure` from
+  `vmauth_sso_insecure`. vmauth builds the redirect URI from `insecure` and the `Host` header of the request, so a
+  proxy in front of vmauth must pass the original `Host` header;
+- a user named `sso` with a `jwt` section. vmauth checks the `aud` claim only when a login completes. On later requests
+  it checks only the expiry, the issuer, and the signature of the token, whether the token comes in the `Authorization`
+  header or in the `_vmauth_sso` cookie. The user's `match_claims` therefore requires `vmauth_sso_client_id` in `aud`
+  and in `azp`. Keycloak adds a client to the `aud` of the tokens that other clients get once the user has a role of
+  that client, and `azp` names the client that got the token. `match_claims` also requires `vmauth_sso_issuer` in `iss`,
+  so the tokens of another provider reach the JWT users in `vmauth_config` instead of being rejected by this user. The
+  user's `default_vm_access_claim` lets in tokens without a `vm_access` claim, which Keycloak does not send. It sets no
+  tenant, because the `url_prefix` of the user's route has no tenant placeholders. The user's empty `Cookie` header
+  keeps the session cookie out of the requests to the backend. Its `Authorization` header carries the backend
+  credentials or, without them, is empty, so the bearer token does not reach the backend either.
+
+Before vmauth starts, the role reads `<issuer>/.well-known/openid-configuration` from the host. It stops when the
+document is unreadable, comes from another host or port after redirects, or names an issuer other than
+`vmauth_sso_issuer`, because vmauth would then load no provider keys and every login would fail. vmauth follows
+redirects only within the host and port of the issuer, so a TLS proxy must not redirect the discovery request elsewhere.
+For an HTTPS issuer, it also stops when the document comes over HTTP or names an `authorization_endpoint`,
+`token_endpoint`, or `jwks_uri` that is not HTTPS; behind a TLS proxy, make the provider publish its public HTTPS URL,
+as the proxy settings of Keycloak do. When the host needs a proxy, set `https_proxy` in the `environment` of the play
+for this check, and set `HTTPS_PROXY` and `NO_PROXY` in `vmauth_env` for vmauth, which reaches the provider from its
+container. vmauth fetches the provider keys when it starts, then every 5 minutes. When the first fetch fails, SSO logins
+fail and vmauth retries every 10 seconds until a fetch succeeds. When a later fetch fails, vmauth keeps the keys it has
+and retries every 10 seconds.
+
+For a provider whose certificate comes from a private CA, set `vmauth_sso_ca_file` to the PEM CA file on the host. The
+role copies it to `<vmauth_config_dir>/sso-ca/` and sets `SSL_CERT_DIR` for the container to that directory,
+`/etc/ssl/certs`, and `/etc/pki/tls/certs`, so vmauth trusts this CA and the CAs that the image keeps there. The CA
+applies to the whole process, so the HTTPS backends in `vmauth_config` trust it too; give a route its own trust roots
+with `tls_ca_file`. A changed CA file recreates the container. An image that sets `SSL_CERT_DIR` itself loses its value;
+add that value and `/etc/vmauth/sso-ca` to `SSL_CERT_DIR` in `vmauth_env`, which replaces the one that the role sets.
+
+To see why vmauth rejects a token, add `-logInvalidAuthTokens` to `vmauth_extra_args`. vmauth then writes the whole
+credentials of rejected requests, Basic credentials included, to its log and to the body of the 401 response, so use
+it only in an isolated test environment.
+
+vmauth does not start when two JWT users have the same `match_claims`, so do not add a user with the claims of the `sso`
+user to `vmauth_config`. vmauth tries the JWT users with more claims first, so a JWT user in `vmauth_config` whose
+`match_claims` also match the tokens of `vmauth_sso_client_id`, such as one that checks only `iss`, no longer gets those
+tokens; give such a user a client of its own. To change what the
+role generates, such as the scopes, set `vmauth_sso_enabled: false` and write the `sso` section and the users in
+`vmauth_config` yourself. See
+[the vmauth SSO documentation](https://docs.victoriametrics.com/victoriametrics/vmauth/#single-sign-on-sso).
 
 ## Old variable names
 

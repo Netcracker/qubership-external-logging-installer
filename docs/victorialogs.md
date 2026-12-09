@@ -420,6 +420,50 @@ the old containers:
 - With Docker CE on Ubuntu, `compose_stack_install: true` installs `docker-compose-plugin` from the Docker repository
   instead of `docker-compose-v2`, which can pull in the conflicting `docker.io` package.
 
+## Single sign-on
+
+vmauth can log users in to the UI through Keycloak or another OpenID Connect provider. Log agents still log in with
+the password of the default user.
+
+1. In the realm, create a client with client authentication on and the standard flow enabled.
+2. Add `https://<vmauth host>:8427/_vmauth/sso/callback` to the valid redirect URIs of the client. The host and port
+   are those that users open, such as those of a TLS proxy in front of vmauth. Behind a TLS proxy, use the `https`
+   URL that the browser opens, and have the proxy pass the original `Host` header. When users open vmauth over HTTP
+   with no proxy in front, set `vmauth_sso_insecure: true` and use the `http` URL; the browser then gets the ID token
+   over HTTP. Add one URI for each address that users open, such as a DNS name and an IP address.
+3. In the advanced settings of the client, set the Access Token Lifespan to the session length you want, such as 1
+   hour; the realm default is 5 minutes. A session ends when the ID token expires, and Keycloak issues no ID token
+   that outlives the user's Keycloak session, so SSO Session Max of the realm and Client Session Max of the client
+   must be at least as long.
+4. Set the SSO variables for the `victorialogs` hosts:
+
+   ```yaml
+   vmauth_sso_enabled: true
+   vmauth_sso_issuer: https://keycloak.example.com/realms/logs
+   vmauth_sso_client_id: victorialogs
+   vmauth_sso_client_secret: "{{ vault_vmauth_sso_client_secret }}"
+   vmauth_sso_cookie_secret: "{{ vault_vmauth_sso_cookie_secret }}"
+   # Only for a Keycloak certificate from a private CA.
+   vmauth_sso_ca_file: /etc/pki/keycloak-ca.crt
+   ```
+
+   Generate the cookie secret with `openssl rand -base64 32`. Behind a load balancer, the login can start on one vmauth
+   and return to another, so give every host behind it the same cookie secret, such as one group variable from the
+   vault; with different secrets, the login fails with `Invalid CSRF Cookie`. `vmauth_sso_issuer` must equal the `iss`
+   claim that Keycloak puts in tokens for browser logins, which Keycloak builds from its hostname setting. The role
+   stops when the issuer that Keycloak publishes differs. vmauth accepts an ID token only when its `iss` claim equals
+   the issuer, its `aud` claim contains the client, and its `azp` claim is the client. Keycloak sets all three; with
+   another provider, check that its ID tokens carry `azp`.
+
+5. Run the playbook. Open `/select/vmui/` at the scheme, host, and port of the redirect URI from step 2, such as
+   `https://<vmauth host>:8427/select/vmui/`, and select **Login with SSO**.
+
+Every user that the realm lets log in to the client gets the UI, with no roles or groups checked. A session lasts
+`vmauth_sso_session_duration`, 1 hour by default, or less when the ID token expires sooner; a value under `1s`, such as
+`0s`, leaves the session to the ID token. Then the UI shows the login page again. vmauth has no logout. The
+[vmauth role](../roles/vmauth/README.md#single-sign-on) describes what the role generates, how it changes requests
+without credentials, and how vmauth handles provider outages.
+
 ## Upgrading from the VictoriaLogs playbooks
 
 See [the migration guide](migration.md#victorialogs-playbooks).

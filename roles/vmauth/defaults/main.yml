@@ -68,6 +68,31 @@ vmauth_config:
   users:
     - "{{ {'username': vmauth_username, 'password': vmauth_password} | combine(vmauth_backend_route) }}"
 
+# Single sign-on through an OpenID Connect provider, such as Keycloak. When it is on, the role adds an `sso` section and
+# a user for browser sessions to vmauth_config. That user reaches the UI and queries of vmauth_backend_url, and the
+# users already in vmauth_config keep working.
+vmauth_sso_enabled: false
+# Issuer URL of the provider, such as https://keycloak.example.com/realms/<realm>. vmauth compares it with the iss claim
+# character for character.
+vmauth_sso_issuer: ""
+# Client of the provider. vmauth accepts only tokens whose aud claim contains this client and whose azp claim is it.
+vmauth_sso_client_id: ""
+# Keep both secrets in a vault. The cookie secret needs 16 or more characters; vmauth signs the CSRF cookie of a login
+# with it.
+vmauth_sso_client_secret: ""
+vmauth_sso_cookie_secret: ""
+# Regular expression for the whole Host header, port included, of the requests that get the SSO login page, such as
+# logs\.example\.com:8427.
+vmauth_sso_src_host: ".*"
+# Longest session. A session also ends when the ID token expires, after the Access Token Lifespan in Keycloak.
+vmauth_sso_session_duration: 1h
+# true makes vmauth send an http:// redirect URI to the provider and set the login cookies without the Secure flag,
+# which a browser needs over HTTP. The browser then gets the ID token over HTTP, so set it only when users open vmauth
+# over HTTP without a TLS proxy in front.
+vmauth_sso_insecure: false
+# PEM CA certificate on the host for a provider with a private CA. vmauth trusts it in addition to the CAs in its image.
+vmauth_sso_ca_file: ""
+
 # Concurrency limits. vmauth_max_queue_duration must stay above victorialogs_insert_max_queue_duration, or vmauth
 # gives up on requests that VictoriaLogs still holds in its queue. The per-user default is twice the VictoriaLogs
 # default of 4 inserts per CPU.
