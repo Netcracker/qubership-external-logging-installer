@@ -70,7 +70,10 @@
   changed_when: false
   failed_when: false
   check_mode: false
-  when: victorialogs_cluster
+  # A storage-only host can give its storage node this name. The storage node then replaces the old container.
+  when:
+    - victorialogs_cluster
+    - victorialogs_container_name != victorialogs_storage_container_name
 
 - name: Stop when a VictoriaLogs container of the single or ha topology still runs
   ansible.builtin.fail:

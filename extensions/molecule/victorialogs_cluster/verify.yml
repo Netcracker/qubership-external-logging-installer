@@ -112,6 +112,24 @@
         status_code: 400
       when: inventory_hostname == 'vlc-2'
 
+    # Either storage node would also evaluate the rules, but would see only its own logs.
+    - name: Read the vmalert arguments on vlc-2
+      ansible.builtin.command:
+        argv: [docker, inspect, --format, "{% raw %}{{json .Args}}{% endraw %}", vmalert]
+      register: vmalert_args
+      changed_when: false
+      when: inventory_hostname == 'vlc-2'
+
+    - name: Check that vmalert queries the select node, not a storage node
+      ansible.builtin.assert:
+        that:
+          - >-
+            vmalert_args.stdout | from_json | select('match', '^-datasource[.]url=https://[^/]+:9428/?$')
+            | list | length == 1
+        fail_msg: "vmalert runs with {{ vmalert_args.stdout }}"
+        quiet: true
+      when: inventory_hostname == 'vlc-2'
+
     - name: Read the vmalert rules on vlc-2
       ansible.builtin.command: docker exec vmauth wget -qO- http://127.0.0.1:8880/api/v1/rules
       register: rules
