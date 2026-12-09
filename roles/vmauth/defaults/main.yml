@@ -32,15 +32,28 @@ vmauth_config_dir: >-
   {{ vmauth_config_host_dir | default((observability_config_dir | default('/etc/observability')) ~ '/vmauth') }}
 
 # Backend that the default users reach. The default is VictoriaLogs on the same host: its `victorialogs` network
-# alias in bridge mode, and victorialogs_port on the loopback interface in host mode. Set it when the backend runs
-# elsewhere.
-vmauth_backend_url: >-
-  {{ 'http://victorialogs:9428' if vmauth_network_mode == 'bridge'
-     else 'http://' ~ vmauth_victorialogs_host ~ ':' ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
+# alias in bridge mode, and victorialogs_port on the loopback interface in host mode. In the ha topology it is the
+# local node at its advertise address, from the victorialogs_ha_nodes fact of the playbook. Set it when the backend
+# runs elsewhere; the backend credentials, CA, and fallback backends below then default to none, so the VictoriaLogs
+# node password does not go to another service.
+vmauth_backend_url: "{{ vmauth_victorialogs_url }}"
 # In host mode, the IPv4 address VictoriaLogs listens on, or loopback when it listens on all addresses.
 vmauth_victorialogs_host: >-
   {{ '127.0.0.1' if victorialogs_listen_address | default('127.0.0.1', true) == '0.0.0.0'
      else victorialogs_listen_address | default('127.0.0.1', true) }}
+# Backends that serve reads when vmauth_backend_url fails: the other nodes of the ha topology. Inserts go only to
+# vmauth_backend_url, because log agents write every record to every node themselves.
+vmauth_backend_fallback_urls: "{{ vmauth_victorialogs_nodes[1:] if vmauth_backend_is_victorialogs | bool else [] }}"
+
+# Basic authentication that vmauth sends to the backend instead of the credentials of the client. With the default
+# vmauth_backend_url it follows victorialogs_http_auth_password. With an empty password vmauth passes the client
+# credentials on, which VictoriaLogs without authentication ignores.
+vmauth_backend_username: "{{ victorialogs_http_auth_username | default('victorialogs') }}"
+vmauth_backend_password: >-
+  {{ victorialogs_http_auth_password | default('') if vmauth_backend_is_victorialogs | bool else '' }}
+# Full path on the host of the CA that signed the certificates of HTTPS backends. With the default vmauth_backend_url
+# it follows victorialogs_tls_ca_file. The role copies it into vmauth_config_dir.
+vmauth_backend_ca_file: "{{ victorialogs_tls_ca_file | default('') if vmauth_backend_is_victorialogs | bool else '' }}"
 
 # The default user. Set the password; keep it in a vault.
 vmauth_username: admin
@@ -48,12 +61,12 @@ vmauth_password: ""
 
 # The whole auth.yml content, see the vmauth documentation. The default has one user for the backend.
 # One user shares one concurrency budget, so a query burst can starve ingestion. To separate them, list an ingestion
-# user and a query user, each with its own max_concurrent_requests.
+# user and a query user, each with its own max_concurrent_requests. vmauth_backend_route holds the routing of the
+# default user, with the backend credentials and the fallback backends, so another user can reuse it:
+#   - "{{ {'username': 'grafana', 'password': vault_grafana_password} | combine(vmauth_backend_route) }}"
 vmauth_config:
   users:
-    - username: "{{ vmauth_username }}"
-      password: "{{ vmauth_password }}"
-      url_prefix: "{{ vmauth_backend_url }}"
+    - "{{ {'username': vmauth_username, 'password': vmauth_password} | combine(vmauth_backend_route) }}"
 
 # Concurrency limits. vmauth_max_queue_duration must stay above victorialogs_insert_max_queue_duration, or vmauth
 # gives up on requests that VictoriaLogs still holds in its queue. The per-user default is twice the VictoriaLogs

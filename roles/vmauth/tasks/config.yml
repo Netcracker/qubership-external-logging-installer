@@ -39,7 +39,10 @@
   when:
     - item.stat is defined
     - not item.stat.exists
-    - not (ansible_check_mode and observability_tls_cert_source | default('none') in ['selfsigned', 'content', 'local_file'])
+    - >-
+      not (ansible_check_mode
+           and observability_tls_cert_source | default(global_ssl_cert_source | default('none'))
+               in ['selfsigned', 'content', 'local_file'])
 
 # The role owns its copies and removes them when TLS is off, so they must not be the files they copy.
 - name: Stop when a vmauth certificate path is a copy of the role
@@ -83,6 +86,24 @@
     - vmauth_tls | bool
     - not (ansible_check_mode and vmauth_config_dir_result is changed)
     - vmauth_tls_stat.results | map(attribute='stat.exists', default=false) is all
+
+- name: Copy the CA of the vmauth backends
+  ansible.builtin.copy:
+    src: "{{ vmauth_backend_ca_file }}"
+    dest: "{{ vmauth_config_dir }}/backend-ca.crt"
+    remote_src: true
+    mode: "0644"
+    setype: container_file_t
+  register: vmauth_backend_ca_result
+  when:
+    - vmauth_backend_ca_file | default('', true) | length > 0
+    - not (ansible_check_mode and vmauth_config_dir_result is changed)
+
+- name: Remove the copy of the backend CA
+  ansible.builtin.file:
+    path: "{{ vmauth_config_dir }}/backend-ca.crt"
+    state: absent
+  when: vmauth_backend_ca_file | default('', true) | length == 0
 
 - name: Remove the vmauth certificate copies
   ansible.builtin.file:

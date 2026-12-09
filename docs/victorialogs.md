@@ -2,7 +2,8 @@
 
 `playbooks/victorialogs.yml` deploys single-node VictoriaLogs with vmalert and vmauth on each host of the
 `victorialogs` inventory group. Log agents and users reach VictoriaLogs through vmauth, which checks credentials and
-can serve HTTPS.
+can serve HTTPS. In the `ha` topology the hosts keep copies of the same logs, and reads go on while one host is down;
+see [High availability](#high-availability).
 
 ## Quick start
 
@@ -17,9 +18,23 @@ victorialogs:
     observability_tls_cert_source: selfsigned
 ```
 
+The same inventory in INI format:
+
+```ini
+# inventory.ini
+[victorialogs]
+logs-1 ansible_host=10.0.0.10
+
+[victorialogs:vars]
+vmauth_password="{{ vault_vmauth_password }}"
+observability_tls_cert_source=selfsigned
+```
+
 ```bash
 ansible-playbook -i inventory.yml --ask-vault-pass qubership.observability.victorialogs
 ```
+
+With the INI file, pass `-i inventory.ini` instead.
 
 Define `vault_vmauth_password` in an encrypted vars file, such as `group_vars/victorialogs/vault.yml` created with
 `ansible-vault create`, or put the password in the inventory directly for a test. The host needs Docker or Podman
@@ -35,17 +50,21 @@ playbooks/victorialogs.yml`.
 
 | Component | Container | Host port | Role |
 | --- | --- | --- | --- |
-| VictoriaLogs | `victorialogs` | none; `127.0.0.1:9428` in host mode | [victorialogs](../roles/victorialogs/README.md) |
+| VictoriaLogs | `victorialogs` | none; `127.0.0.1:9428` in host mode; `<advertise address>:9428` in `ha` | [victorialogs](../roles/victorialogs/README.md) |
 | vmalert | `vmalert` | none; `127.0.0.1:8880` in host mode | [vmalert](../roles/vmalert/README.md) |
 | vmauth | `vmauth` | `0.0.0.0:8427` | [vmauth](../roles/vmauth/README.md) |
 | Fluent Bit, when `victorialogs_components` lists `fluentbit` | `fluentbit` | `0.0.0.0:2020` | [fluentbit](../roles/fluentbit/README.md) |
 
 VictoriaLogs and vmalert have no authentication, so in bridge mode they publish no port. Clients reach VictoriaLogs
-through vmauth. The default vmauth user routes only to VictoriaLogs, so the vmalert UI and API are reachable only from
-the container network, such as with `docker exec vmauth wget -qO- http://vmalert:8880/api/v1/rules`, or through a
-vmauth user that you add to `vmauth_config` with a `url_prefix` of `http://vmalert:8880`. Docker before 28.0 lets other
-hosts on the same network reach ports published on `127.0.0.1`. To publish the ports anyway, set
-`victorialogs_publish_port` or `vmalert_publish_port` to `true`. Fluent Bit serves health and metrics on port `2020`
+through vmauth. In the `ha` topology VictoriaLogs requires basic authentication, and the other hosts connect to it on
+port `9428` of the advertise address, so open that port between the hosts. It listens on the advertise address when
+that is an IPv4 address, and on all IPv4 addresses when it is a name; see [High availability](#high-availability).
+
+The default vmauth user routes only to VictoriaLogs, so the vmalert UI and API are reachable only from the container
+network, such as with `docker exec vmauth wget -qO- http://vmalert:8880/api/v1/rules`, or through a vmauth user that
+you add to `vmauth_config` with a `url_prefix` of `http://vmalert:8880`. Docker before 28.0 lets other hosts on the
+same network reach ports published on `127.0.0.1`. To publish the ports anyway, set `victorialogs_publish_port` or
+`vmalert_publish_port` to `true`. Fluent Bit serves health and metrics on port `2020`
 without authentication either. In bridge mode, set `fluentbit_publish_port: false` to keep the port unpublished, or
 `fluentbit_listen_address` to publish it on one host address. In host mode nothing is published: Fluent Bit listens
 on `fluentbit_listen_address`, `0.0.0.0` by default, so set it to `127.0.0.1` or to the address that your collectors
@@ -67,10 +86,10 @@ Before the components, the playbook runs `host_prepare` (limits, sysctl, NTP, th
 | --- | --- | --- |
 | `victorialogs_target_hosts` | `victorialogs` | Inventory group or pattern of the play. |
 | `victorialogs_deploy_mode` | `containers` | `containers` runs each component with `container_runtime`. `compose` runs them as one Docker Compose project, see [compose_stack](../roles/compose_stack/README.md). |
-| `victorialogs_topology` | `single` | Only `single` is implemented. `ha` and `cluster` come in a later release. |
-| `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. Add `fluentbit` to send the logs of the VictoriaLogs host to the local VictoriaLogs. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
+| `victorialogs_topology` | `single` | `single` runs an independent VictoriaLogs on each host. `ha` keeps a copy of every log on each host; see [High availability](#high-availability). `cluster` comes in a later release. |
+| `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. Add `fluentbit` to send the logs of the VictoriaLogs host to the local VictoriaLogs, and in `ha` to every host of the group. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
 | `observability_container_runtime` | `docker` | `docker` or `podman`. Compose mode needs Docker. |
-| `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port, and the Fluent Bit port when Fluent Bit runs; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
+| `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port, the Fluent Bit port when Fluent Bit runs, and the VictoriaLogs port in `ha`; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
 | `observability_tls_cert_source` | `none` | Host certificate for vmauth: `selfsigned`, `content`, `local_file`, or `existing`. See [host_prepare](../roles/host_prepare/README.md). |
 | `observability_data_dir` | `/var/lib/observability` | Data root. VictoriaLogs keeps its data in `<root>/victorialogs/data`. |
 | `observability_config_dir` | `/etc/observability` | Config root for `vmauth`, `vmalert`, `compose`, and `tls`. |
@@ -111,6 +130,29 @@ log_agents:
         ca_file: /etc/pki/victorialogs/10.0.0.10.crt
 ```
 
+In INI format, a `[group:vars]` value is a string unless it parses as a Python literal, so a list of targets with
+`true` in it stays a string. Keep the targets in a YAML file under `group_vars` next to the inventory:
+
+```ini
+# inventory.ini, next to the victorialogs group of the quick start
+[log_agents]
+app-1 ansible_host=10.0.0.21
+
+[log_agents:vars]
+observability_container_runtime=docker
+fluentbit_output=victorialogs
+fluentbit_victorialogs_password="{{ vault_vmauth_password }}"
+```
+
+```yaml
+# group_vars/log_agents.yml, next to inventory.ini
+fluentbit_victorialogs_targets:
+  - host: 10.0.0.10
+    tls: true
+    # The self-signed certificate of the VictoriaLogs host, copied to the agent.
+    ca_file: /etc/pki/victorialogs/10.0.0.10.crt
+```
+
 ```bash
 ansible-playbook -i inventory.yml --ask-vault-pass qubership.observability.log_agents
 ```
@@ -142,6 +184,210 @@ Another agent uses the same endpoint. For Fluent Bit without the role, the `http
     json_date_key      date
     json_date_format   iso8601
     compress           gzip
+```
+
+## High availability
+
+VictoriaLogs does not replicate data itself. In the `ha` topology, each host of the group runs the same stack as in
+`single`, and the log agents write every record to every host, so each host holds a full copy:
+
+- Fluent Bit sends to each target in `fluentbit_victorialogs_targets` with its own buffer and retries, so a host that
+  was down gets the records that were buffered for it after it returns, up to `fluentbit_victorialogs_total_limit_size`
+  and `fluentbit_victorialogs_retry_limit`. Records that an agent drops do not reach that host, so the copies can
+  differ after a long outage.
+- vmauth on each host sends inserts to the local VictoriaLogs only, and every other request, such as queries and the
+  UI, to the local VictoriaLogs first and to the other hosts when it does not answer. vmauth resends only request
+  bodies up to 16 KiB, so a longer POST query fails with 503 instead. To raise that limit, add
+  `-maxRequestBodySizeToRetry=<size>`, such as `-maxRequestBodySizeToRetry=1MiB`, to `vmauth_extra_args`.
+- vmalert on each host evaluates the rules against the local VictoriaLogs. Set `vmalert_notifier_url` to the same
+  Alertmanager on every host: every host then sends the same alerts, and Alertmanager removes the duplicates. Without
+  it, vmalert evaluates the rules and sends no alerts.
+- The playbook runs no keepalived and sets up no virtual IP. Point readers, such as Grafana, at vmauth on one of the
+  hosts, or at a load balancer in front of them. Point agents at every host.
+
+vmauth on one host connects to VictoriaLogs on the others, so in `ha` VictoriaLogs listens on
+`observability_advertise_address` (in bridge mode the role publishes its port there) and requires basic
+authentication with `victorialogs_http_auth_password`. vmauth, vmalert, and the local Fluent Bit send those
+credentials; clients still use the vmauth credentials. Set `observability_advertise_address` to an IPv4 address, or a
+name, that the other hosts reach. It defaults to `ansible_host`, and the playbook reads it for every host of the group
+from the inventory, so it must not depend on gathered facts.
+
+The `ha` default of `victorialogs_listen_address` is the advertise address, or `0.0.0.0` when it is a name, instead of
+the `127.0.0.1` of `single`. An address that the inventory sets stays, so when you move from `single`, remove it or
+set an address that accepts connections on the advertise address. The role rejects a loopback address in `ha`. In
+bridge mode, also remove a `victorialogs_publish_port: false` that the inventory keeps from `single`, or set it to
+`true`: `ha` publishes the port by default, and the role rejects `false`.
+
+Every host of the group sends its own `victorialogs_http_auth_username` and `victorialogs_http_auth_password` to the
+other hosts, so set the same pair for all of them, such as in the group variables. While the hosts have different
+passwords, such as during a run that has reached only some of them, requests between those hosts fail with 401:
+vmauth cannot read from the other hosts when the local VictoriaLogs is down, and the local Fluent Bit drops the records
+that another host rejects, so that host never gets them. Run the playbook on all hosts to change the password; new
+records then reach every host again.
+
+```yaml
+# inventory.yml
+victorialogs:
+  hosts:
+    logs-1: { ansible_host: 10.0.0.11 }
+    logs-2: { ansible_host: 10.0.0.12 }
+  vars:
+    victorialogs_topology: ha
+    victorialogs_http_auth_password: "{{ vault_victorialogs_password }}"
+    vmauth_password: "{{ vault_vmauth_password }}"
+    # Certificates that one CA signed, each for the host address. See host_prepare for the sources.
+    observability_tls_cert_source: local_file
+    host_prepare_tls_cert_file: "{{ inventory_dir }}/pki/{{ inventory_hostname }}.crt"
+    host_prepare_tls_key_file: "{{ inventory_dir }}/pki/{{ inventory_hostname }}.key"
+    victorialogs_tls: true
+    victorialogs_tls_ca_file: /etc/pki/observability/ca.crt
+    # The Alertmanager that receives the alerts of every host.
+    vmalert_notifier_url: http://10.0.0.30:9093
+
+log_agents:
+  hosts:
+    app-1: { ansible_host: 10.0.0.21 }
+  vars:
+    fluentbit_output: victorialogs
+    fluentbit_victorialogs_password: "{{ vault_vmauth_password }}"
+    fluentbit_victorialogs_targets:
+      - { host: 10.0.0.11, tls: true, ca_file: /etc/pki/observability/ca.crt }
+      - { host: 10.0.0.12, tls: true, ca_file: /etc/pki/observability/ca.crt }
+```
+
+The same inventory in INI format, with the agent targets in `group_vars/log_agents.yml` as in
+[Sending logs](#sending-logs):
+
+```ini
+# inventory.ini
+[victorialogs]
+logs-1 ansible_host=10.0.0.11
+logs-2 ansible_host=10.0.0.12
+
+[victorialogs:vars]
+victorialogs_topology=ha
+victorialogs_http_auth_password="{{ vault_victorialogs_password }}"
+vmauth_password="{{ vault_vmauth_password }}"
+observability_tls_cert_source=local_file
+host_prepare_tls_cert_file="{{ inventory_dir }}/pki/{{ inventory_hostname }}.crt"
+host_prepare_tls_key_file="{{ inventory_dir }}/pki/{{ inventory_hostname }}.key"
+victorialogs_tls=true
+victorialogs_tls_ca_file=/etc/pki/observability/ca.crt
+vmalert_notifier_url=http://10.0.0.30:9093
+
+[log_agents]
+app-1 ansible_host=10.0.0.21
+
+[log_agents:vars]
+fluentbit_output=victorialogs
+fluentbit_victorialogs_password="{{ vault_vmauth_password }}"
+```
+
+```yaml
+# group_vars/log_agents.yml, next to inventory.ini
+fluentbit_victorialogs_targets:
+  - { host: 10.0.0.11, tls: true, ca_file: /etc/pki/observability/ca.crt }
+  - { host: 10.0.0.12, tls: true, ca_file: /etc/pki/observability/ca.crt }
+```
+
+The settings of the `ha` topology:
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `victorialogs_ha_group` | `victorialogs` | Inventory group of the hosts that keep copies. At least two hosts. |
+| `observability_advertise_address` | `ansible_host` | Address that the other hosts use for this one. |
+| `victorialogs_http_auth_password` | required | Password of the user `victorialogs_http_auth_username` (`victorialogs`) that VictoriaLogs requires on every path but `/health`. Keep it in a vault. |
+| `victorialogs_tls` | `false` | Serve HTTPS from VictoriaLogs with the host certificate. The certificate must cover `observability_advertise_address`. |
+| `victorialogs_tls_ca_file` | `""` | Path on each host of the CA that signed the certificates of all hosts. Required with `victorialogs_tls`. The self-signed certificates of `host_prepare` have no common CA: with them, set `victorialogs_tls_cert_file` and `victorialogs_tls_key_file` to certificates that the CA signed. |
+
+Without `victorialogs_tls`, the traffic between the hosts, the node password included, is plain HTTP. Use it only on
+a network that you trust.
+
+A run limited with `--limit` configures the hosts it reaches, and still lists every host of the group as a peer.
+To add a host, add it to the group and run the playbook on all hosts, so vmauth on the old hosts learns about it.
+Then add it to `fluentbit_victorialogs_targets` of the external agents and run the `log_agents` playbook again.
+Otherwise the new host misses their records, and so do readers that query it. A new host starts empty: it has only
+the records that agents send after they learn about it.
+
+Moving from `single` to `ha` copies no records either: each host keeps the records that it had, and only the records
+sent after the move are on every host. A reader sees the records of the host that it queries, so to read the older
+records, query each host.
+
+Before the move, check `vmauth_config` for users with a `url_prefix` that points to the local VictoriaLogs, such as the
+separate ingestion and query users of the 0.29.0 example. Those users keep sending to their old endpoint without the
+node credentials, so in `ha` VictoriaLogs rejects them, and with `victorialogs_tls` it also expects HTTPS. Combine
+`vmauth_backend_route` into each of them instead, as in
+[Separate ingestion and queries](../roles/vmauth/README.md#separate-ingestion-and-queries). Leave the users of other
+services, such as the vmalert user of that example, as they are.
+
+Also remove `vmauth_backend_url` and `vmalert_datasource_url` when they point to the local VictoriaLogs, such as the
+`http://victorialogs:9428` of the [migration guide](migration.md). With those overrides, vmauth and vmalert keep
+sending requests without the node credentials, so in `ha` VictoriaLogs rejects them, and vmauth reads from no peer.
+With the defaults, both use the local node with the node credentials and `victorialogs_tls_ca_file`, and vmauth
+falls back to the peers. Keep the overrides that point to other services.
+
+During the move, VictoriaLogs can require the node credentials before vmauth loads its new routes. In that gap, vmauth
+passes on the credentials of the agents, VictoriaLogs rejects them with 401, and Fluent Bit drops those records. Pause
+the agents for the move:
+
+1. Stop Fluent Bit on every agent that sends to these hosts, and on the hosts themselves when `victorialogs_components`
+   lists `fluentbit`: `docker stop fluentbit`, or `podman stop fluentbit` with Podman. Fluent Bit keeps its read
+   positions and its buffer on disk, so it goes on from where it stopped.
+   Keep log rotation out of the pause. Fluent Bit reads only the paths of its inputs, such as `/var/log/syslog` and
+   `/var/lib/docker/containers/*/*-json.log`, so after the restart it does not read a file that was rotated while it
+   was stopped: the records written there during the pause stay only in that rotated file on the host. Stop
+   `logrotate.timer`, or the `logrotate` cron job, for the move and start it again afterward. auditd, and Docker with
+   `max-size`, rotate their logs by size, so keep the pause short.
+2. Remove `fluentbit_victorialogs_targets`, `fluentbit_http_host`, and `fluentbit_http_port` from the inventory of
+   the VictoriaLogs hosts, unless `fluentbit_http_host` is `vlsingle`. A target that the inventory pins, such as
+   `victorialogs:9428` without credentials, stays after the move, and VictoriaLogs rejects it with 401. The default
+   targets are every host, with the node credentials.
+   With `fluentbit_keep_custom_config: true`, the playbook writes no Fluent Bit config and keeps the files on the
+   hosts. Update their VictoriaLogs outputs to every host, with the node credentials, and with `victorialogs_tls`
+   with HTTPS and the CA, or set `fluentbit_keep_custom_config` to `false` for the move.
+3. Run the playbook with `victorialogs_topology: ha`. It starts the local Fluent Bit again with its new targets.
+4. Set `fluentbit_victorialogs_targets` of the agents to every host, as in the example above, but do not run the
+   `log_agents` playbook yet. Every target gets `fluentbit_victorialogs_user` and `fluentbit_victorialogs_password`,
+   so vmauth on every host must accept them. When the hosts keep different vmauth users, set `user` and `password` on
+   each target.
+5. On each host, send a test record through vmauth with the user and password that the agents send to that host, and
+   read it back with a reader. The marker is new for each host and each attempt, and with `--fail` an error status
+   fails the command. `curl` asks for the passwords, so they stay out of the shell history:
+
+   ```bash
+   marker="cutover-<host>-$(date +%s)"
+   curl --fail -sS -u '<agent-user>' --cacert <ca> -H 'Content-Type: application/stream+json' \
+     --data-binary "{\"_msg\": \"$marker\"}" https://<host>:<vmauth-port>/insert/jsonline
+   curl --fail -sS -u '<reader-user>' --cacert <ca> \
+     --data-urlencode "query=_msg:=\"$marker\"" https://<host>:<vmauth-port>/select/logsql/query
+   ```
+
+   The read must return the record; repeat it for a few seconds if it comes back empty. vmauth sends the insert only
+   to the local VictoriaLogs, so an insert that did not land there stays missing even when the read falls back to
+   another host. The vmauth port is `vmauth_port`, 8427 by default. Without `vmauth_tls`, use `http://` and leave out
+   `--cacert`.
+6. To check the local Fluent Bit, read the same way from each host, which answers from its own copy, the records of
+   every other host, such as `query=_time:5m hostname:"<other-host>"`. The `hostname` field holds the hostname of the
+   sending host. To check vmalert, read its rules on each host:
+
+   ```bash
+   docker exec vmauth wget -qO- http://vmalert:8880/api/v1/rules
+   ```
+
+   Use `podman exec` with Podman, and `http://127.0.0.1:<vmalert_port>` in host mode. Every rule must have an empty
+   `lastError` and a `lastEvaluation` after the run.
+7. When every host passes, run the `log_agents` playbook, which starts Fluent Bit on the agents again. On agents with
+   `fluentbit_keep_custom_config: true`, the playbook keeps their old outputs, which send only to the old host: update
+   their VictoriaLogs outputs to every host first, or set `fluentbit_keep_custom_config` to `false`. Then read from
+   each host a new record of each agent, such as `query=_time:5m hostname:"<agent>"`.
+
+`victorialogs_ha_group` decides which hosts are peers, and `victorialogs_target_hosts` which hosts the play runs on.
+Ansible picks the hosts of the play before it reads the inventory variables, so for a group outside `victorialogs`,
+set `victorialogs_ha_group` in the inventory and pass `victorialogs_target_hosts` on the command line:
+
+```bash
+ansible-playbook -i inventory.yml --ask-vault-pass -e victorialogs_target_hosts=logs_ha \
+  qubership.observability.victorialogs
 ```
 
 ## Deploy modes

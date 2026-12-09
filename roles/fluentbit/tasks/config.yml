@@ -28,7 +28,9 @@
       # The local VictoriaLogs is reachable only from the same network mode.
       - >-
         fluentbit_output != 'victorialogs'
-        or fluentbit_victorialogs_local_target not in fluentbit_victorialogs_targets
+        or fluentbit_victorialogs_targets | selectattr('host', 'eq', fluentbit_victorialogs_local_target.host)
+           | map(attribute='port', default=8427) | map('int')
+           | select('eq', fluentbit_victorialogs_local_target.port | int) | list | length == 0
         or fluentbit_network_mode == fluentbit_victorialogs_network_mode
     fail_msg: >-
       The custom output needs fluentbit_custom_output_conf. The victorialogs output needs
@@ -75,6 +77,7 @@
     - { path: "{{ fluentbit_data_dir }}/db", mode: "0750" }
     - { path: "{{ fluentbit_config_dir }}", mode: "0750" }
     - { path: "{{ fluentbit_certs_dir }}", mode: "0750" }
+  register: fluentbit_dirs_result
   loop_control:
     label: "{{ item.path }}"
 
@@ -168,6 +171,11 @@
       loop: "{{ fluentbit_victorialogs_ca_files }}"
       loop_control:
         label: "{{ item.1 }}"
+      # In check mode a config directory that the run would create does not exist yet, and a copy into it fails.
+      when: >-
+        not (ansible_check_mode
+             and fluentbit_config_dir in fluentbit_dirs_result.results | selectattr('changed')
+                                     | map(attribute='item.path') | list)
 
     - name: Find the CA copies of earlier targets
       ansible.builtin.find:

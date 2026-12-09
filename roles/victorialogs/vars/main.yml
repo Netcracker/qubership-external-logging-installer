@@ -9,6 +9,13 @@ victorialogs_image_ref: >-
 victorialogs_container_storage_path: /victoria-logs-data
 
 victorialogs_host_network: "{{ victorialogs_network_mode == 'host' }}"
+# The host certificate of host_prepare, which vmauth serves. It is self-signed when observability_tls_cert_source is
+# selfsigned.
+victorialogs_host_cert_file: >-
+  {{ host_prepare_tls_dir | default((observability_config_dir | default('/etc/observability')) ~ '/tls') ~ '/'
+     ~ host_prepare_tls_name | default(ansible_host | default(inventory_hostname)) ~ '.crt' }}
+victorialogs_http_auth: "{{ victorialogs_http_auth_password | default('', true) | length > 0 }}"
+victorialogs_container_config_dir: /etc/victorialogs
 
 # Data that the VictoriaLogs playbooks left in their default locations.
 victorialogs_legacy_data:
@@ -27,6 +34,8 @@ victorialogs_max_disk_space_zero: >-
       | regex_findall('(?:^| )-+retention[.]maxDiskSpaceUsageBytes[= ]+([^ ]+)') | last | default('0'))
      is match('^0*([.]0*)?[A-Za-z]*$') }}
 
+# The config directory is mounted, not the files: a mounted file keeps the old content when the file on the host is
+# replaced. VictoriaLogs reads the password file and the certificate again while it runs.
 victorialogs_container: >-
   {{ {
        'name': victorialogs_container_name,
@@ -46,8 +55,17 @@ victorialogs_container: >-
          '-maxConcurrentInserts=' ~ victorialogs_max_concurrent_inserts,
          '-insert.maxQueueDuration=' ~ victorialogs_insert_max_queue_duration,
          '-search.maxQueueDuration=' ~ victorialogs_search_max_queue_duration,
-       ] + victorialogs_extra_args,
-       'volumes': [victorialogs_storage_dir ~ ':' ~ victorialogs_container_storage_path ~ ':z'],
+       ]
+       + (['-httpAuth.username=' ~ victorialogs_http_auth_username,
+           '-httpAuth.password=file://' ~ victorialogs_container_config_dir ~ '/http-auth-password']
+          if victorialogs_http_auth else [])
+       + (['-tls', '-tlsCertFile=' ~ victorialogs_container_config_dir ~ '/victorialogs-tls.crt',
+           '-tlsKeyFile=' ~ victorialogs_container_config_dir ~ '/victorialogs-tls.key']
+          if victorialogs_tls | bool else [])
+       + victorialogs_extra_args,
+       'volumes': [victorialogs_storage_dir ~ ':' ~ victorialogs_container_storage_path ~ ':z']
+                  + ([victorialogs_config_dir ~ ':' ~ victorialogs_container_config_dir ~ ':ro,z']
+                     if victorialogs_http_auth or victorialogs_tls | bool else []),
        'env': victorialogs_env,
      } | combine({'network_mode': 'host'} if victorialogs_host_network else {
        'networks': [{'name': victorialogs_network, 'aliases': ['victorialogs']}],

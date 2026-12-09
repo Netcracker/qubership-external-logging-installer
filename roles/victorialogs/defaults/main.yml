@@ -17,11 +17,26 @@ victorialogs_network_mode: >-
 # Network in bridge mode. vmalert and vmauth join the same network when the inventory sets this name.
 victorialogs_network: "{{ vl_network_name | default('victorialogs') }}"
 
-# The HTTP API has no authentication, so clients reach VictoriaLogs through vmauth. In bridge mode the role publishes
-# no port unless victorialogs_publish_port is true: Docker before 28.0 lets hosts on the same network reach a port
-# published on 127.0.0.1. In host mode VictoriaLogs listens on victorialogs_listen_address.
-victorialogs_publish_port: false
-victorialogs_listen_address: 127.0.0.1
+# single runs one independent VictoriaLogs per host. ha runs the same on every host of victorialogs_ha_group: agents
+# write each record to every host, and vmauth reads from the local host first and from the others when it is down.
+# Other roles and the playbook read the inventory value, so set it for the whole group.
+victorialogs_topology: single
+
+# Without victorialogs_http_auth_password the HTTP API has no authentication, so clients reach VictoriaLogs through
+# vmauth. In bridge mode the role publishes no port unless victorialogs_publish_port is true: Docker before 28.0 lets
+# hosts on the same network reach a port published on 127.0.0.1. In host mode VictoriaLogs listens on
+# victorialogs_listen_address.
+# In the ha topology the other hosts connect to observability_advertise_address, so the role publishes the port, and
+# listens on that address when it is an IPv4 address, or on all addresses when it is a name.
+victorialogs_publish_port: "{{ victorialogs_topology != 'single' }}"
+victorialogs_listen_address: >-
+  {{ '127.0.0.1' if victorialogs_topology == 'single'
+     else victorialogs_advertise_address if victorialogs_advertise_address is match('^[0-9]+([.][0-9]+){3}$')
+     else '0.0.0.0' }}
+# Address that the other hosts use to reach this one. Set observability_advertise_address in the inventory: the other
+# hosts read that, not this variable.
+victorialogs_advertise_address: >-
+  {{ observability_advertise_address | default(ansible_host | default(inventory_hostname)) }}
 victorialogs_port: "{{ vlsingle_http_port | default(9428) }}"
 
 # Directory on the host for the log data.
@@ -64,6 +79,27 @@ victorialogs_extra_args: "{{ vlsingle_extra_args | default([]) }}"
 
 # Environment variables of the container.
 victorialogs_env: "{{ vlsingle_env | default({}) }}"
+
+# Basic authentication of the HTTP API, for every path but /health. Required in the ha topology, where the API is
+# reachable from other hosts. vmauth, vmalert, and the local Fluent Bit use the same credentials. Keep the password in
+# a vault; the role passes it to VictoriaLogs in a file, not on the command line.
+victorialogs_http_auth_username: victorialogs
+victorialogs_http_auth_password: ""
+
+# Directory on the host for the password file and the certificate copies.
+victorialogs_config_dir: "{{ (observability_config_dir | default('/etc/observability')) ~ '/victorialogs' }}"
+
+# Serve HTTPS with the host certificate. Only in the ha topology, where the other hosts connect to
+# observability_advertise_address: the certificate must cover that address, and every host must trust the CA in
+# victorialogs_tls_ca_file. The self-signed certificates of host_prepare have no common CA, so use certificates that
+# one CA signed: from host_prepare, or from the two files below while vmauth keeps a self-signed one. The role copies
+# the files into victorialogs_config_dir on each run; VictoriaLogs reads them again every second.
+victorialogs_tls: false
+victorialogs_tls_cert_file: "{{ victorialogs_host_cert_file }}"
+victorialogs_tls_key_file: "{{ victorialogs_tls_cert_file | regex_replace('[.]crt$', '.key') }}"
+# Full path on the host of the CA that signed the certificates of all hosts. vmauth, vmalert, and Fluent Bit verify
+# VictoriaLogs with it.
+victorialogs_tls_ca_file: ""
 
 # Stop when data from the VictoriaLogs playbooks exists outside victorialogs_storage_dir.
 victorialogs_check_legacy_data: true
