@@ -78,8 +78,9 @@ SSO needs vmauth v1.154.0 or later: v1.153.0 added SSO, and v1.154.0 fixed a rac
 state parameter`. With `vmauth_sso_enabled: true`, a GET or HEAD request without credentials whose
 `Host` matches `vmauth_sso_src_host` gets a vmauth login page with status 401, and the page sends the user to the
 provider. Such requests no longer reach an `unauthorized_user` in `vmauth_config`, and a browser no longer shows a
-password prompt for the default user. Other requests without credentials reach an `unauthorized_user` as before, or get
-a plain 401. Log agents and other clients that send credentials with each request work as before.
+password prompt for the default user. Other requests without credentials reach a configured `unauthorized_user`
+route or get a 401 with a Basic authentication challenge. Log agents and other clients that send credentials with
+each request work as before.
 
 After the login, vmauth keeps the provider's ID token in the `_vmauth_sso` cookie and passes the user's requests to
 `vmauth_backend_url`. Every SSO user gets the same access to the backend as the default user, every tenant included:

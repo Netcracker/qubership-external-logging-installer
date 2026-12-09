@@ -93,11 +93,13 @@
         vmauth_env:
           SSL_CERT_DIR: /etc/vmauth/sso-ca:/opt/certs
 
-    - name: Check that SSO on accepts an explicit null sso list and keeps unauthorized_user
+    - name: Check that SSO on accepts an explicit null sso list and keeps the users and unauthorized_user
       ansible.builtin.assert:
         that:
           - auth_yml.sso | length == 1
-          - auth_yml.users | length == 2
+          - auth_yml.users | length == 3
+          - auth_yml.users[:2] == vmauth_config.users
+          - auth_yml.users[2].name == 'sso'
           - auth_yml.unauthorized_user == vmauth_config.unauthorized_user
         quiet: true
       vars:
@@ -107,8 +109,13 @@
         vmauth_config:
           sso: null
           users:
-            - username: admin
-              password: admin-password
+            - username: ingest
+              password: ingest-password
               url_prefix: http://victorialogs:9428
+              max_concurrent_requests: 64
+            - username: query
+              password: query-password
+              url_prefix: http://victorialogs:9428
+              max_concurrent_requests: 16
           unauthorized_user:
             url_prefix: http://victorialogs:9428/health
