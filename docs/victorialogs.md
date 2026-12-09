@@ -419,9 +419,12 @@ containers: `victorialogs-storage` on `victorialogs_storage_port` (`9491`), and 
 `victorialogs_components` replaces these defaults on the hosts where you set it. The components work together like
 this:
 
-- vmauth sends inserts to the insert nodes and every other request, such as queries and the UI, to the select nodes.
-  It tries the node on its own host first, and the others when that node does not answer. A host without a node of
-  the kind picks the least loaded one.
+- vmauth sends requests under `/insert/` to the insert nodes and every other request, such as queries and the UI, to
+  the select nodes. It tries the node on its own host first, and the others when that node does not answer. A host
+  without a node of the kind picks the least loaded one. vmauth resends only request bodies up to 16 KiB, so a larger
+  insert batch fails with 503 instead of going to another insert node; raise the limit as in
+  [High availability](#high-availability). Agents must use ingestion paths under `/insert/`, such as the
+  `/insert/jsonline` of Fluent Bit: a select node rejects ingestion on other paths.
 - vmalert on each select host evaluates the rules against the local select node. Every select host sends the same
   alerts, and Alertmanager removes the duplicates.
 - Fluent Bit, when `victorialogs_components` lists it, sends the host logs to one insert node: the local one, or the

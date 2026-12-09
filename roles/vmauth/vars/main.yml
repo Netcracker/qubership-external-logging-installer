@@ -30,6 +30,12 @@ vmauth_victorialogs_url: >-
      else 'http://' ~ vmauth_victorialogs_host ~ ':'
           ~ (victorialogs_port | default(vlsingle_http_port | default(9428))) }}
 vmauth_backend_is_victorialogs: "{{ vmauth_backend_url == vmauth_victorialogs_url }}"
+# The default of vmauth_insert_backend_urls: the insert nodes of a cluster, or vmauth_backend_url.
+vmauth_victorialogs_insert_urls: >-
+  {{ vmauth_victorialogs_insert_nodes
+     if vmauth_victorialogs_insert_nodes | length > 0 and vmauth_backend_is_victorialogs | bool
+     else [vmauth_backend_url] }}
+vmauth_insert_is_victorialogs: "{{ vmauth_insert_backend_urls == vmauth_victorialogs_insert_urls }}"
 
 # Routing of a user to the backend. Without backend credentials, fallback backends, or other insert backends it is the
 # plain url_prefix of earlier versions. Otherwise inserts go to vmauth_insert_backend_urls, and other requests to
@@ -47,7 +53,8 @@ vmauth_insert_route: >-
       if vmauth_insert_backend_urls | length == 1
       else {'src_paths': ['/insert/.*'], 'url_prefix': vmauth_insert_backend_urls,
             'load_balancing_policy': vmauth_insert_load_balancing_policy})
-     | combine({'headers': vmauth_backend_headers} if vmauth_backend_headers | length > 0 else {}) }}
+     | combine({'headers': vmauth_backend_headers}
+               if vmauth_backend_headers | length > 0 and vmauth_insert_is_victorialogs | bool else {}) }}
 vmauth_backend_route: >-
   {{ ({'url_prefix': vmauth_backend_url}
       if vmauth_backend_headers | length == 0 and vmauth_backend_fallback_urls | length == 0
