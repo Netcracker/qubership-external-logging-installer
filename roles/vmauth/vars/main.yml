@@ -48,11 +48,11 @@ vmauth_backend_route: >-
 # so iss keeps a token of another provider away from this user and lets it reach a JWT user in vmauth_config.
 # The browser sends the session cookie with a form that a page of the same site submits, so the user reaches only the
 # VictoriaLogs start page, UI, and queries, not the ingestion and deletion paths. vmauth cleans the path before it
-# matches src_paths. The route follows vmauth_backend_route: the fallback backends, the
+# matches src_paths and turns / into an empty path. The route follows vmauth_backend_route: the fallback backends, the
 # backend credentials, and the CA. An empty Cookie header drops the session cookie from the requests to the backend,
 # and the Authorization header carries the backend credentials or, without them, is empty to drop the bearer token.
 vmauth_sso_route:
-  src_paths: ["/", "/select/.*"]
+  src_paths: ["", "/select/.*"]
   url_prefix: "{{ [vmauth_backend_url] + vmauth_backend_fallback_urls }}"
   load_balancing_policy: first_available
   headers: "{{ ['Cookie:'] + (vmauth_backend_headers if vmauth_backend_headers | length > 0 else ['Authorization:']) }}"

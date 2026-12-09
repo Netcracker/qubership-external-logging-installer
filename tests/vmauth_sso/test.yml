@@ -48,7 +48,7 @@
           - "users[1].jwt.default_vm_access_claim == {'logs_account_id': 0, 'logs_project_id': 0}"
           - "'url_prefix' not in users[1] and 'headers' not in users[1] and 'tls_ca_file' not in users[1]"
           - >-
-            users[1].url_map == [{'src_paths': ['/', '/select/.*'], 'headers': ['Cookie:', 'Authorization:'],
+            users[1].url_map == [{'src_paths': ['', '/select/.*'], 'headers': ['Cookie:', 'Authorization:'],
                                   'url_prefix': [case.backend], 'load_balancing_policy': 'first_available'}]
           - users[0].url_prefix == case.backend
           - "vmauth_sso_env == ({'SSL_CERT_DIR': '/etc/vmauth/sso-ca:/etc/ssl/certs:/etc/pki/tls/certs'} if case.ca | length > 0 else {})"
@@ -81,7 +81,7 @@
           - auth_yml.users[1].name == 'sso'
           - auth_yml.users[1].tls_ca_file == '/etc/vmauth/backend-ca.crt'
           - >-
-            auth_yml.users[1].url_map == [{'src_paths': ['/', '/select/.*'],
+            auth_yml.users[1].url_map == [{'src_paths': ['', '/select/.*'],
               'url_prefix': ['http://10.0.0.1:9428', 'http://10.0.0.2:9428'],
               'load_balancing_policy': 'first_available',
               'headers': ['Cookie:', 'Authorization: Basic ' ~ 'victorialogs:vl-password' | b64encode]}]
