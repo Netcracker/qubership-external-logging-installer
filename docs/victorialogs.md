@@ -447,11 +447,13 @@ the password of the default user.
    vmauth_sso_ca_file: /etc/pki/keycloak-ca.crt
    ```
 
-   Generate the cookie secret with `openssl rand -base64 32`. `vmauth_sso_issuer` must equal the `iss` claim that
-   Keycloak puts in tokens for browser logins, which Keycloak builds from its hostname setting. The role stops when
-   the issuer that Keycloak publishes differs. vmauth accepts an ID token only when its `iss` claim equals the issuer,
-   its `aud` claim contains the client, and its `azp` claim is the client. Keycloak sets all three; with another
-   provider, check that its ID tokens carry `azp`.
+   Generate the cookie secret with `openssl rand -base64 32`. Behind a load balancer, the login can start on one vmauth
+   and return to another, so give every host behind it the same cookie secret, such as one group variable from the
+   vault; with different secrets, the login fails with `Invalid CSRF Cookie`. `vmauth_sso_issuer` must equal the `iss`
+   claim that Keycloak puts in tokens for browser logins, which Keycloak builds from its hostname setting. The role
+   stops when the issuer that Keycloak publishes differs. vmauth accepts an ID token only when its `iss` claim equals
+   the issuer, its `aud` claim contains the client, and its `azp` claim is the client. Keycloak sets all three; with
+   another provider, check that its ID tokens carry `azp`.
 
 5. Run the playbook. Open `/select/vmui/` at the scheme, host, and port of the redirect URI from step 2, such as
    `https://<vmauth host>:8427/select/vmui/`, and select **Login with SSO**.

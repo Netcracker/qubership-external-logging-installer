@@ -85,6 +85,7 @@
               'url_prefix': ['http://10.0.0.1:9428', 'http://10.0.0.2:9428'],
               'load_balancing_policy': 'first_available',
               'headers': ['Cookie:', 'Authorization: Basic ' ~ 'victorialogs:vl-password' | b64encode]}]
+        fail_msg: "Rendered SSO user: {{ auth_yml.users[1] | default('none') | to_json }}"
         quiet: true
       vars:
         vmauth_sso_enabled: true
