@@ -58,9 +58,13 @@ playbooks/victorialogs.yml`.
 | Fluent Bit, when `victorialogs_components` lists `fluentbit` | `fluentbit` | `0.0.0.0:2020` | [fluentbit](../roles/fluentbit/README.md) |
 
 VictoriaLogs and vmalert have no authentication, so in bridge mode they publish no port. Clients reach VictoriaLogs
-through vmauth. In the `ha` topology VictoriaLogs requires basic authentication, and the other hosts connect to it on
-port `9428` of the advertise address, so open that port between the hosts. It listens on the advertise address when
-that is an IPv4 address, and on all IPv4 addresses when it is a name; see [High availability](#high-availability).
+through vmauth. In the `ha` and `cluster` topologies VictoriaLogs requires basic authentication, and the other hosts
+connect to it at the advertise address. It listens on the advertise address when that is an IPv4 address, and on all
+IPv4 addresses when it is a name; see [High availability](#high-availability). Open these ports between the hosts:
+
+- In `ha`, `victorialogs_port` (`9428`) on every host, for vmauth, vmalert, and Fluent Bit on the other hosts.
+- In `cluster`, `victorialogs_port` (`9428`) on the insert and select hosts, for vmauth and Fluent Bit on the other
+  hosts, and `victorialogs_storage_port` (`9491`) on the storage hosts, for the insert and select nodes.
 
 The default vmauth user routes only to VictoriaLogs, so the vmalert UI and API are reachable only from the container
 network, such as with `docker exec vmauth wget -qO- http://vmalert:8880/api/v1/rules`, or through a vmauth user that
@@ -89,9 +93,9 @@ Before the components, the playbook runs `host_prepare` (limits, sysctl, NTP, th
 | `victorialogs_target_hosts` | `victorialogs` | Inventory group or pattern of the play. |
 | `victorialogs_deploy_mode` | `containers` | `containers` runs each component with `container_runtime`. `compose` runs them as one Docker Compose project, see [compose_stack](../roles/compose_stack/README.md). |
 | `victorialogs_topology` | `single` | `single` runs an independent VictoriaLogs on each host. `ha` keeps a copy of every log on each host; see [High availability](#high-availability). `cluster` spreads the logs over storage nodes; see [Cluster](#cluster). |
-| `victorialogs_components` | `[victorialogs, vmalert, vmauth]` | Components to run. Add `fluentbit` to send the logs of the VictoriaLogs host to the local VictoriaLogs, in `ha` to every host of the group, and in `cluster` to one insert node. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
+| `victorialogs_components` | `[victorialogs, vmalert, vmauth]`; in `cluster`, by the groups of the host, see [Cluster](#cluster) | Components to run. Add `fluentbit` to send the logs of the VictoriaLogs host to the local VictoriaLogs, in `ha` to every host of the group, and in `cluster` to the local insert node, or to the first host of the insert group when the host runs none. In containers mode, the playbook skips a component that you remove and leaves its running container alone. In compose mode, `up` removes the services that the list no longer has. |
 | `observability_container_runtime` | `docker` | `docker` or `podman`. Compose mode needs Docker. |
-| `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port, the Fluent Bit port when Fluent Bit runs, and the VictoriaLogs port in `ha`; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
+| `observability_container_network_mode` | `bridge` | `bridge` puts the containers on the `victorialogs` network and publishes only the vmauth port, the Fluent Bit port when Fluent Bit runs, the VictoriaLogs port in `ha` and `cluster`, and the storage port in `cluster`; see [What runs on a host](#what-runs-on-a-host). `host` runs them in the host network. |
 | `observability_tls_cert_source` | `none` | Host certificate for vmauth: `selfsigned`, `content`, `local_file`, or `existing`. See [host_prepare](../roles/host_prepare/README.md). |
 | `observability_data_dir` | `/var/lib/observability` | Data root. VictoriaLogs keeps its data in `<root>/victorialogs/data`. |
 | `observability_config_dir` | `/etc/observability` | Config root for `vmauth`, `vmalert`, `compose`, and `tls`. |
@@ -422,8 +426,9 @@ this:
   alerts, and Alertmanager removes the duplicates.
 - Fluent Bit, when `victorialogs_components` lists it, sends the host logs to one insert node: the local one, or the
   first host of `victorialogs_insert`.
-- keepalived holds `observability_vip` on a host that runs vmauth, while the local insert or select node and vmauth
-  answer. Point agents and readers at the VIP.
+- The playbook runs no keepalived and sets up no virtual IP, as in `ha`. Point each agent at vmauth on one insert or
+  select host, or at a load balancer in front of them: the cluster stores a record once for every target that sends
+  it. Point readers at vmauth on any of these hosts.
 
 The nodes connect to each other at `observability_advertise_address`, as in [High availability](#high-availability),
 and require basic authentication. The insert and select nodes reach the storage nodes with the same
@@ -442,8 +447,8 @@ VictoriaLogs does not replicate data, so a storage node that is down affects the
 # inventory.yml
 victorialogs:
   hosts:
-    logs-1: { ansible_host: 10.0.0.11, keepalived_priority: 110 }
-    logs-2: { ansible_host: 10.0.0.12, keepalived_priority: 100 }
+    logs-1: { ansible_host: 10.0.0.11 }
+    logs-2: { ansible_host: 10.0.0.12 }
     logs-3: { ansible_host: 10.0.0.13 }
   children:
     victorialogs_storage:
@@ -456,17 +461,12 @@ victorialogs:
     victorialogs_topology: cluster
     victorialogs_http_auth_password: "{{ vault_victorialogs_password }}"
     vmauth_password: "{{ vault_vmauth_password }}"
-    # Certificates that one CA signed, each for the host address and the VIP. See host_prepare for the sources.
+    # Certificates that one CA signed, each for the host address. See host_prepare for the sources.
     observability_tls_cert_source: local_file
     host_prepare_tls_cert_file: "{{ inventory_dir }}/pki/{{ inventory_hostname }}.crt"
     host_prepare_tls_key_file: "{{ inventory_dir }}/pki/{{ inventory_hostname }}.key"
     victorialogs_tls: true
     victorialogs_tls_ca_file: /etc/pki/observability/ca.crt
-    observability_vip: 10.0.0.10
-    observability_vip_interface: eth0
-    keepalived_vip_prefix: 24
-    keepalived_virtual_router_id: 61
-    keepalived_auth_password: "{{ vault_keepalived_password }}"
 
 log_agents:
   hosts:
@@ -475,18 +475,18 @@ log_agents:
     fluentbit_output: victorialogs
     fluentbit_victorialogs_password: "{{ vault_vmauth_password }}"
     fluentbit_victorialogs_targets:
-      - { host: 10.0.0.10, tls: true, ca_file: /etc/pki/observability/ca.crt }
+      - { host: 10.0.0.11, tls: true, ca_file: /etc/pki/observability/ca.crt }
 ```
 
-Here `logs-1` and `logs-2` run a storage node and a node for inserts and queries, with vmalert, vmauth, and
-keepalived. `logs-3` runs only a storage node. The agents write to vmauth at the VIP. The same inventory in INI format,
-with the agent targets in `group_vars/log_agents.yml` as in [Sending logs](#sending-logs):
+Here `logs-1` and `logs-2` run a storage node and a node for inserts and queries, with vmalert and vmauth. `logs-3`
+runs only a storage node. The agents write to vmauth on `logs-1`. The same inventory in INI format, with the agent
+targets in `group_vars/log_agents.yml` as in [Sending logs](#sending-logs):
 
 ```ini
 # inventory.ini
 [victorialogs]
-logs-1 ansible_host=10.0.0.11 keepalived_priority=110
-logs-2 ansible_host=10.0.0.12 keepalived_priority=100
+logs-1 ansible_host=10.0.0.11
+logs-2 ansible_host=10.0.0.12
 logs-3 ansible_host=10.0.0.13
 
 [victorialogs_storage]
@@ -516,11 +516,6 @@ host_prepare_tls_cert_file="{{ inventory_dir }}/pki/{{ inventory_hostname }}.crt
 host_prepare_tls_key_file="{{ inventory_dir }}/pki/{{ inventory_hostname }}.key"
 victorialogs_tls=true
 victorialogs_tls_ca_file=/etc/pki/observability/ca.crt
-observability_vip=10.0.0.10
-observability_vip_interface=eth0
-keepalived_vip_prefix=24
-keepalived_virtual_router_id=61
-keepalived_auth_password="{{ vault_keepalived_password }}"
 
 [log_agents]
 app-1 ansible_host=10.0.0.21
@@ -533,7 +528,7 @@ fluentbit_victorialogs_password="{{ vault_vmauth_password }}"
 ```yaml
 # group_vars/log_agents.yml, next to inventory.ini
 fluentbit_victorialogs_targets:
-  - { host: 10.0.0.10, tls: true, ca_file: /etc/pki/observability/ca.crt }
+  - { host: 10.0.0.11, tls: true, ca_file: /etc/pki/observability/ca.crt }
 ```
 
 The settings of the `cluster` topology, next to the ones that [High availability](#high-availability) lists, except
@@ -567,7 +562,6 @@ logs_a:
     victorialogs_storage_group: logs_a_storage
     victorialogs_insert_group: logs_a_query
     victorialogs_select_group: logs_a_query
-    observability_vip: 10.0.0.10
 logs_b:
   children:
     logs_b_storage: { hosts: { logs-b1: {}, logs-b2: {} } }
@@ -577,12 +571,11 @@ logs_b:
     victorialogs_storage_group: logs_b_storage
     victorialogs_insert_group: logs_b_query
     victorialogs_select_group: logs_b_query
-    observability_vip: 10.0.0.20
 ```
 
-Run the playbook once for each cluster, with `-e victorialogs_target_hosts=logs_a` and then `logs_b`, and list both
-VIPs in `fluentbit_victorialogs_targets`. Give each cluster its own `keepalived_virtual_router_id`. Readers query
-one cluster; the clusters do not know about each other.
+Run the playbook once for each cluster, with `-e victorialogs_target_hosts=logs_a` and then `logs_b`, and list one
+vmauth host of each cluster in `fluentbit_victorialogs_targets`, such as `logs-a1` and `logs-b1`. Readers query one
+cluster; the clusters do not know about each other.
 
 ## Deploy modes
 
@@ -598,9 +591,13 @@ docker rm victorialogs vmalert vmauth
 docker compose -f /etc/observability/compose/victorialogs/compose.yml down -t 60
 ```
 
-If the inventory changes `victorialogs_container_name`, `vmalert_container_name`, `vmauth_container_name`,
-`fluentbit_container_name`, `observability_config_dir`, or `compose_stack_dir`, use the deployed names and path
-instead.
+On a cluster host, stop and remove the containers that run there, the storage node included: Compose starts it under
+the same name. A storage-only host runs only `victorialogs-storage`, and a storage and insert host runs
+`victorialogs-storage`, `victorialogs`, and `vmauth`; see [Cluster](#cluster). `docker ps` lists them.
+
+If the inventory changes `victorialogs_container_name`, `victorialogs_storage_container_name`,
+`vmalert_container_name`, `vmauth_container_name`, `fluentbit_container_name`, `observability_config_dir`, or
+`compose_stack_dir`, use the deployed names and path instead.
 
 Compose mode needs the Docker Compose plugin 2.18.0 or later. Check it with `docker compose version` before you remove
 the old containers:

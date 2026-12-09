@@ -40,7 +40,8 @@
       - not victorialogs_runs_front or victorialogs_cluster_storage_nodes | length > 0
       - >-
         not (victorialogs_runs_storage and victorialogs_runs_front)
-        or victorialogs_port | int != victorialogs_storage_port | int
+        or (victorialogs_port | int != victorialogs_storage_port | int
+            and victorialogs_container_name != victorialogs_storage_container_name)
       - >-
         not (victorialogs_runs_front and victorialogs_cluster_storage_tls)
         or victorialogs_tls_ca_file | length > 0
@@ -49,7 +50,8 @@
       {{ victorialogs_storage_group }}, {{ victorialogs_insert_group }}, and {{ victorialogs_select_group }}. An
       insert or select node needs the victorialogs_storage_nodes fact, which playbooks/victorialogs.yml sets, and
       victorialogs_tls_ca_file when the storage nodes serve HTTPS. A host that runs both nodes needs different
-      victorialogs_port and victorialogs_storage_port.
+      victorialogs_port and victorialogs_storage_port, and different victorialogs_container_name and
+      victorialogs_storage_container_name.
     quiet: true
   when: victorialogs_cluster
 
@@ -142,6 +144,25 @@
       (item.stat.lnk_source | default(item.item, true)) | regex_replace('/+', '/')
       in [victorialogs_config_dir ~ '/victorialogs-tls.crt', victorialogs_config_dir ~ '/victorialogs-tls.key']
       | map('regex_replace', '/+', '/')
+
+- name: Check the CA of the VictoriaLogs nodes
+  ansible.builtin.stat:
+    path: "{{ victorialogs_tls_ca_file }}"
+  register: victorialogs_tls_ca_stat
+  when: victorialogs_tls_ca_file | default('', true) | length > 0
+
+# vmauth, vmalert, and Fluent Bit read victorialogs_tls_ca_file too, so the CA copy of the cluster must not be that
+# file: the role removes the copy when the host runs no insert or select node.
+- name: Stop when the VictoriaLogs CA path is a copy of the role
+  ansible.builtin.fail:
+    msg: >-
+      {{ victorialogs_tls_ca_file }} is a file that the victorialogs role creates and removes. Keep the CA outside
+      {{ victorialogs_config_dir }}, or name it other than victorialogs-ca.crt.
+  when:
+    - victorialogs_tls_ca_stat.stat is defined
+    - >-
+      (victorialogs_tls_ca_stat.stat.lnk_source | default(victorialogs_tls_ca_file, true)) | regex_replace('/+', '/')
+      == (victorialogs_config_dir ~ '/victorialogs-ca.crt') | regex_replace('/+', '/')
 
 - name: Create the VictoriaLogs config directory
   ansible.builtin.file:

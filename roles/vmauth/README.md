@@ -76,10 +76,12 @@ vmauth_config:
           | combine(vmauth_backend_route) }}"
 ```
 
-Without backend credentials and fallback backends, `vmauth_backend_route` is `url_prefix: <vmauth_backend_url>`.
-Otherwise it is a `url_map`: `/insert/` paths go to `vmauth_backend_url`, and other paths to the first backend of
-`vmauth_backend_url` and `vmauth_backend_fallback_urls` that answers. The backend credentials sit in each `url_map`
-entry as an `Authorization` header, because vmauth passes the client header on over the `headers` of a user.
+Without backend credentials, fallback backends, and other insert backends, `vmauth_backend_route` is
+`url_prefix: <vmauth_backend_url>`. Otherwise it is a `url_map`. `/insert/` paths go to `vmauth_insert_backend_urls`:
+`vmauth_backend_url` in `single` and `ha`, and the insert nodes in `cluster`, picked by
+`vmauth_insert_load_balancing_policy`. Other paths go to `vmauth_backend_url` and `vmauth_backend_fallback_urls`, the
+select nodes in `cluster`, picked by `vmauth_backend_load_balancing_policy`. The backend credentials sit in each
+`url_map` entry as an `Authorization` header, because vmauth passes the client header on over the `headers` of a user.
 
 ## Single sign-on
 

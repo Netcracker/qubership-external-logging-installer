@@ -26,8 +26,10 @@
                 + (['vmalert'] if 'select' in victorialogs_playbook_cluster_roles else [])
                 + (['vmauth'] if victorialogs_playbook_cluster_roles | select('in', ['insert', 'select']) | list
                    | length > 0 else [])) }}
-    # The nodes of each group in victorialogs_playbook_node_groups, which the tasks set, the local node first. A storage
-    # node listens on victorialogs_storage_port, the other nodes on victorialogs_port.
+    # The nodes of each group in victorialogs_playbook_node_groups, which the tasks set. A storage node listens on
+    # victorialogs_storage_port, the other nodes on victorialogs_port. The insert and select nodes come local node
+    # first. The storage nodes keep the inventory order, because an insert node places a stream by its index in the
+    # list, so every insert node needs the same order.
     victorialogs_playbook_nodes: >-
       {%- set lists = {} -%}
       {%- for kind, group in victorialogs_playbook_node_groups.items() -%}
@@ -43,8 +45,9 @@
                                     'address': host ~ ':' ~ port,
                                     'url': ('https' if tls else 'http') ~ '://' ~ host ~ ':' ~ port}) -%}
         {%- endfor -%}
-        {%- set _ = lists.update({kind: nodes | selectattr('name', 'eq', inventory_hostname) | list
-                                        + nodes | rejectattr('name', 'eq', inventory_hostname) | list}) -%}
+        {%- set _ = lists.update({kind: nodes if kind == 'storage'
+                                  else nodes | selectattr('name', 'eq', inventory_hostname) | list
+                                       + nodes | rejectattr('name', 'eq', inventory_hostname) | list}) -%}
       {%- endfor -%}
       {{ lists }}
   # No collections keyword, as in graylog.yml: roles resolve from roles_path in a checkout and from this collection
@@ -84,9 +87,8 @@
         quiet: true
       when: victorialogs_playbook_topology == 'cluster'
 
-    # vmauth, vmalert, the local Fluent Bit, and the insert and select nodes read these facts, each list with the local
-    # node first. The lists come from the inventory, not from facts, so a run limited to some hosts still configures
-    # every node. observability_advertise_address must therefore not depend on gathered facts.
+    # vmauth, vmalert, the local Fluent Bit, and the insert and select nodes read these facts. The lists come from the
+    # inventory, not from facts, so a run limited to some hosts still configures every node. observability_advertise_address must therefore not depend on gathered facts.
     - name: Find the VictoriaLogs nodes of the ha topology
       ansible.builtin.set_fact:
         victorialogs_ha_nodes: "{{ victorialogs_playbook_nodes.ha }}"

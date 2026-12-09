@@ -1,8 +1,7 @@
 ---
-# Deploys playbooks/victorialogs.yml in the cluster topology on two hosts that share a virtual IP. Each host runs a
-# storage node. vlc-1 also runs the insert node, as containers in bridge mode, and vlc-2 the select node, as a compose
-# stack in the host network. VictoriaLogs serves HTTPS with certificates of a test CA that prepare.yml creates, and
-# requires basic authentication.
+# Deploys playbooks/victorialogs.yml in the cluster topology on two hosts. Each host runs a storage node. vlc-1 also
+# runs the insert node, as containers in bridge mode, and vlc-2 the select node, as a compose stack in the host network.
+# VictoriaLogs serves HTTPS with certificates of a test CA that prepare.yml creates, and requires basic authentication.
 # Run from the extensions/ directory: molecule test -s victorialogs_cluster
 driver:
   name: docker
@@ -66,8 +65,7 @@ provisioner:
         host_prepare_tls_key_file: "{{ molecule_pki_dir }}/{{ inventory_hostname }}.key"
         victorialogs_tls: true
         victorialogs_tls_ca_file: /etc/molecule-ca/ca.crt
-        # Fluent Bit on each host sends a record to the insert node on vlc-1. verify.yml finds both records through
-        # the select node on vlc-2.
+        # Fluent Bit on vlc-2 sends a record to the insert node on vlc-1. verify.yml finds it through the select node.
         fluentbit_custom_input_conf: |
           [INPUT]
               Name   dummy
@@ -79,25 +77,12 @@ provisioner:
             rules:
               - alert: MoleculeErrors
                 expr: 'level:error | stats count() as errors | filter errors:>100'
-        observability_vip: 172.31.252.250
-        observability_vip_interface: eth0
-        keepalived_vip_prefix: 24
-        keepalived_virtual_router_id: 53
-        keepalived_auth_password: molecule
-        keepalived_check_interval: 1
-        keepalived_check_fall: 1
-        keepalived_check_rise: 1
     host_vars:
       vlc-1:
         observability_advertise_address: 172.31.252.11
-        keepalived_priority: 110
-        keepalived_unicast_peers: [172.31.252.12]
-        # The default components of an insert host, and Fluent Bit.
-        victorialogs_components: [victorialogs, vmauth, fluentbit]
+        # No victorialogs_components: verify.yml checks the default components of a storage and insert host.
       vlc-2:
         observability_advertise_address: 172.31.252.12
-        keepalived_priority: 100
-        keepalived_unicast_peers: [172.31.252.11]
         # The default components of a select host, and Fluent Bit.
         victorialogs_components: [victorialogs, vmalert, vmauth, fluentbit]
         victorialogs_deploy_mode: compose
