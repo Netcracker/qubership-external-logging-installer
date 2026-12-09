@@ -442,7 +442,8 @@ VictoriaLogs does not replicate data, so a storage node that is down affects the
 
 - Insert nodes send new logs to the other storage nodes.
 - Select nodes fail queries with `502 Bad Gateway` until the node returns. With
-  `victorialogs_allow_partial_response: true` they answer without the logs of the missing node instead.
+  `victorialogs_allow_partial_response: true` they answer without the logs of the missing node instead. The setting
+  is a default: a query with the `allow_partial_response` argument overrides it for that query.
 - The logs on a storage node whose disk is lost are gone. To keep copies, run two clusters and send the logs to both:
   see [Two clusters](#two-clusters).
 
@@ -600,6 +601,8 @@ logs_a:
     victorialogs_storage_group: logs_a_storage
     victorialogs_insert_group: logs_a_query
     victorialogs_select_group: logs_a_query
+    victorialogs_http_auth_password: "{{ vault_logs_a_password }}"
+    vmauth_password: "{{ vault_logs_a_vmauth_password }}"
 logs_b:
   children:
     logs_b_storage: { hosts: { logs-b1: {}, logs-b2: {} } }
@@ -609,11 +612,14 @@ logs_b:
     victorialogs_storage_group: logs_b_storage
     victorialogs_insert_group: logs_b_query
     victorialogs_select_group: logs_b_query
+    victorialogs_http_auth_password: "{{ vault_logs_b_password }}"
+    vmauth_password: "{{ vault_logs_b_vmauth_password }}"
 ```
 
 Run the playbook once for each cluster, with `-e victorialogs_target_hosts=logs_a` and then `logs_b`, and list one
 vmauth host of each cluster in `fluentbit_victorialogs_targets`, such as `logs-a1` and `logs-b1`. Readers query one
-cluster; the clusters do not know about each other.
+cluster; the clusters do not know about each other. Each cluster needs its own node password and vmauth password; give
+each target the `password` of its cluster, as [the `fluentbit` role](../roles/fluentbit/README.md#targets) describes.
 
 ## Deploy modes
 
