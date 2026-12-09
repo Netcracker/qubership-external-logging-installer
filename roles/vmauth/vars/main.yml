@@ -26,13 +26,15 @@ vmauth_backend_is_victorialogs: "{{ vmauth_backend_url == vmauth_victorialogs_ur
 vmauth_backend_headers: >-
   {{ ['Authorization: Basic ' ~ (vmauth_backend_username ~ ':' ~ vmauth_backend_password) | b64encode]
      if vmauth_backend_password | default('', true) | length > 0 else [] }}
+# vmauth_backend_url can be a list of backends. flatten keeps url_prefix a flat list, with the fallback backends last.
+vmauth_backend_urls: "{{ [vmauth_backend_url] | flatten + vmauth_backend_fallback_urls }}"
 vmauth_backend_route: >-
   {{ ({'url_prefix': vmauth_backend_url}
       if vmauth_backend_headers | length == 0 and vmauth_backend_fallback_urls | length == 0
       else {'url_map': [
         {'src_paths': ['/insert/.*'], 'url_prefix': vmauth_backend_url} | combine({'headers': vmauth_backend_headers}
           if vmauth_backend_headers | length > 0 else {}),
-        {'src_paths': ['/.*'], 'url_prefix': [vmauth_backend_url] + vmauth_backend_fallback_urls,
+        {'src_paths': ['/.*'], 'url_prefix': vmauth_backend_urls,
          'load_balancing_policy': 'first_available'} | combine({'headers': vmauth_backend_headers | list}
           if vmauth_backend_headers | length > 0 else {}),
       ]})
@@ -53,7 +55,7 @@ vmauth_backend_route: >-
 # and the Authorization header carries the backend credentials or, without them, is empty to drop the bearer token.
 vmauth_sso_route:
   src_paths: ["", "/select/.*"]
-  url_prefix: "{{ [vmauth_backend_url] + vmauth_backend_fallback_urls }}"
+  url_prefix: "{{ vmauth_backend_urls }}"
   load_balancing_policy: first_available
   headers: "{{ ['Cookie:'] + (vmauth_backend_headers if vmauth_backend_headers | length > 0 else ['Authorization:']) }}"
 vmauth_sso_user:

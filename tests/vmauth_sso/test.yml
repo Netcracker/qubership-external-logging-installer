@@ -96,6 +96,20 @@
         victorialogs_http_auth_password: vl-password
         victorialogs_tls_ca_file: /etc/pki/victorialogs-ca.crt
 
+    - name: Check that SSO on keeps a list of backends flat
+      ansible.builtin.assert:
+        that:
+          - "auth_yml.users[0].url_prefix == ['http://10.0.0.1:9428', 'http://10.0.0.2:9428']"
+          - "auth_yml.users[1].url_map[0].url_prefix == ['http://10.0.0.1:9428', 'http://10.0.0.2:9428']"
+        fail_msg: "Rendered users: {{ auth_yml.users | to_json }}"
+        quiet: true
+      vars:
+        vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
+        vmauth_sso_client_id: victorialogs
+        vmauth_password: admin-password
+        vmauth_backend_url: [http://10.0.0.1:9428, http://10.0.0.2:9428]
+
     - name: Check that the SSO overrides reach the config
       ansible.builtin.assert:
         that:
