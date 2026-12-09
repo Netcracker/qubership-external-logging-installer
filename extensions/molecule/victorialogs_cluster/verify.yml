@@ -56,7 +56,7 @@
         force_basic_auth: true
         return_content: true
       register: vmauth_records
-      until: vmauth_records.content | trim | length > 0
+      until: vmauth_records.status == 200 and vmauth_records.content | trim | length > 0
       retries: 30
       delay: 2
       loop: "{{ markers }}"
@@ -85,7 +85,7 @@
         force_basic_auth: true
         return_content: true
       register: storage_records
-      until: storage_records.content | trim | length > 0
+      until: storage_records.status == 200 and storage_records.content | trim | length > 0
       retries: 15
       delay: 2
 
@@ -189,7 +189,7 @@
         force_basic_auth: true
         return_content: true
       register: surviving_record
-      until: surviving_record.content | trim | length > 0
+      until: surviving_record.status == 200 and surviving_record.content | trim | length > 0
       retries: 15
       delay: 2
       when: inventory_hostname == 'vlc-2'
