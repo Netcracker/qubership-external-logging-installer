@@ -91,7 +91,7 @@
         vmauth_sso_issuer: https://keycloak.example.test/realms/logs
         vmauth_sso_client_id: victorialogs
         vmauth_password: admin-password
-        victorialogs_ha_nodes: [{url: "http://10.0.0.1:9428"}, {url: "http://10.0.0.2:9428"}]
+        victorialogs_ha_nodes: [{ url: "http://10.0.0.1:9428" }, { url: "http://10.0.0.2:9428" }]
         victorialogs_http_auth_password: vl-password
         victorialogs_tls_ca_file: /etc/pki/victorialogs-ca.crt
 
