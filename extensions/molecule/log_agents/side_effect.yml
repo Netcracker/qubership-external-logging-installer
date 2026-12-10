@@ -113,11 +113,13 @@
         that: network_mode.stdout | trim == 'bridge'
         quiet: true
 
-- name: Uninstall Fluent Bit
+- name: Uninstall Fluent Bit and Fluentd
   ansible.builtin.import_playbook: ../../../playbooks/log_agents.yml
   vars:
     fluentbit_install: false
     fluentbit_uninstall: true
+    fluentd_install: false
+    fluentd_uninstall: true
 
 - name: Mark the hosts for verify.yml
   hosts: log_agents

@@ -1,0 +1,90 @@
+---
+# The registry of the earlier installers, docker_registry, which they put in front of the image. 0 meant no registry in
+# the Graylog installer. fluentd_custom_image of the monitoring installer was a full reference already.
+fluentd_legacy_registry: >-
+  {{ docker_registry | default('', true) | string | regex_replace('/+$', '')
+     if docker_registry | default('', true) | string not in ['', '0'] else '' }}
+# The Graylog installer put the registry in front of the default image as a whole, ghcr.io included, so the default
+# image keeps that path on a mirror. Another image gets the registry only when its first part names none, as Docker
+# reads it (a dot, a port, or localhost).
+fluentd_image_ref: >-
+  {{ fluentd_legacy_registry ~ '/' ~ fluentd_image
+     if fluentd_legacy_registry | length > 0 and fluentd_custom_image is not defined
+        and (fluentd_image == fluentd_default_image or fluentd_image is not match('(localhost|[^/]*[.:][^/]*)/'))
+     else fluentd_image }}
+
+fluentd_host_network: "{{ fluentd_network_mode == 'host' }}"
+# The Graylog stack runs on Docker, and Fluentd must join its logging network there.
+fluentd_engine: >-
+  {{ 'docker' if fluentd_stack == 'graylog' else observability_container_runtime | default('docker') }}
+
+# Paths inside the container.
+fluentd_container_config_dir: /fluentd/etc/conf.d
+fluentd_container_pos_dir: /fluentd/etc/pos
+fluentd_container_buffer_dir: /fluentd/buffer
+fluentd_container_certs_dir: /fluentd/etc/certs
+# Ports of the inputs inside the container in bridge mode; fluentd_forward_port and fluentd_monitor_port are published
+# to them.
+fluentd_container_forward_port: 24224
+fluentd_container_monitor_port: 24220
+
+# The CA files of the VictoriaLogs targets as [number of the target, path on the host]. The tasks that handle them see
+# only these pairs, not the targets with their passwords.
+fluentd_victorialogs_ca_files: >-
+  {{ range(1, fluentd_victorialogs_targets | length + 1)
+     | zip(fluentd_victorialogs_targets | map(attribute='ca_file', default=''))
+     | selectattr('1') | list if fluentd_output == 'victorialogs' else [] }}
+
+# Config files of the role, by name in fluentd_config_dir. The custom files are written only when their setting is not
+# empty.
+fluentd_custom_files:
+  custom-input.conf: "{{ fluentd_custom_input_conf | default('', true) }}"
+  custom-filter.conf: "{{ fluentd_custom_filter_conf | default('', true) }}"
+  custom-output.conf: "{{ fluentd_custom_output_conf | default('', true) }}"
+
+# The volumes. fluentd.conf is mounted where the entrypoint of the image looks for it. On Docker, Fluentd reads the
+# container logs, asks the Docker socket for container names, and its entrypoint checks the log driver in daemon.json.
+# A changed file recreates the container, so the file mounts do not keep stale content.
+fluentd_volumes: >-
+  {{ [fluentd_data_dir ~ '/pos:' ~ fluentd_container_pos_dir ~ ':z',
+      fluentd_data_dir ~ '/buffer:' ~ fluentd_container_buffer_dir ~ ':z',
+      fluentd_config_dir ~ ':' ~ fluentd_container_config_dir ~ ':ro,z',
+      fluentd_config_dir ~ '/fluentd.conf:/fluentd/etc/fluent.conf:ro,z',
+      fluentd_certs_dir ~ ':' ~ fluentd_container_certs_dir ~ ':ro,z',
+      '/var/log:/var/log:ro',
+      '/etc/hostname:/etc/docker-hostname:ro']
+     + ([fluentd_docker_root_dir ~ '/containers:/var/lib/docker/containers:ro',
+         '/var/run/docker.sock:/var/run/docker.sock:ro']
+        + (['/etc/docker/daemon.json:/etc/docker/daemon.json:ro'] if fluentd_docker_daemon_json.stat.exists | default(false)
+           else [])
+        if fluentd_engine == 'docker' else [])
+     + fluentd_extra_volumes }}
+# The data root of the Docker daemon, such as /data/docker with data-root in daemon.json. config.yml reads it.
+fluentd_docker_root_dir: >-
+  {{ fluentd_docker_info.stdout | default('', true) | trim | default('/var/lib/docker', true) }}
+
+# The label holds a checksum over the config files. A changed label makes Docker and Podman recreate the container, also
+# on a later run when the run that changed a file failed before the restart.
+# Fluentd reads /var/log, which SELinux keeps from containers unless they are privileged.
+# Without a named network, bridge mode is passed explicitly on Docker: Docker compares the network mode only when it is
+# set, so a container that ran in host mode would stay there.
+# The Graylog installer restarted Fluentd always, also after a reboot. The other stacks take the default policy of
+# container_runtime.
+fluentd_container: >-
+  {{ {
+       'name': fluentd_container_name,
+       'image': fluentd_image_ref,
+       'privileged': true,
+       'volumes': fluentd_volumes,
+       'labels': {'org.qubership.observability.config-sha1': fluentd_config_checksum | default('')},
+     } | combine({'network_mode': 'host'} if fluentd_host_network else {
+       'ports': [fluentd_listen_address ~ ':' ~ fluentd_forward_port ~ ':' ~ fluentd_container_forward_port,
+                 fluentd_listen_address ~ ':' ~ fluentd_monitor_port ~ ':' ~ fluentd_container_monitor_port]
+                if fluentd_publish_ports | bool else [],
+     })
+       | combine({'network_mode': 'bridge'}
+                 if fluentd_engine == 'docker' and not fluentd_host_network and fluentd_network | length == 0
+                 else {})
+       | combine({'networks': [{'name': fluentd_network, 'aliases': ['fluentd']}]}
+                 if not fluentd_host_network and fluentd_network | length > 0 else {})
+       | combine({'restart_policy': 'always'} if fluentd_stack == 'graylog' else {}) }}

@@ -19,6 +19,10 @@
     - role: graylog_output_duplicator
     # Self-logging
     - role: fluentd
+      vars:
+        # The defaults of the Graylog stack: the graylog_fluentd_1 container on the logging network, and the graylog
+        # output.
+        fluentd_stack: graylog
     - role: fluentbit
       vars:
         # The defaults of the Graylog stack: the graylog_fluentbit_1 container on the logging network, and the

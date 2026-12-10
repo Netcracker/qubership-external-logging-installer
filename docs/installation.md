@@ -996,55 +996,44 @@ all:
 
 ### FluentD
 
-All parameters described below should be specified under a section `vars` as the following:
-
-```yaml
-all:
-  vars:
-    fluentd_install: false
-    ...
-```
-
-<!-- markdownlint-disable line-length -->
-| Parameter                       | Type    | Mandatory | Default value                                  | Description                                              |
-| ------------------------------- | ------- | --------- | ---------------------------------------------- | -----------------------------------------------------    |
-| `fluentd_install`               | boolean | no        | `false`                                        | Enable FluentD installation                              |
-| `fluentd_image`                 | string  | no        | `ghcr.io/netcracker/qubership-fluentd:main`    | Docker image of FluentD                                  |
-| `fluentd_uid`                   | integer | no        | `111`                                          | UID used for FluentD directories and files               |
-| `fluentd_gid`                   | integer | no        | `111`                                          | GID used for FluentD directories and files               |
-| `fluentd_log_level`             | string  | no        | `warn`                                         | FluentD log level                                        |
-| `fluentd_keep_custom_config`    | boolean | no        | `false`                                        | Keep the existing FluentD configuration files            |
-| `fluentd_graylog_host`          | string  | no        | `graylog_graylog_1`                            | Graylog host for FluentD output                          |
-| `fluentd_graylog_port`          | integer | no        | `12201`                                        | Graylog port for FluentD output                          |
-| `fluentd_custom_input_conf`     | string  | no        | `-`                                            | Custom FluentD input configuration                       |
-| `fluentd_custom_filter_conf`    | string  | no        | `-`                                            | Custom FluentD filter configuration                      |
-| `fluentd_custom_output_conf`    | string  | no        | `-`                                            | Custom FluentD output configuration                      |
-| `fluentd_tls_enabled`           | boolean | no        | `false`                                        | Enable TLS for FluentD output                            |
-| `fluentd_tls_no_default_ca`     | boolean | no        | `false`                                        | Do not use the default CA certificates                   |
-| `fluentd_tls_version`           | string  | no        | `:TLSv1_2`                                     | TLS version                                              |
-| `fluentd_tls_ca_file`           | string  | no        | `-`                                            | CA certificate file from the FluentD certs directory     |
-| `fluentd_tls_cert_file`         | string  | no        | `-`                                            | Client certificate file from the FluentD certs directory |
-| `fluentd_tls_key_file`          | string  | no        | `-`                                            | Client key file from the FluentD certs directory         |
-| `fluentd_tls_no_verify`         | boolean | no        | `false`                                        | Disable TLS certificate verification                     |
-| `fluentd_tls_all_ciphers`       | boolean | no        | `true`                                         | Allow all TLS ciphers                                    |
-| `fluentd_tls_rescue_ssl_errors` | boolean | no        | `false`                                        | Rescue SSL errors in the FluentD output plugin           |
-<!-- markdownlint-enable line-length -->
-
-Examples:
-
-**Note:** It's just an example of a parameter's format, not a recommended parameter.
+Fluentd is off by default. In the Graylog stack, it runs as the `graylog_fluentd_1` container and sends the host and
+container logs to Graylog. [The `fluentd` role reference](../roles/fluentd/README.md) lists every setting; the ones
+below are the usual changes. Set them under `vars`:
 
 ```yaml
 all:
   vars:
     fluentd_install: true
-    fluentd_image: ghcr.io/netcracker/qubership-fluentd:main
     fluentd_log_level: warn
-    fluentd_keep_custom_config: false
     fluentd_graylog_host: graylog_graylog_1
     fluentd_graylog_port: 12201
     fluentd_tls_enabled: false
 ```
+
+<!-- markdownlint-disable line-length -->
+| Parameter                       | Type    | Mandatory | Default value                                   | Description                                                    |
+| ------------------------------- | ------- | --------- | ----------------------------------------------- | -------------------------------------------------------------- |
+| `fluentd_install`               | boolean | no        | `false`                                         | Run Fluentd                                                    |
+| `fluentd_image`                 | string  | no        | `ghcr.io/netcracker/qubership-fluentd:1.20.1-1` | Image reference. `docker_registry` still prefixes it           |
+| `fluentd_log_level`             | string  | no        | `warn`                                          | Fluentd log level                                              |
+| `fluentd_keep_custom_config`    | boolean | no        | `false`                                         | Keep the config files on the host as they are                  |
+| `fluentd_match`                 | string  | no        | `{parsed.**,qubership.**,systemd,output_tag}`   | Tags of the records that reach Graylog                         |
+| `fluentd_graylog_host`          | string  | no        | `graylog_graylog_1`                             | Graylog host for the GELF output                               |
+| `fluentd_graylog_port`          | integer | no        | `12201`                                         | Graylog port for the GELF output                               |
+| `fluentd_custom_input_conf`     | string  | no        | `-`                                             | Extra `<source>` sections                                      |
+| `fluentd_custom_filter_conf`    | string  | no        | `-`                                             | Extra `<filter>` sections                                      |
+| `fluentd_custom_output_conf`    | string  | no        | `-`                                             | Extra `<match>` sections, placed before the Graylog output     |
+| `fluentd_tls_enabled`           | boolean | no        | `false`                                         | Connect to Graylog over TLS 1.2                                |
+| `fluentd_tls_no_verify`         | boolean | no        | `false`                                         | Skip the check of the Graylog certificate                      |
+| `fluentd_tls_no_default_ca`     | boolean | no        | `false`                                         | Trust only `fluentd_tls_ca_file`, not the image CA store       |
+| `fluentd_tls_ca_file`           | string  | no        | `-`                                             | CA file in the `certs` directory of Fluentd                    |
+| `fluentd_tls_cert_file`         | string  | no        | `-`                                             | Client certificate file in the `certs` directory               |
+| `fluentd_tls_key_file`          | string  | no        | `-`                                             | Client RSA key file in the `certs` directory                   |
+| `fluentd_tls_all_ciphers`       | boolean | no        | `true`                                          | Allow every cipher                                             |
+| `fluentd_tls_rescue_ssl_errors` | boolean | no        | `false`                                         | Ignore TLS errors instead of raising them                      |
+<!-- markdownlint-enable line-length -->
+
+The `certs` directory is `<graylog_volume>/fluentd/certs`.
 
 [Back to TOC](#table-of-content)
 

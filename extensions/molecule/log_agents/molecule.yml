@@ -1,7 +1,7 @@
 ---
-# Deploys playbooks/log_agents.yml in two ways: Fluent Bit on Docker sending every record to two VictoriaLogs
-# receivers (Ubuntu 24.04), and Fluent Bit in the host network on rootful Podman with a custom output (Rocky 9).
-# side_effect.yml uninstalls Fluent Bit, and the second verify checks that nothing is left.
+# Deploys playbooks/log_agents.yml in two ways: Fluent Bit and Fluentd on Docker sending every record to two
+# VictoriaLogs receivers (Ubuntu 24.04), and both agents in the host network on rootful Podman with a custom output
+# (Rocky 9). side_effect.yml uninstalls both agents, and the second verify checks that nothing is left.
 # Run from the extensions/ directory: molecule test -s log_agents
 driver:
   name: docker
@@ -52,6 +52,13 @@ provisioner:
               DB                /fluent-bit/etc/db/molecule-queued.db
               Refresh_Interval  1
               storage.type      filesystem
+        fluentd_install: true
+        fluentd_custom_input_conf: |
+          <source>
+            @type dummy
+            tag parsed.molecule
+            dummy {"log": "fluentd-{{ inventory_hostname }}"}
+          </source>
         molecule_receiver_image: docker.io/victoriametrics/victoria-logs:v1.55.0
       docker_hosts:
         observability_container_runtime: docker
@@ -72,6 +79,17 @@ provisioner:
         fluentbit_victorialogs_targets:
           - { host: receiver-a, port: 9428 }
           - { host: receiver-b, port: 9428 }
+        fluentd_output: victorialogs
+        fluentd_network: molecule-logs
+        # Ports other than the defaults in bridge mode: the published ports must still reach the inputs.
+        fluentd_monitor_port: 24221
+        fluentd_victorialogs_flush_interval: 1s
+        # Both agents read the same logs, so the records of Fluentd carry a field of their own for verify.yml.
+        fluentd_victorialogs_uri: >-
+          /insert/jsonline?_stream_fields=stream&_msg_field=log,message&_time_field=date&extra_fields=agent=fluentd
+        fluentd_victorialogs_targets:
+          - { host: receiver-a, port: 9428 }
+          - { host: receiver-b, port: 9428 }
         molecule_receivers:
           - { name: receiver-a, port: 19428 }
           - { name: receiver-b, port: 29428 }
@@ -89,6 +107,20 @@ provisioner:
               Format  json_lines
               Json_Date_Key  date
               Json_Date_Format  iso8601
+        fluentd_output: custom
+        fluentd_custom_output_conf: |
+          <match parsed.**>
+            @type http
+            endpoint http://127.0.0.1:19428/insert/jsonline?_msg_field=log,message&extra_fields=agent=fluentd
+            content_type application/stream+json
+            json_array false
+            <format>
+              @type json
+            </format>
+            <buffer>
+              flush_interval 1s
+            </buffer>
+          </match>
         molecule_receivers:
           - { name: receiver-a, port: 19428 }
 scenario:

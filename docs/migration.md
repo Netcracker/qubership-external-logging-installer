@@ -175,6 +175,33 @@ before you upgrade, add the mount back with
 In the Graylog stack, a `fluentbit_image` without a tag still runs the `latest` tag, as before. Set `fluentbit_version`
 or a tag in `fluentbit_image` to pin it.
 
+### fluentd
+
+`playbooks/log_agents.yml` replaces the `fluentd` role of the monitoring installer. The Fluentd of the Graylog stack
+keeps its container, network, and directories.
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `fluentd_custom_image` | `fluentd_image`; a reference that names a registry is used as given, without `docker_registry` | M |
+| `fluentd_config_host_path` | `fluentd_config_dir`, which is `<fluentd_config_host_path>/conf.d` | M |
+| `fluentd_storage_host_path` | `fluentd_data_dir` | M |
+
+A host of the monitoring installer keeps its read positions in `/var/lib/fluentd/pos`. Before you upgrade, set
+`fluentd_data_dir: /var/lib/fluentd`, or Fluentd reads every log file again from the start. The monitoring installer
+mounted `ssl_data_host_path` as the certificate directory; now it is `fluentd_certs_dir`. Records that applications
+send with `netcracker.` tags need `fluentd_match: "{parsed.**,netcracker.**,systemd,output_tag}"`. Fluentd publishes
+the forward and monitor ports on `24224` and `24220` instead of random host ports, and joins no `fluentd` network.
+
+The default image is `ghcr.io/netcracker/qubership-fluentd:1.20.1-1` instead of the `main` tag. `docker_registry`
+still prefixes the default image as a whole, such as `<docker_registry>/ghcr.io/netcracker/qubership-fluentd:1.20.1-1`,
+and a `fluentd_image` that names no registry. A `fluentd_image` whose first part has a dot, a port, or is `localhost`
+is used as given.
+
+`fluentd_uid` and `fluentd_gid` are unset by default: the image runs as root. `fluentd_tls_version` is gone; it had no
+effect, and the connection uses TLS 1.2. The other `fluentd_tls_*` settings now work as named: before, Fluentd read
+`false` as true, so it skipped the check of the Graylog certificate, and it failed to connect without a client
+certificate.
+
 ### host_prepare
 
 | Old name | New name | Used by |

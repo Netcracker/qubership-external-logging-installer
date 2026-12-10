@@ -1,0 +1,20 @@
+---
+- name: Remove the Fluentd container
+  ansible.builtin.include_role:
+    name: container_runtime
+    tasks_from: run_container
+  vars:
+    container_runtime_engine: "{{ fluentd_engine }}"
+    container_runtime_container:
+      name: "{{ fluentd_container_name }}"
+      image: "{{ fluentd_image_ref }}"
+      state: absent
+
+# The data directory holds the read positions and the buffers, so a later install reads every log file again from the
+# start.
+- name: Remove the Fluentd directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ [fluentd_config_dir, fluentd_certs_dir, fluentd_data_dir] | unique }}"
+  when: not fluentd_keep_custom_config | bool

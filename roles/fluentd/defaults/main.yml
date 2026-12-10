@@ -1,0 +1,112 @@
+---
+# The stack that runs the role, which picks the defaults below: graylog for playbooks/graylog.yml, and empty for
+# playbooks/log_agents.yml. The playbooks set it; an inventory does not need to.
+fluentd_stack: ""
+
+# Run Fluentd. With false, the role leaves the host alone unless fluentd_uninstall is true.
+fluentd_install: false
+# Remove the container when fluentd_install is false, and its directories unless fluentd_keep_custom_config is true.
+fluentd_uninstall: false
+# Keep the config files on the host as they are: the role writes none of them, and an uninstall keeps the directories.
+fluentd_keep_custom_config: false
+
+# Image reference, such as registry.example.com/qubership-fluentd:1.20.1-1. The old docker_registry prefixes a
+# reference that names no registry, and the default image as a whole, as the Graylog installer did.
+fluentd_image: "{{ fluentd_custom_image | default(fluentd_default_image) }}"
+# The pinned image, which Renovate updates. Set fluentd_image instead.
+fluentd_default_image: "ghcr.io/netcracker/qubership-fluentd:1.20.1-1"
+
+fluentd_container_name: "{{ 'graylog_fluentd_1' if fluentd_stack == 'graylog' else 'fluentd' }}"
+
+# bridge or host. In bridge mode the container joins fluentd_network, or the default bridge network when it is empty,
+# and publishes the forward and monitor ports on fluentd_listen_address. In host mode Fluentd listens there.
+# The Graylog stack stays in bridge mode: Fluentd reaches graylog_graylog_1 by name on the logging network.
+fluentd_network_mode: >-
+  {{ 'bridge' if fluentd_stack == 'graylog' else observability_container_network_mode | default('bridge') }}
+fluentd_network: "{{ 'logging' if fluentd_stack == 'graylog' else '' }}"
+
+fluentd_publish_ports: true
+fluentd_listen_address: 0.0.0.0
+# The forward input, for applications that send records with the Fluentd forward protocol.
+fluentd_forward_port: 24224
+# The monitor_agent input, which serves /api/plugins.json.
+fluentd_monitor_port: 24220
+
+fluentd_log_level: warn
+
+# Extra volumes, such as a directory of application logs that a custom input reads.
+fluentd_extra_volumes: []
+
+# Owner and group of the directories and config files. The image runs as root, so unset leaves the owner of existing
+# directories alone and writes new files as root.
+# fluentd_uid: 111
+# fluentd_gid: 111
+
+# Directories on the host. The data directory holds the read positions of the inputs and the buffers of the
+# victorialogs output. The defaults keep the paths of the earlier installers, so Fluentd does not read the logs again
+# from the start: the Graylog stack keeps <graylog_volume>/fluentd even when observability_data_dir is set.
+fluentd_data_dir: >-
+  {{ fluentd_storage_host_path | default(((graylog_volume
+     if fluentd_stack == 'graylog' and graylog_volume | default('', true) | length > 0
+     else observability_data_dir | default(graylog_volume
+          | default(global_data_dir | default('/var/lib/observability', true), true), true)) ~ '/fluentd')) }}
+# The monitoring installer kept the config in fluentd_config_host_path/conf.d.
+fluentd_config_dir: "{{ fluentd_config_host_path | default(fluentd_data_dir) ~ '/conf.d' }}"
+# Files that the TLS settings of the graylog output name.
+fluentd_certs_dir: "{{ fluentd_data_dir }}/certs"
+
+# Where Fluentd sends the logs: graylog, victorialogs, or custom. custom adds no output of the role, so
+# fluentd_custom_output_conf must hold one.
+fluentd_output: graylog
+# Tags of the records that reach the output of the role. Records of the built-in inputs get tags that start with
+# parsed.; applications that send over the forward input use their own tags.
+fluentd_match: "{parsed.**,qubership.**,systemd,output_tag}"
+
+# Extra config sections, written to custom-input.conf, custom-filter.conf, and custom-output.conf.
+# fluentd_custom_input_conf: ""
+# fluentd_custom_filter_conf: ""
+# fluentd_custom_output_conf: ""
+
+########################################################################################################################
+#                                                  graylog output
+########################################################################################################################
+
+# GELF over TCP.
+fluentd_graylog_host: graylog_graylog_1
+fluentd_graylog_port: 12201
+
+fluentd_tls_enabled: false
+fluentd_tls_no_default_ca: false
+# Files in fluentd_certs_dir:
+# fluentd_tls_ca_file: ca.crt
+# fluentd_tls_cert_file: tls.crt
+# fluentd_tls_key_file: tls.key
+fluentd_tls_no_verify: false
+fluentd_tls_all_ciphers: true
+fluentd_tls_rescue_ssl_errors: false
+
+########################################################################################################################
+#                                                  victorialogs output
+########################################################################################################################
+
+# One HTTP output for each target, so every target gets every record. Each target is a mapping:
+#   host        name or address of vmauth or VictoriaLogs (required)
+#   port        default 8427, the vmauth port
+#   tls         true to connect over HTTPS, default false
+#   tls_verify  check the certificate and its hostname, default true
+#   ca_file     full path on the host of the CA that signed the certificate. The role copies it.
+#   user        basic authentication user of vmauth, default fluentd_victorialogs_user
+#   password    its password, default fluentd_victorialogs_password. An empty password sends no credentials.
+fluentd_victorialogs_targets: []
+fluentd_victorialogs_user: admin
+# fluentd_victorialogs_password: ""
+
+# The built-in inputs put the message in log or in message; VictoriaLogs takes the first one that is not empty.
+fluentd_victorialogs_uri: /insert/jsonline?_stream_fields=stream&_msg_field=log,message&_time_field=date
+fluentd_victorialogs_compress: gzip
+# Each target has its own buffer on disk, in <fluentd_data_dir>/buffer.
+fluentd_victorialogs_flush_interval: 5s
+fluentd_victorialogs_total_limit_size: 512M
+# true retries a failed chunk until the buffer is full. A number drops a chunk after that many retries.
+fluentd_victorialogs_retry_forever: true
+fluentd_victorialogs_retry_max_times: 5

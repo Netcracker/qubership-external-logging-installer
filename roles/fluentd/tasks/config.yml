@@ -1,0 +1,219 @@
+---
+# Checks, directories, and config files.
+- name: Check the Fluentd settings
+  ansible.builtin.assert:
+    that:
+      - fluentd_stack in ['', 'graylog']
+      - fluentd_output in ['graylog', 'victorialogs', 'custom']
+      - fluentd_network_mode in ['bridge', 'host']
+      - fluentd_engine in ['docker', 'podman']
+      - fluentd_extra_volumes is sequence and fluentd_extra_volumes is not string
+      - fluentd_match | trim | length > 0
+    fail_msg: >-
+      fluentd_output must be graylog, victorialogs, or custom, fluentd_network_mode bridge or host,
+      fluentd_extra_volumes a list, and fluentd_match not empty.
+    quiet: true
+
+# The role writes the output only without fluentd_keep_custom_config, so only then do its settings matter.
+- name: Check the settings of the output {{ fluentd_output }}
+  ansible.builtin.assert:
+    that:
+      - fluentd_output != 'custom' or fluentd_custom_files['custom-output.conf'] | trim | length > 0
+      - fluentd_output != 'victorialogs' or fluentd_victorialogs_targets is sequence
+      - fluentd_output != 'victorialogs' or fluentd_victorialogs_targets is not string
+      - fluentd_output != 'victorialogs' or fluentd_victorialogs_targets | length > 0
+      - fluentd_output != 'victorialogs' or fluentd_victorialogs_targets | reject('mapping') | list | length == 0
+      - >-
+        fluentd_output != 'victorialogs'
+        or fluentd_victorialogs_targets | map(attribute='host', default='') | select('eq', '') | list | length == 0
+    fail_msg: >-
+      The custom output needs fluentd_custom_output_conf. The victorialogs output needs fluentd_victorialogs_targets,
+      a list of mappings that each have a host.
+    quiet: true
+  when: not fluentd_keep_custom_config | bool
+
+# Docker keeps the container logs under its data root, which daemon.json can move.
+- name: Read the Docker data root
+  ansible.builtin.command: docker info --format {{ '{{.DockerRootDir}}' | quote }}
+  register: fluentd_docker_info
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: fluentd_engine == 'docker'
+
+# A bind mount of a missing file makes Docker create a directory in its place.
+- name: Look for the Docker daemon.json
+  ansible.builtin.stat:
+    path: /etc/docker/daemon.json
+  register: fluentd_docker_daemon_json
+  when: fluentd_engine == 'docker'
+
+- name: Check the CA files of the VictoriaLogs targets
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: fluentd_ca_stat
+  loop: "{{ fluentd_victorialogs_ca_files | map('last') | unique | list }}"
+  when: not fluentd_keep_custom_config | bool
+
+- name: Stop when a CA file of a VictoriaLogs target is missing
+  ansible.builtin.fail:
+    msg: "{{ item.item }} in fluentd_victorialogs_targets does not exist on the host."
+  loop: "{{ fluentd_ca_stat.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item | default('') }}"
+  when:
+    - item.stat is defined
+    - not item.stat.exists
+
+- name: Create the Fluentd directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+    owner: "{{ fluentd_uid | default(omit) }}"
+    group: "{{ fluentd_gid | default(omit) }}"
+  loop:
+    - { path: "{{ fluentd_data_dir }}", mode: "0755" }
+    - { path: "{{ fluentd_data_dir }}/pos", mode: "0750" }
+    - { path: "{{ fluentd_data_dir }}/buffer", mode: "0750" }
+    - { path: "{{ fluentd_config_dir }}", mode: "0750" }
+    - { path: "{{ fluentd_certs_dir }}", mode: "0750" }
+  register: fluentd_dirs_result
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Write the Fluentd config
+  when: not fluentd_keep_custom_config | bool
+  block:
+    - name: Copy the Fluentd inputs and filters
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ fluentd_config_dir }}/"
+        mode: "0640"
+        owner: "{{ fluentd_uid | default(omit) }}"
+        group: "{{ fluentd_gid | default(omit) }}"
+      loop: >-
+        {{ query('ansible.builtin.fileglob', role_path ~ '/files/conf/inputs/*', role_path ~ '/files/conf/filters/*',
+                 role_path ~ '/files/conf/outputs/*') }}
+      loop_control:
+        label: "{{ item | basename }}"
+
+    - name: Write fluentd.conf
+      ansible.builtin.template:
+        src: fluentd.conf.j2
+        dest: "{{ fluentd_config_dir }}/fluentd.conf"
+        mode: "0640"
+        owner: "{{ fluentd_uid | default(omit) }}"
+        group: "{{ fluentd_gid | default(omit) }}"
+
+    # Both outputs can hold secrets: the vmauth passwords and the paths of the Graylog client key.
+    - name: Write the output config of {{ fluentd_output }}
+      ansible.builtin.template:
+        src: output-{{ fluentd_output }}.conf.j2
+        dest: "{{ fluentd_config_dir }}/output-{{ fluentd_output }}.conf"
+        mode: "0640"
+        owner: "{{ fluentd_uid | default(omit) }}"
+        group: "{{ fluentd_gid | default(omit) }}"
+      diff: false
+      no_log: true
+      when: fluentd_output != 'custom'
+
+    # The files of the Graylog installer, which fluentd.conf replaces, go too.
+    - name: Remove the outputs that are not in use and the files of earlier versions
+      ansible.builtin.file:
+        path: "{{ fluentd_config_dir }}/{{ item }}"
+        state: absent
+      loop: >-
+        {{ ['graylog', 'victorialogs'] | reject('eq', fluentd_output) | map('regex_replace', '^', 'output-')
+           | map('regex_replace', '$', '.conf') | list + fluentd_obsolete_files }}
+      vars:
+        fluentd_obsolete_files:
+          - output.conf
+          - inputs.conf
+          - system.conf
+          - input-forward.conf
+          - input-http.conf
+          - input-monitor.conf
+          - input-debug.conf
+
+    # A custom output can hold credentials.
+    - name: Write the custom config files
+      ansible.builtin.copy:
+        content: "{{ item.value | replace('\\n', '\n') }}"
+        dest: "{{ fluentd_config_dir }}/{{ item.key }}"
+        mode: "0640"
+        owner: "{{ fluentd_uid | default(omit) }}"
+        group: "{{ fluentd_gid | default(omit) }}"
+      loop: "{{ fluentd_custom_files | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when: item.value | trim | length > 0
+      diff: false
+      no_log: true
+
+    - name: Remove the custom config files that are not set
+      ansible.builtin.file:
+        path: "{{ fluentd_config_dir }}/{{ item.key }}"
+        state: absent
+      loop: "{{ fluentd_custom_files | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when: item.value | trim | length == 0
+
+    # Fluentd gets copies in its own config directory, so the mount relabels no shared directory on SELinux hosts.
+    - name: Copy the CA files of the VictoriaLogs targets
+      ansible.builtin.copy:
+        src: "{{ item.1 }}"
+        dest: "{{ fluentd_config_dir }}/victorialogs-{{ item.0 }}-ca.crt"
+        remote_src: true
+        mode: "0644"
+        owner: "{{ fluentd_uid | default(omit) }}"
+        group: "{{ fluentd_gid | default(omit) }}"
+      loop: "{{ fluentd_victorialogs_ca_files }}"
+      loop_control:
+        label: "{{ item.1 }}"
+      # In check mode a config directory that the run would create does not exist yet, and a copy into it fails.
+      when: >-
+        not (ansible_check_mode
+             and fluentd_config_dir in fluentd_dirs_result.results | selectattr('changed')
+                                     | map(attribute='item.path') | list)
+
+    - name: Find the CA copies of earlier targets
+      ansible.builtin.find:
+        paths: "{{ fluentd_config_dir }}"
+        patterns: victorialogs-*-ca.crt
+      register: fluentd_ca_copies
+
+    - name: Remove the CA copies of earlier targets
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: >-
+        {{ fluentd_ca_copies.files | map(attribute='path') | map('basename')
+           | difference(fluentd_ca_names) | map('regex_replace', '^', fluentd_config_dir ~ '/') | list }}
+      vars:
+        fluentd_ca_names: >-
+          {{ fluentd_victorialogs_ca_files | map('first') | map('string') | map('regex_replace', '^', 'victorialogs-')
+             | map('regex_replace', '$', '-ca.crt') | list }}
+
+# The checksum covers every file that Fluentd reads from the config and certificate directories, also the files that an
+# operator keeps with fluentd_keep_custom_config and those in subdirectories, so that a changed file recreates the
+# container.
+- name: Find the Fluentd config files
+  ansible.builtin.find:
+    paths: ["{{ fluentd_config_dir }}", "{{ fluentd_certs_dir }}"]
+    file_type: file
+    recurse: true
+    get_checksum: true
+  register: fluentd_config_files
+  # The checksums of the files that hold passwords stay out of the output.
+  no_log: true
+
+- name: Compute the checksum of the Fluentd config
+  no_log: true
+  ansible.builtin.set_fact:
+    fluentd_config_checksum: >-
+      {{ fluentd_config_files.files | sort(attribute='path')
+         | map(attribute='path') | zip(fluentd_config_files.files | sort(attribute='path')
+                                       | map(attribute='checksum', default=''))
+         | map('join', ':') | join(',') | hash('sha1') }}
