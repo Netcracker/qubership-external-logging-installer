@@ -39,6 +39,8 @@
   changed_when: false
   failed_when: false
   check_mode: false
+  # A daemon that stops answering fails the run here, as the container tasks do, instead of hanging it.
+  timeout: "{{ docker_container_timeout | default(300) | int }}"
   when: fluentd_engine == 'docker'
 
 # A bind mount of a missing file makes Docker create a directory in its place.
@@ -153,12 +155,11 @@
 
     - name: Remove the custom config files that are not set
       ansible.builtin.file:
-        path: "{{ fluentd_config_dir }}/{{ item.key }}"
+        path: "{{ fluentd_config_dir }}/{{ item }}"
         state: absent
-      loop: "{{ fluentd_custom_files | dict2items }}"
-      loop_control:
-        label: "{{ item.key }}"
-      when: item.value | trim | length == 0
+      # Only the file names reach the loop, so no callback can print the config of a set file.
+      loop: >-
+        {{ fluentd_custom_files | dict2items | selectattr('value', 'match', '^\s*$') | map(attribute='key') | list }}
 
     # Fluentd gets copies in its own config directory, so the mount relabels no shared directory on SELinux hosts.
     - name: Copy the CA files of the VictoriaLogs targets

@@ -107,6 +107,7 @@ fluentd_victorialogs_compress: gzip
 # Each target has its own buffer on disk, in <fluentd_data_dir>/buffer.
 fluentd_victorialogs_flush_interval: 5s
 fluentd_victorialogs_total_limit_size: 512M
-# true retries a failed chunk until the buffer is full. A number drops a chunk after that many retries.
+# true retries a failed chunk until it is delivered; when the buffer of a target is full, its new records are dropped.
+# false drops a chunk after fluentd_victorialogs_retry_max_times retries or after 72 hours, whichever comes first.
 fluentd_victorialogs_retry_forever: true
 fluentd_victorialogs_retry_max_times: 5

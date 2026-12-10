@@ -11,10 +11,10 @@
       state: absent
 
 # The data directory holds the read positions and the buffers, so a later install reads every log file again from the
-# start.
+# start. fluentd_certs_dir stays when it is set outside the data directory: it can hold certificates of other services.
 - name: Remove the Fluentd directories
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
-  loop: "{{ [fluentd_config_dir, fluentd_certs_dir, fluentd_data_dir] | unique }}"
+  loop: "{{ [fluentd_config_dir, fluentd_data_dir] | unique }}"
   when: not fluentd_keep_custom_config | bool

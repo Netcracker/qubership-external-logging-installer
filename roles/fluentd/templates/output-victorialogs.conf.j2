@@ -3,14 +3,19 @@
 {# A target without a password field takes the shared one; an empty password sends no credentials. ignore_error lets
    the other targets get the record when the buffer of this one is full. #}
 {% set password = target.password if 'password' in target else fluentd_victorialogs_password | default('') %}
+{# The buffer is named after the target, not its place in the list, so a reordered list keeps each queue with its
+   receiver. #}
+{% set name = (target.host ~ '_' ~ target.port | default(8427)) | regex_replace('[^A-Za-z0-9.-]', '_') %}
 <store ignore_error>
   @type http
-  @id victorialogs_{{ loop.index }}
+  @id victorialogs_{{ name }}
   endpoint {{ 'https' if target.tls | default(false) | bool else 'http' }}://{{ target.host }}:{{ target.port | default(8427) }}{{ fluentd_victorialogs_uri }}
   content_type application/stream+json
   json_array false
   compress {{ fluentd_victorialogs_compress }}
-  retryable_response_codes [429, 502, 503, 504]
+  retryable_response_codes [429, 500, 502, 503, 504]
+  open_timeout 10
+  read_timeout 60
 {% if target.tls | default(false) | bool %}
   tls_verify_mode {{ 'peer' if target.tls_verify | default(true) | bool else 'none' }}
 {% if target.ca_file | default('', true) | length > 0 %}
@@ -30,7 +35,7 @@
   </format>
   <buffer>
     @type file
-    path {{ fluentd_container_buffer_dir }}/victorialogs-{{ loop.index }}
+    path {{ fluentd_container_buffer_dir }}/victorialogs-{{ name }}
     flush_interval {{ fluentd_victorialogs_flush_interval }}
     total_limit_size {{ fluentd_victorialogs_total_limit_size }}
 {% if fluentd_victorialogs_retry_forever | bool %}

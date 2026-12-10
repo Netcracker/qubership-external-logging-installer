@@ -188,7 +188,8 @@ keeps its container, network, and directories.
 
 A host of the monitoring installer keeps its read positions in `/var/lib/fluentd/pos`. Before you upgrade, set
 `fluentd_data_dir: /var/lib/fluentd`, or Fluentd reads every log file again from the start. The monitoring installer
-mounted `ssl_data_host_path` as the certificate directory; now it is `fluentd_certs_dir`. Records that applications
+mounted `ssl_data_host_path` as the certificate directory; now it is `fluentd_certs_dir`. An uninstall removes
+`fluentd_certs_dir` only when it is inside `fluentd_data_dir`. Records that applications
 send with `netcracker.` tags need `fluentd_match: "{parsed.**,netcracker.**,systemd,output_tag}"`. Fluentd publishes
 the forward and monitor ports on `24224` and `24220` instead of random host ports, and joins no `fluentd` network.
 
@@ -197,10 +198,11 @@ still prefixes the default image as a whole, such as `<docker_registry>/ghcr.io/
 and a `fluentd_image` that names no registry. A `fluentd_image` whose first part has a dot, a port, or is `localhost`
 is used as given.
 
-`fluentd_uid` and `fluentd_gid` are unset by default: the image runs as root. `fluentd_tls_version` is gone; it had no
-effect, and the connection uses TLS 1.2. The other `fluentd_tls_*` settings now work as named: before, Fluentd read
-`false` as true, so it skipped the check of the Graylog certificate, and it failed to connect without a client
-certificate.
+`fluentd_uid` and `fluentd_gid` are unset by default: the image runs as root. For an image that runs as another user,
+set them to its user and group before you upgrade, or Fluentd cannot read its config and position files.
+`fluentd_tls_version` is gone; it had no effect, and the connection uses TLS 1.2. The other `fluentd_tls_*` settings now
+work as named: before, Fluentd read `false` as true, so it skipped the check of the Graylog certificate, and it failed
+to connect without a client certificate.
 
 ### host_prepare
 

@@ -1014,7 +1014,7 @@ all:
 | Parameter                       | Type    | Mandatory | Default value                                   | Description                                                    |
 | ------------------------------- | ------- | --------- | ----------------------------------------------- | -------------------------------------------------------------- |
 | `fluentd_install`               | boolean | no        | `false`                                         | Run Fluentd                                                    |
-| `fluentd_image`                 | string  | no        | `ghcr.io/netcracker/qubership-fluentd:1.20.1-1` | Image reference. `docker_registry` still prefixes it           |
+| `fluentd_image`                 | string  | no        | `ghcr.io/netcracker/qubership-fluentd:1.20.1-1` | Image reference, see the note below the table                  |
 | `fluentd_log_level`             | string  | no        | `warn`                                          | Fluentd log level                                              |
 | `fluentd_keep_custom_config`    | boolean | no        | `false`                                         | Keep the config files on the host as they are                  |
 | `fluentd_match`                 | string  | no        | `{parsed.**,qubership.**,systemd,output_tag}`   | Tags of the records that reach Graylog                         |
@@ -1033,7 +1033,9 @@ all:
 | `fluentd_tls_rescue_ssl_errors` | boolean | no        | `false`                                         | Ignore TLS errors instead of raising them                      |
 <!-- markdownlint-enable line-length -->
 
-The `certs` directory is `<graylog_volume>/fluentd/certs`.
+`docker_registry` prefixes the default `fluentd_image` and an image that names no registry. An image that names a
+registry is used as given: to pull it from a mirror, write the mirror into the reference. The `certs` directory is
+`<graylog_volume>/fluentd/certs`.
 
 [Back to TOC](#table-of-content)
 

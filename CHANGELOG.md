@@ -82,7 +82,7 @@ All notable changes to this project are documented in this file. The format foll
 - The Fluentd graylog output with `fluentd_tls_enabled` failed to connect without a client certificate, and with one it
   skipped the check of the Graylog certificate: it passed `false` as a string, which Ruby reads as true.
   `fluentd_tls_version`, which had no effect, is removed.
-- Fluentd is recreated only when a config file changes, not on every run. It no longer creates
+- A run without changes no longer recreates Fluentd, and a changed config file now recreates it. It no longer creates
   `/etc/docker/daemon.json` and `/var/run/fluentd/fluentd.pid` as directories on hosts that lack them.
 
 - Container tasks failed with community.docker 4.x because `purge_networks` was removed. They now use

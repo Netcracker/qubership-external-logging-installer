@@ -16,7 +16,8 @@ fluentd_image_ref: >-
 fluentd_host_network: "{{ fluentd_network_mode == 'host' }}"
 # The Graylog stack runs on Docker, and Fluentd must join its logging network there.
 fluentd_engine: >-
-  {{ 'docker' if fluentd_stack == 'graylog' else observability_container_runtime | default('docker') }}
+  {{ 'docker' if fluentd_stack == 'graylog'
+     else observability_container_runtime | default(vl_container_runtime | default('docker')) }}
 
 # Paths inside the container.
 fluentd_container_config_dir: /fluentd/etc/conf.d
