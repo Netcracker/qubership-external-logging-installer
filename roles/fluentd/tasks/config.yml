@@ -53,19 +53,21 @@
 - name: Check the CA files of the VictoriaLogs targets
   ansible.builtin.stat:
     path: "{{ item }}"
+    follow: true
   register: fluentd_ca_stat
   loop: "{{ fluentd_victorialogs_ca_files | map('last') | unique | list }}"
   when: not fluentd_keep_custom_config | bool
 
-- name: Stop when a CA file of a VictoriaLogs target is missing
+# A copy of a directory would put a directory where Fluentd expects the CA file.
+- name: Stop when a CA file of a VictoriaLogs target is missing or not a file
   ansible.builtin.fail:
-    msg: "{{ item.item }} in fluentd_victorialogs_targets does not exist on the host."
+    msg: "{{ item.item }} in fluentd_victorialogs_targets is not a file on the host. Set ca_file to the CA certificate file."
   loop: "{{ fluentd_ca_stat.results | default([]) }}"
   loop_control:
     label: "{{ item.item | default('') }}"
   when:
     - item.stat is defined
-    - not item.stat.exists
+    - not (item.stat.exists and item.stat.isreg)
 
 - name: Create the Fluentd directories
   ansible.builtin.file:
