@@ -47,6 +47,8 @@ All notable changes to this project are documented in this file. The format foll
   `cadvisor_telemetry_path`, had no effect. The exporters now use them.
 - Exporter downloads used fixed paths in `/tmp`, so a partial file from a failed run could be installed. Each run now
   downloads into a new directory.
+- `playbooks/graylog.yml` failed in the `common` role when no exporter was on, or when the inventory turned on only
+  `opensearch_exporter_install` or `haproxy_exporter_install`: the role checked install flags that nothing defined.
 
 ### Security
 
