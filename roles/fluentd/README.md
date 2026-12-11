@@ -93,10 +93,12 @@ has its own buffer on disk, so a target that is down does not hold back the othe
 | `fluentd_victorialogs_password` | unset | vmauth password of the targets that set none. Without a password, the output sends no credentials. |
 | `fluentd_victorialogs_uri` | `/insert/jsonline?_stream_fields=stream&_msg_field=log,message&_time_field=date` | Ingestion path and its parameters. The role adds the event time to each record as `date`. |
 | `fluentd_victorialogs_compress` | `gzip` | Request compression: `gzip` or `text`. |
+| `fluentd_victorialogs_read_timeout` | `60` | Seconds to wait for a response. Raise it when vmauth and VictoriaLogs queue requests for long. |
 | `fluentd_victorialogs_flush_interval` | `5s` | Time between flushes of the buffer. |
 | `fluentd_victorialogs_total_limit_size` | `512M` | Buffer size of each target on disk. |
 | `fluentd_victorialogs_retry_forever` | `true` | Retry a failed chunk until it is delivered. When the buffer of a target is full, new records for it are dropped. |
 | `fluentd_victorialogs_retry_max_times` | `5` | Retries of a failed chunk when `fluentd_victorialogs_retry_forever` is false. Fluentd also stops retrying after 72 hours. |
+| `fluentd_victorialogs_retry_max_interval` | `60s` | Longest wait between two retries of a chunk. |
 
 #### Targets
 

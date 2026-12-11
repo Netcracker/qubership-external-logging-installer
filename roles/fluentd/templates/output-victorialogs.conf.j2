@@ -4,8 +4,9 @@
    the other targets get the record when the buffer of this one is full. #}
 {% set password = target.password if 'password' in target else fluentd_victorialogs_password | default('') %}
 {# The buffer is named after the target, not its place in the list, so a reordered list keeps each queue with its
-   receiver. #}
-{% set name = (target.host ~ '_' ~ target.port | default(8427)) | regex_replace('[^A-Za-z0-9.-]', '_') %}
+   receiver. The user is part of the name: vmauth can route two users on one listener to different backends. #}
+{% set user = target.user | default(fluentd_victorialogs_user) %}
+{% set name = (target.host ~ '_' ~ target.port | default(8427) ~ '_' ~ user) | regex_replace('[^A-Za-z0-9.-]', '_') %}
 <store ignore_error>
   @type http
   @id victorialogs_{{ name }}
@@ -15,7 +16,7 @@
   compress {{ fluentd_victorialogs_compress }}
   retryable_response_codes [429, 500, 502, 503, 504]
   open_timeout 10
-  read_timeout 60
+  read_timeout {{ fluentd_victorialogs_read_timeout }}
 {% if target.tls | default(false) | bool %}
   tls_verify_mode {{ 'peer' if target.tls_verify | default(true) | bool else 'none' }}
 {% if target.ca_file | default('', true) | length > 0 %}
@@ -26,7 +27,7 @@
   <auth>
     method basic
 {# Single quotes keep Fluentd from running #{...} in the values as Ruby code. #}
-    username '{{ target.user | default(fluentd_victorialogs_user) | replace('\\', '\\\\') | replace("'", "\\'") }}'
+    username '{{ user | replace('\\', '\\\\') | replace("'", "\\'") }}'
     password '{{ password | replace('\\', '\\\\') | replace("'", "\\'") }}'
   </auth>
 {% endif %}
@@ -42,7 +43,10 @@
     retry_forever true
 {% else %}
     retry_max_times {{ fluentd_victorialogs_retry_max_times }}
+{# Chunks that run out of retries are copied out of the buffer; this caps that copy at the size of the buffer. #}
+    evacuate_limit_size {{ fluentd_victorialogs_total_limit_size }}
 {% endif %}
+    retry_max_interval {{ fluentd_victorialogs_retry_max_interval }}
   </buffer>
 </store>
 {% endfor %}

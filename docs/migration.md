@@ -186,11 +186,12 @@ keeps its container, network, and directories.
 | `fluentd_config_host_path` | `fluentd_config_dir`, which is `<fluentd_config_host_path>/conf.d` | M |
 | `fluentd_storage_host_path` | `fluentd_data_dir` | M |
 
-A host of the monitoring installer keeps its read positions in `/var/lib/fluentd/pos`. Before you upgrade, set
-`fluentd_data_dir: /var/lib/fluentd`, or Fluentd reads every log file again from the start. The monitoring installer
-mounted `ssl_data_host_path` as the certificate directory; now it is `fluentd_certs_dir`. An uninstall removes
-`fluentd_certs_dir` only when it is inside `fluentd_data_dir`. Records that applications
-send with `netcracker.` tags need `fluentd_match: "{parsed.**,netcracker.**,systemd,output_tag}"`. Fluentd publishes
+A host of the monitoring installer keeps its read positions in `<fluentd_storage_host_path>/pos`, which is
+`/var/lib/fluentd/pos` by default. An inventory that sets `fluentd_storage_host_path` keeps that directory. Otherwise,
+set `fluentd_data_dir: /var/lib/fluentd` before you upgrade, or Fluentd reads every log file again from the start. The
+monitoring installer mounted `ssl_data_host_path` as the certificate directory; now it is `fluentd_certs_dir`. An
+uninstall removes `fluentd_certs_dir` only when it is inside `fluentd_data_dir`. Records that applications send with
+`netcracker.` tags need `fluentd_match: "{parsed.**,qubership.**,netcracker.**,systemd,output_tag}"`. Fluentd publishes
 the forward and monitor ports on `24224` and `24220` instead of random host ports, and joins no `fluentd` network.
 
 The default image is `ghcr.io/netcracker/qubership-fluentd:1.20.1-1` instead of the `main` tag. `docker_registry`

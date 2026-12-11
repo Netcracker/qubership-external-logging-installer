@@ -104,6 +104,9 @@ fluentd_victorialogs_user: admin
 # The built-in inputs put the message in log or in message; VictoriaLogs takes the first one that is not empty.
 fluentd_victorialogs_uri: /insert/jsonline?_stream_fields=stream&_msg_field=log,message&_time_field=date
 fluentd_victorialogs_compress: gzip
+# Seconds to wait for a response. vmauth and VictoriaLogs can each hold a request in their queues; raise it if both
+# queues are long.
+fluentd_victorialogs_read_timeout: 60
 # Each target has its own buffer on disk, in <fluentd_data_dir>/buffer.
 fluentd_victorialogs_flush_interval: 5s
 fluentd_victorialogs_total_limit_size: 512M
@@ -111,3 +114,5 @@ fluentd_victorialogs_total_limit_size: 512M
 # false drops a chunk after fluentd_victorialogs_retry_max_times retries or after 72 hours, whichever comes first.
 fluentd_victorialogs_retry_forever: true
 fluentd_victorialogs_retry_max_times: 5
+# The longest wait between two retries, so a recovered target gets its queue sent soon.
+fluentd_victorialogs_retry_max_interval: 60s
