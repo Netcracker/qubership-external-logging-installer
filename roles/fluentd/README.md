@@ -96,7 +96,7 @@ has its own buffer on disk, so a target that is down does not hold back the othe
 | `fluentd_victorialogs_read_timeout` | `60` | Seconds to wait for a response. Raise it when vmauth and VictoriaLogs queue requests for long. |
 | `fluentd_victorialogs_flush_interval` | `5s` | Time between flushes of the buffer. |
 | `fluentd_victorialogs_total_limit_size` | `512M` | Buffer size of each target on disk. |
-| `fluentd_victorialogs_retry_forever` | `true` | Retry a failed chunk until it is delivered. When the buffer of a target is full, new records for it are dropped. |
+| `fluentd_victorialogs_retry_forever` | `true` | Retry a failed chunk until it is delivered. When the buffer of a target is full, new records for it are dropped. A chunk that VictoriaLogs rejects for good, as with a wrong password, is dropped without a backup. |
 | `fluentd_victorialogs_retry_max_times` | `5` | Retries of a failed chunk when `fluentd_victorialogs_retry_forever` is false. Fluentd also stops retrying after 72 hours. |
 | `fluentd_victorialogs_retry_max_interval` | `60s` | Longest wait between two retries of a chunk. |
 

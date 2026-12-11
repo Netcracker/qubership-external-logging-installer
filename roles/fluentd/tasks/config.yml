@@ -204,6 +204,7 @@
   ansible.builtin.find:
     paths: ["{{ fluentd_config_dir }}", "{{ fluentd_certs_dir }}"]
     file_type: file
+    hidden: true
     recurse: true
     get_checksum: true
   register: fluentd_config_files

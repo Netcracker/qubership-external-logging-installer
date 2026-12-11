@@ -85,30 +85,22 @@
 
         # Fluent Bit reads the same logs, so the query asks for the field that only the Fluentd records carry. The
         # Docker input of Fluentd looks for new log files once a minute.
-        - name: Find the records of Fluentd in receiver-a
+        - name: Find the records of Fluentd in each receiver
           ansible.builtin.uri:
             url: >-
-              http://127.0.0.1:19428/select/logsql/query?query={{ (item ~ ' AND agent:fluentd') | urlencode }}&limit=1
-            return_content: true
-          register: fluentd_query
-          until: item in fluentd_query.content
-          retries: 40
-          delay: 3
-          loop: "{{ [fluentd_marker, fluentd_host_marker] + ([docker_marker] if engine == 'docker' else []) }}"
-
-        - name: Find the record of the Fluentd dummy input in each receiver
-          ansible.builtin.uri:
-            url: >-
-              http://127.0.0.1:{{ item.port }}/select/logsql/query?query={{ (fluentd_marker ~ ' AND agent:fluentd')
+              http://127.0.0.1:{{ item.0.port }}/select/logsql/query?query={{ (item.1 ~ ' AND agent:fluentd')
               | urlencode }}&limit=1
             return_content: true
-          register: fluentd_receiver_query
-          until: fluentd_marker in fluentd_receiver_query.content
-          retries: 20
+          register: fluentd_query
+          until: item.1 in fluentd_query.content
+          retries: 40
           delay: 3
-          loop: "{{ molecule_receivers }}"
+          loop: >-
+            {{ molecule_receivers
+               | product([fluentd_marker, fluentd_host_marker] + ([docker_marker] if engine == 'docker' else []))
+               | list }}
           loop_control:
-            label: "{{ item.name }}"
+            label: "{{ item.0.name }}: {{ item.1 }}"
 
         - name: Read the Fluentd container
           ansible.builtin.command: "{{ engine }} container inspect fluentd"

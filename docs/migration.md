@@ -180,6 +180,12 @@ or a tag in `fluentbit_image` to pin it.
 `playbooks/log_agents.yml` replaces the `fluentd` role of the monitoring installer. The Fluentd of the Graylog stack
 keeps its container, network, and directories.
 
+A playbook that calls the `fluentd` role directly, not through `playbooks/graylog.yml`, must set `fluentd_stack` to
+`graylog` before you upgrade. Without it, the role starts a second container named `fluentd` on the ports of
+`graylog_fluentd_1`. Fluentd publishes its ports on `fluentd_listen_address`, `0.0.0.0` by default, and no longer on the
+default address of the Docker daemon. If `/etc/docker/daemon.json` sets `ip`, set `fluentd_listen_address` to that
+address before you upgrade.
+
 | Old name | New name | Used by |
 | --- | --- | --- |
 | `fluentd_custom_image` | `fluentd_image`; a reference that names a registry is used as given, without `docker_registry` | M |
@@ -200,7 +206,8 @@ and a `fluentd_image` that names no registry. A `fluentd_image` whose first part
 is used as given.
 
 `fluentd_uid` and `fluentd_gid` are unset by default: the image runs as root. For an image that runs as another user,
-set them to its user and group before you upgrade, or Fluentd cannot read its config and position files.
+set them to its user and group before you upgrade, or Fluentd cannot read its config and position files. The role does
+not change the owner of existing position files, so run `chown -R <uid>:<gid> <fluentd_data_dir>/pos` once.
 `fluentd_tls_version` is gone; it had no effect, and the connection uses TLS 1.2. The other `fluentd_tls_*` settings now
 work as named: before, Fluentd read `false` as true, so it skipped the check of the Graylog certificate, and it failed
 to connect without a client certificate.
