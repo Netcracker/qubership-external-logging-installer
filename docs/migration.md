@@ -212,7 +212,7 @@ not change the owner of existing position files, so run `chown -R <uid>:<gid> <f
 work as named: before, Fluentd read `false` as true, so it skipped the check of the Graylog certificate, and it failed
 to connect without a client certificate. Fluentd now checks the Graylog certificate, so check before you upgrade that
 the image trusts the CA that signed it. For a CA that the image does not trust, put the CA certificate in
-`fluentd_certs_dir` and set `fluentd_tls_ca_file` to its file name.
+`fluentd_certs_dir` and set `fluentd_tls_ca_file` to its filename.
 
 ### host_prepare
 
