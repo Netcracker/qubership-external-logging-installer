@@ -1,0 +1,46 @@
+---
+# Entry point: playbooks/graylog.yml runs it with tasks_from: preflight before host_prepare and container_runtime.
+# It resolves the data directory, puts the CA files and the certificates archive in place, and checks that the host
+# can run the stack.
+
+# graylog_volume wins over observability_data_dir, because the Graylog roles read graylog_volume. Hosts that the
+# earlier installer set up keep /var/lib.
+- name: Resolve the Graylog data directory
+  ansible.builtin.set_fact:
+    graylog_volume: >-
+      {{ graylog_volume | default(observability_data_dir | default(graylog_default_volume, true), true) }}
+
+- name: Print the Graylog data directory
+  ansible.builtin.debug:
+    msg: The Graylog stack keeps its data in {{ graylog_volume }}.
+
+# container_runtime and the download tasks read the CA files on the host. A null file name counts as unset.
+- name: Create the directory for the registry CA files
+  ansible.builtin.file:
+    path: "{{ ssl_data_host_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: graylog_ca_files | length > 0
+
+- name: Copy the registry CA files from the controller
+  ansible.builtin.copy:
+    src: "{{ ssl_module_files_path }}/{{ item }}"
+    dest: "{{ ssl_data_host_path }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ graylog_ca_files }}"
+
+- name: Fetch the certificates archive
+  ansible.builtin.include_tasks: preflight_certificates.yml
+  when: certificates | default('', true) | trim | length > 0
+
+# One host that fails a check stops the run on every host, as in the prepare_environment role.
+- name: Check that the host can run the stack
+  when: check_prerequisites_enabled | default(true) | string | lower | trim != 'false'
+  any_errors_fatal: true
+  block:
+    - name: Run the checks
+      ansible.builtin.include_tasks: preflight_checks.yml

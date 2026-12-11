@@ -1,0 +1,86 @@
+---
+# Checks from the prepare_environment role. Set check_prerequisites_enabled to false to skip them.
+# The heap sizes default to 2048 MiB, as in the graylog and opensearch roles.
+- name: Check the size settings
+  ansible.builtin.assert:
+    that:
+      - item.value | default('', true) | string | length > 0
+      - item.value | int > 0
+    fail_msg: "{{ item.name }} must be a number greater than 0. Got '{{ item.value | default('') }}'."
+    quiet: true
+  loop:
+    - { name: max_size, value: "{{ max_size | default('') }}" }
+    - { name: max_number_of_indices, value: "{{ max_number_of_indices | default('') }}" }
+    - { name: graylog_heap_size_mb, value: "{{ graylog_heap_size_mb | default(2048) }}" }
+    - { name: elasticsearch_heap_size_mb, value: "{{ elasticsearch_heap_size_mb | default(2048) }}" }
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Check the GELF input ports
+  ansible.builtin.assert:
+    that:
+      - docker_ports | length > 0
+      - docker_ports | reject('number') | list | length == 0
+      - not (duplicator_enabled | bool and duplicator_default_port | int in docker_ports | map('int'))
+    fail_msg: >-
+      docker_ports must be a nonempty list of port numbers, and with log duplication on it must not hold
+      duplicator_default_port ({{ duplicator_default_port }}). Got {{ docker_ports }}.
+    quiet: true
+
+- name: Read the disk size of the data directory
+  ansible.builtin.command: df -BG --output=size {{ graylog_volume | quote }}
+  register: graylog_disk_size
+  # Read-only, so it runs in check mode too.
+  check_mode: false
+  changed_when: false
+
+- name: Print the disk size
+  ansible.builtin.debug:
+    msg: >-
+      Found {{ graylog_disk_size.stdout_lines[-1] | trim | regex_replace('G$', '') | int }} GB in {{ graylog_volume }},
+      required {{ (max_size | int * max_number_of_indices | int / 1073741824 + 5) | round(1) }} GB.
+
+# The stack needs both heaps plus about 3.4 GB for MongoDB, the containers, and the system.
+- name: Check the memory size
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['memtotal_mb'] | int >= graylog_required_ram_mb | int
+    fail_msg: >-
+      Not enough RAM on {{ inventory_hostname }}: found {{ ansible_facts['memtotal_mb'] }} MB, required
+      {{ graylog_required_ram_mb }} MB. Lower graylog_heap_size_mb and elasticsearch_heap_size_mb, or add RAM.
+    quiet: true
+  vars:
+    graylog_required_ram_mb: >-
+      {{ graylog_heap_size_mb | default(2048) | int + elasticsearch_heap_size_mb | default(2048) | int + 3456 }}
+
+- name: Warn when the heaps use little of the memory
+  ansible.builtin.debug:
+    msg: >-
+      The heaps use little of the RAM: found {{ ansible_facts['memtotal_mb'] }} MB, the stack uses about
+      {{ graylog_required_ram_mb }} MB. Consider raising graylog_heap_size_mb and elasticsearch_heap_size_mb.
+  vars:
+    graylog_required_ram_mb: >-
+      {{ graylog_heap_size_mb | default(2048) | int + elasticsearch_heap_size_mb | default(2048) | int + 3456 }}
+  when: ansible_facts['memtotal_mb'] | int > (graylog_required_ram_mb | int * 1.5)
+
+# The containers of the stack may already publish their ports; every other port that the stack needs must be free.
+- name: Read the ports that the stack containers publish
+  ansible.builtin.command: docker port {{ item }}
+  register: graylog_published_ports
+  loop: "{{ graylog_stack_containers }}"
+  # Read-only, so it runs in check mode too. A missing container or Docker fails here, which is fine.
+  check_mode: false
+  changed_when: false
+  failed_when: false
+
+- name: Check that the ports of the stack are free
+  ansible.builtin.wait_for:
+    port: "{{ item }}"
+    timeout: 3
+    state: stopped
+    msg: TCP port {{ item }} is in use by something other than the Graylog stack.
+  loop: "{{ (docker_ports | map('int') | list + [80, 443]) | difference(graylog_used_ports) }}"
+  vars:
+    graylog_used_ports: >-
+      {{ graylog_published_ports.results | map(attribute='stdout_lines') | flatten
+         | select('match', '^[0-9]+/tcp') | map('regex_replace', '/.*$', '') | map('int') | list }}

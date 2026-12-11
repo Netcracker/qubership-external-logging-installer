@@ -1,0 +1,35 @@
+---
+# The archive named in `certificates` holds the TLS files that the graylog, graylog_auth_proxy, and nginx roles copy
+# from /tmp on the controller. Registry credentials and the CA apply as they did in the common role. The tasks keep
+# the become setting of the play, as the common role did, so files from earlier runs stay writable.
+- name: Download the certificates archive to the controller
+  ansible.builtin.get_url:
+    url: "{{ certificates }}"
+    dest: /tmp/certificates.tar.gz
+    mode: "0600"
+    url_username: >-
+      {{ raw_artifacts_registry_username if graylog_certificates_auth | bool else omit }}
+    url_password: >-
+      {{ raw_artifacts_registry_password if graylog_certificates_auth | bool else omit }}
+    validate_certs: "{{ raw_artifacts_registry_validate_certs | bool }}"
+  environment: >-
+    {{ {'SSL_CERT_FILE': ssl_module_files_path ~ '/' ~ raw_artifacts_registry_ca_cert_file}
+       if raw_artifacts_registry_validate_certs | bool
+          and raw_artifacts_registry_ca_cert_file | default('', true) | length > 0
+          and ssl_module_files_path | default('', true) | length > 0
+       else {} }}
+  vars:
+    graylog_certificates_auth: >-
+      {{ raw_artifacts_registry_username is defined and raw_artifacts_registry_password is defined }}
+  register: graylog_certificates_download
+  until: graylog_certificates_download is succeeded
+  retries: 5
+  delay: 2
+  delegate_to: localhost
+
+- name: Unpack the certificates archive on the controller
+  ansible.builtin.unarchive:
+    src: /tmp/certificates.tar.gz
+    dest: /tmp
+    remote_src: true
+  delegate_to: localhost

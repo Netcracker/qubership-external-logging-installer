@@ -37,7 +37,7 @@ on virtual machines.
 * **Automated SSL/TLS certificate management** for secure communications
 * **Multi-protocol log ingestion** supporting Syslog, GELF, and container logs
 * **Built-in monitoring** with Prometheus exporters for all components
-* **Load balancing and high availability** with Nginx and Keepalived support
+* **Reverse proxy** with Nginx in front of the Graylog UI and API
 * **Log processing pipelines** with FluentBit and Fluentd integration
 * **Authentication proxy** for enterprise LDAP/OAuth integration
 * **Pre-configured dashboards** and extractors for common log formats
