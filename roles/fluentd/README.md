@@ -44,7 +44,7 @@ container logs to `/var/lib/docker/containers`.
 | `fluentd_keep_custom_config` | `false` | Write no config files and keep the files in `fluentd_config_dir` as they are. A changed file still recreates the container. |
 | `fluentd_image` | `ghcr.io/netcracker/qubership-fluentd:1.20.1-1` | Image reference. The old `docker_registry` prefixes the default image as a whole and a reference that names no registry. |
 | `fluentd_container_name` | `fluentd` | Container name. `graylog_fluentd_1` in the Graylog stack. |
-| `fluentd_network_mode` | `observability_container_network_mode`, or `bridge` | `bridge` or `host`. The Graylog stack stays in `bridge` unless you set `fluentd_network_mode`: Fluentd reaches Graylog by container name on the `logging` network. |
+| `fluentd_network_mode` | `observability_container_network_mode`, then `vlsingle_network_mode`, or `bridge` | `bridge` or `host`. The Graylog stack stays in `bridge` unless you set `fluentd_network_mode`: Fluentd reaches Graylog by container name on the `logging` network. |
 | `fluentd_network` | empty | Network to join in bridge mode, with the alias `fluentd`. Empty joins the default bridge network. `logging` in the Graylog stack. |
 | `fluentd_publish_ports` | `true` | Bridge mode only: publish the forward and monitor ports. In host mode, limit them with `fluentd_listen_address`. |
 | `fluentd_listen_address` | `0.0.0.0` | Host address of the forward and monitor inputs when published, and in host mode. |

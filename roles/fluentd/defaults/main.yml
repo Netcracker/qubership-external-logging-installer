@@ -22,7 +22,8 @@ fluentd_container_name: "{{ 'graylog_fluentd_1' if fluentd_stack == 'graylog' el
 # and publishes the forward and monitor ports on fluentd_listen_address. In host mode Fluentd listens there.
 # The Graylog stack stays in bridge mode: Fluentd reaches graylog_graylog_1 by name on the logging network.
 fluentd_network_mode: >-
-  {{ 'bridge' if fluentd_stack == 'graylog' else observability_container_network_mode | default('bridge') }}
+  {{ 'bridge' if fluentd_stack == 'graylog' else observability_container_network_mode
+     | default(vlsingle_network_mode | default('bridge')) }}
 fluentd_network: "{{ 'logging' if fluentd_stack == 'graylog' else '' }}"
 
 fluentd_publish_ports: true
