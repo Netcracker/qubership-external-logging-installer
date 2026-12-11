@@ -146,7 +146,7 @@ jobs:
           echo "tag-exists=true" >> "${GITHUB_OUTPUT}"
       - name: Create the tag
         if: steps.state.outputs.tag-exists != 'true'
-        uses: netcracker/qubership-workflow-hub/actions/tag-action@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a # v3.0.1
+        uses: netcracker/qubership-workflow-hub/actions/tag-action@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c # v3.1.0
         with:
           ref: ${{ github.sha }}
           tag-name: ${{ needs.build.outputs.version }}
@@ -173,7 +173,7 @@ jobs:
           name: collection
           path: dist
       - name: Attach the collection archive
-        uses: netcracker/qubership-workflow-hub/actions/assets-action@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a # v3.0.1
+        uses: netcracker/qubership-workflow-hub/actions/assets-action@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c # v3.1.0
         with:
           tag: ${{ needs.build.outputs.version }}
           item-path: dist/qubership-observability-${{ needs.build.outputs.version }}.tar.gz
