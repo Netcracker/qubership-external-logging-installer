@@ -5,10 +5,29 @@
   become: true
   # No collections keyword: it would make a checkout run pick roles from an installed qubership.observability ahead of
   # roles_path. Run as qubership.observability.graylog, the playbook resolves roles from its own collection.
+  pre_tasks:
+    # Resolves graylog_volume, copies the registry CA files, and checks the host. It runs first: host_prepare takes the
+    # data directory from it, and container_runtime reads the registry CA on the host.
+    - name: Check the host for the Graylog stack
+      ansible.builtin.import_role:
+        name: graylog
+        tasks_from: preflight
+
+    - name: Prepare the host
+      ansible.builtin.include_role:
+        name: host_prepare
+      vars:
+        host_prepare_data_dir: "{{ graylog_volume }}"
+
+    - name: Configure Docker and create the logging network
+      ansible.builtin.include_role:
+        name: container_runtime
+      vars:
+        # The Graylog roles run Docker directly, whatever observability_container_runtime says.
+        container_runtime_engine: docker
+        container_runtime_networks: [logging]
+
   roles:
-    # Prepare steps
-    - role: common
-    - role: prepare_environment
     # Main components
     - role: mongodb
     - role: opensearch

@@ -328,29 +328,23 @@ all:
 
 ### Docker
 
-All parameters described below should be specified under a section `vars` as the following:
-
-```yaml
-all:
-  vars:
-    change_docker_network_allowed: false
-    ...
-```
+The playbook configures Docker with the [`container_runtime` role](../roles/container_runtime/README.md). It writes
+`/etc/docker/daemon.json` with log rotation, `icc: false`, and `live-restore: true`, adds `docker_registry` to
+`insecure-registries` when `docker_registry_validate_certs` is `false`, and restarts Docker only when the file changes.
+It creates the `logging` network. Docker must be installed and running on the host.
 
 <!-- markdownlint-disable line-length -->
-| Parameter                       | Type   | Mandatory | Default value   | Description                                                                                                                                      |
-| ------------------------------- | ------ | --------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `change_docker_network_allowed` | string | no        | `false`         | Enable default bridge in the Docker containers so that protection from vulnerabilities is increased                                              |
-| `docker_bridge0_ipaddr`         | string | no        | `192.168.5.1`   | The static IP-address. If `change_docker_network_allowed` is set to `true`, it uses Bridge0 network instead of Docker0 with this IP address      |
-| `docker_bridge0_netmask`        | string | no        | `255.255.255.0` | If `change_docker_network_allowed` is set to `true`, it uses Bridge0 network instead of Docker0 with this network mask                           |
-| `docker_pids_limit`             | string | no        | `4096`          | The PIDs limit. The number to limit the running processes at a time. It is strongly recommended to set this value                                |
-| `docker_threads_soft_limit`     | string | no        | `-`             | The number to limit the threads used by processes at a time, exceeding this limit causes warnings                                                |
-| `docker_threads_hard_limit`     | string | no        | `-`             | The number to limit the threads used by processes at a time, it cannot be exceeded. This limit should be greater than or equal to the soft limit |
+| Parameter                                 | Type    | Mandatory | Default value | Description                                                                 |
+| ----------------------------------------- | ------- | --------- | ------------- | --------------------------------------------------------------------------- |
+| `configure_docker`                        | boolean | no        | `true`        | Write `daemon.json`. Set `false` when something else manages Docker         |
+| `container_runtime_docker_daemon_options` | dict    | no        | `{}`          | Extra `daemon.json` keys, merged over the role's own keys                   |
+| `container_runtime_docker_log_max_size`   | string  | no        | `50m`         | Size of a container log file before Docker rotates it                       |
+| `container_runtime_docker_log_max_file`   | integer | no        | `6`           | Number of rotated container log files to keep                               |
 <!-- markdownlint-enable line-length -->
 
-**Warning!** The `change_docker_network_allowed`, `docker_bridge0_ipaddr`, and `docker_bridge0_netmask`
-parameters can be applied only in the first installation or in case of an update from `docker0` to `bridge0`.
-In other cases, these parameters do not change.
+The CentOS 7 settings `change_docker_network_allowed`, `docker_bridge0_ipaddr`, `docker_bridge0_netmask`,
+`docker_pids_limit`, `docker_threads_soft_limit`, and `docker_threads_hard_limit` have no effect. To keep Docker on an
+existing `bridge0` interface, or to set limits, use `container_runtime_docker_daemon_options`.
 
 Examples:
 
@@ -359,12 +353,10 @@ Examples:
 ```yaml
 all:
   vars:
-    change_docker_network_allowed: true
-    docker_bridge0_ipaddr: 192.168.5.1
-    docker_bridge0_netmask: 255.255.255.0
-    docker_pids_limit: 4096
-    docker_threads_soft_limit: 2048
-    docker_threads_hard_limit: 4096
+    container_runtime_docker_daemon_options:
+      bridge: bridge0
+      default-ulimits:
+        nproc: {Name: nproc, Soft: 2048, Hard: 4096}
 ```
 
 [Back to TOC](#table-of-content)

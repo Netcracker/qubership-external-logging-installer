@@ -104,6 +104,29 @@ Not in this release:
 - The exporters of `vl-individual.yaml`. Run `playbooks/exporters.yml` on those hosts instead; see
   [Exporters](#exporters).
 
+## Graylog playbook
+
+`playbooks/graylog.yml` no longer runs the `common` and `prepare_environment` roles. It checks the host with the
+`graylog` role's `preflight` tasks, then sets up the host with `host_prepare` and Docker with `container_runtime`. The
+data stays in `graylog_volume`, which still defaults to `/var/lib`; `observability_data_dir` sets it when
+`graylog_volume` is not set. What changes on an upgrade:
+
+- The playbook no longer configures keepalived. A host that runs keepalived keeps its config and check script, and
+  keepalived keeps running. Manage or remove it outside the playbook; the `keepalived_*` settings have no effect.
+- `daemon.json` is rewritten only when its content changes, and Docker restarts only then, instead of on every run.
+  The first run after the upgrade restarts Docker once, because the file changes format. The playbook no longer keeps
+  `daemon_json_<date>.tgz` backups. Settings of CentOS 7 are gone: `change_docker_network_allowed`,
+  `docker_bridge0_*`, `docker_pids_limit`, and `docker_threads_*`. To keep Docker on an existing `bridge0`, set
+  `container_runtime_docker_daemon_options: {bridge: bridge0}`; the playbook does not create the interface.
+- The data directory no longer gets mode `0777`. An existing directory keeps its mode: the earlier playbook set
+  `/var/lib` itself to `0777` when `graylog_volume` was not set, so restore it with `chmod 755 /var/lib`.
+- `processbuffer_processors` and `outputbuffer_processors` default to half the CPUs, as before, but a value in the
+  inventory now takes effect instead of being replaced.
+- The exporters user is created on every host, also when no exporter is on.
+- The run warns when the OS is not supported, lists old variable names that a later release removes, and stops when
+  `graylog_volume` is set to another directory than the data of an earlier install. See the
+  [`host_prepare` reference](../roles/host_prepare/README.md).
+
 ## Exporters
 
 `playbooks/exporters.yml` replaces the exporter roles of the monitoring installer, and `playbooks/graylog.yml` keeps
