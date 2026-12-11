@@ -91,9 +91,11 @@
               http://127.0.0.1:{{ item.0.port }}/select/logsql/query?query={{ (item.1 ~ ' AND agent:fluentd')
               | urlencode }}&limit=1
             return_content: true
+            # A receiver that stops answering fails the check in minutes, not in an hour of 30-second waits.
+            timeout: 5
           register: fluentd_query
           until: item.1 in fluentd_query.content
-          retries: 40
+          retries: 30
           delay: 3
           loop: >-
             {{ molecule_receivers
@@ -133,9 +135,13 @@
               - "'output-graylog.conf' not in config"
               # The Docker input reads only what Docker writes.
               - ('input-docker.conf' in config) == (engine == 'docker')
+              # In host mode the HTTP input listens on loopback only, and the debug agent is left out.
+              - (config is search('@type http\n\s*bind 127\.0\.0\.1\n')) == host_network | bool
+              - ('debug_agent' in config) != host_network | bool
             quiet: true
           vars:
             config: "{{ fluentd_main_config.content | b64decode }}"
+            host_network: "{{ observability_container_network_mode | default('bridge') == 'host' }}"
 
         # The gelf gem reads quoted "false" as true and an empty file name as a file, so the TLS options must be JSON
         # values, with only the files that are set.
