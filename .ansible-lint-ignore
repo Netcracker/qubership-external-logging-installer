@@ -10,12 +10,6 @@ roles/common/tasks/certificates_registries.yaml risky-file-permissions
 roles/common/tasks/main.yaml name[missing]
 roles/common/tasks/system_info.yaml name[casing]
 roles/common/tasks/system_info.yaml no-free-form
-roles/fluentd/tasks/main.yml key-order[task]
-roles/fluentd/tasks/main.yml name[missing]
-roles/fluentd/tasks/prepare-env.yml key-order[task]
-roles/fluentd/tasks/prepare-env.yml risky-file-permissions
-roles/fluentd/tasks/run-fluentd.yml no-changed-when
-roles/fluentd/tasks/run-fluentd.yml var-naming[no-role-prefix]
 roles/graylog/defaults/main.yml var-naming[no-role-prefix]
 roles/graylog/tasks/collect_graylog_plugins.yml jinja[spacing]
 roles/graylog/tasks/collect_graylog_plugins.yml var-naming[no-role-prefix]

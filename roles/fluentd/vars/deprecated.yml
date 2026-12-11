@@ -1,0 +1,6 @@
+---
+# Old variable names that defaults/main.yml still reads. host_prepare warns when the inventory sets one.
+fluentd_deprecated_variables:
+  fluentd_custom_image: { new: fluentd_image, source: "M" }
+  fluentd_config_host_path: { new: fluentd_config_dir, source: "M" }
+  fluentd_storage_host_path: { new: fluentd_data_dir, source: "M" }

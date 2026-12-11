@@ -1522,9 +1522,10 @@ This is a storage-engine crash. For a startup failure driven by replica-set init
 ## FluentD
 
 The FluentD agent on the Graylog VM is deployed by `roles/fluentd`, runs as `graylog_fluentd_1`, and collects the VM's
-own container logs. Its configuration lives in `roles/fluentd/files/conf.d/` and
-`roles/fluentd/templates/output-graylog.conf.j2`. Apply configuration changes through the role and redeploy — an edit
-made inside the container is lost on the next run.
+own container logs. Its configuration comes from `roles/fluentd/files/conf/` and `roles/fluentd/templates/`, and the
+role writes it to `<graylog_volume>/fluentd/conf.d` on the host. Apply changes to the files the role manages through
+the role and redeploy: the next run overwrites an edit made on the host. With `fluentd_keep_custom_config: true`, the
+role keeps the host configuration as it is.
 
 ### FluentD worker is killed with SIGKILL
 

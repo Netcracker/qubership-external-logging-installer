@@ -45,6 +45,9 @@ All notable changes to this project are documented in this file. The format foll
   `victorialogs` output sends every record to each target in `fluentbit_victorialogs_targets`, with optional TLS and
   vmauth credentials. `fluentbit_uninstall` removes Fluent Bit. `fluentbit_uid` and `fluentbit_gid`, when set, own
   its directories and config files.
+- `playbooks/log_agents.yml` runs Fluentd too when `fluentd_install` is true. The `fluentd` role has three outputs,
+  chosen with `fluentd_output`: `graylog`, `victorialogs`, and `custom`. `fluentd_match` sets the tags that reach the
+  output, and `fluentd_uninstall` removes Fluentd. It runs on Docker or Podman, in bridge or host network mode.
 - `victorialogs_components` accepts `fluentbit`, in containers and compose mode, to send the logs of a VictoriaLogs
   host to the local VictoriaLogs.
 - `victorialogs_topology` sets how `playbooks/victorialogs.yml` lays out VictoriaLogs: `single`, the default; `ha`, a
@@ -61,6 +64,8 @@ All notable changes to this project are documented in this file. The format foll
   `.ansible-lint-ignore`.
 - graylog_configuration and graylog_output_duplicator build lookup paths with Jinja expressions instead of templates
   nested in strings, which ansible-core 2.23 stops rendering.
+- The default Fluentd image is `ghcr.io/netcracker/qubership-fluentd:1.20.1-1` instead of the `main` tag. A
+  `fluentd_image` that names a registry is used as given, without `docker_registry`. See `docs/migration.md`.
 
 ### Deprecated
 
@@ -74,6 +79,11 @@ All notable changes to this project are documented in this file. The format foll
 - A changed Fluent Bit config file recreates the container, also when an earlier run failed before the restart.
   Fluent Bit no longer mounts the Docker socket and `/etc/docker/daemon.json`, which it did not read. A custom
   `docker_events` input needs `fluentbit_extra_volumes`, see `docs/migration.md`.
+- The Fluentd graylog output with `fluentd_tls_enabled` failed to connect without a client certificate, and with one it
+  skipped the check of the Graylog certificate: it passed `false` as a string, which Ruby reads as true.
+  `fluentd_tls_version`, which had no effect, is removed.
+- A run without changes no longer recreates Fluentd, and a changed config file now recreates it. It no longer creates
+  `/etc/docker/daemon.json` and `/var/run/fluentd/fluentd.pid` as directories on hosts that lack them.
 
 - Container tasks failed with community.docker 4.x because `purge_networks` was removed. They now use
   `comparisons: {networks: strict}`.

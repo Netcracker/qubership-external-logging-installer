@@ -1,0 +1,78 @@
+# {{ ansible_managed }}
+<system>
+  log_level {{ fluentd_log_level | default('warn', true) | lower }}
+</system>
+
+@include {{ fluentd_container_config_dir }}/input-audit.conf
+@include {{ fluentd_container_config_dir }}/input-messages.conf
+{% if fluentd_engine == 'docker' %}
+@include {{ fluentd_container_config_dir }}/input-docker.conf
+{% endif %}
+
+<source>
+  @type forward
+  bind {{ fluentd_listen_address if fluentd_host_network else '0.0.0.0' }}
+  port {{ fluentd_forward_port if fluentd_host_network else fluentd_container_forward_port }}
+</source>
+
+{# Not published in bridge mode, so in host mode it listens on the loopback interface only. #}
+<source>
+  @type http
+  bind {{ '127.0.0.1' if fluentd_host_network else '0.0.0.0' }}
+  port 9888
+</source>
+
+<source>
+  @type monitor_agent
+  bind {{ fluentd_listen_address if fluentd_host_network else '0.0.0.0' }}
+  port {{ fluentd_monitor_port if fluentd_host_network else fluentd_container_monitor_port }}
+</source>
+{% if not fluentd_host_network %}
+
+{# The debug agent runs any Ruby code it gets, so it listens only inside the container. #}
+<source>
+  @type debug_agent
+  bind 127.0.0.1
+  port 24230
+</source>
+{% endif %}
+{% if fluentd_custom_files['custom-input.conf'] | trim | length > 0 %}
+
+@include {{ fluentd_container_config_dir }}/custom-input.conf
+{% endif %}
+
+@include {{ fluentd_container_config_dir }}/filter-empty-log.conf
+@include {{ fluentd_container_config_dir }}/filter-log-encoder.conf
+@include {{ fluentd_container_config_dir }}/filter-docker.conf
+@include {{ fluentd_container_config_dir }}/filter-concat.conf
+
+<label @CONCATENATED>
+  @include {{ fluentd_container_config_dir }}/filter-app-*.conf
+  @include {{ fluentd_container_config_dir }}/filter-log-parser.conf
+{% if fluentd_custom_files['custom-filter.conf'] | trim | length > 0 %}
+  @include {{ fluentd_container_config_dir }}/custom-filter.conf
+{% endif %}
+
+  @include {{ fluentd_container_config_dir }}/output-null.conf
+{% if fluentd_custom_files['custom-output.conf'] | trim | length > 0 %}
+  @include {{ fluentd_container_config_dir }}/custom-output.conf
+{% endif %}
+{% if fluentd_output == 'victorialogs' %}
+
+{# out_http ignores <inject>, so the event time goes into the record as the date field. #}
+  <filter {{ fluentd_match }}>
+    @type record_transformer
+    enable_ruby true
+    <record>
+      date ${Time.at(time).utc.strftime('%Y-%m-%dT%H:%M:%S.%NZ')}
+    </record>
+  </filter>
+{% endif %}
+{% if fluentd_output != 'custom' %}
+
+  <match {{ fluentd_match }}>
+    @type copy
+    @include {{ fluentd_container_config_dir }}/output-{{ fluentd_output }}.conf
+  </match>
+{% endif %}
+</label>

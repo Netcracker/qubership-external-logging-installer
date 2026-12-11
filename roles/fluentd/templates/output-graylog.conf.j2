@@ -1,29 +1,20 @@
+# {{ ansible_managed }}
 <store ignore_error>
   @type gelf
   host {{ fluentd_graylog_host }}
   port {{ fluentd_graylog_port }}
   protocol tcp
-{% if fluentd_tls_enabled is defined and fluentd_tls_enabled is not none and fluentd_tls_enabled | lower | trim == 'true' %}
+{% if fluentd_tls_enabled | default(false, true) | string | lower | trim == 'true' %}
   tls true
-  tls_options {
-    # Supported tls_options:
-    #   'no_default_ca' [Boolean] prevents OpenSSL from using the systems CA store.
-    #   'version' [Symbol] any of :TLSv1, :TLSv1_1, :TLSv1_2 (default)
-    #   'ca' [String] the path to a custom CA store
-    #   'cert' [String, IO] the client certificate file
-    #   'key' [String, IO] the key for the client certificate
-    #   'all_ciphers' [Boolean] allows any ciphers to be used, may be insecure
-    #   'rescue_ssl_errors' [Boolean] similar to rescue_network_errors in notifier.rb, allows SSL exceptions to be raised
-    #   'no_verify' [Boolean] disable peer verification
-    "no_default_ca":  "{{ fluentd_tls_no_default_ca }}",
-    "version": "{{ fluentd_tls_version }}",
-    "ca": {% if fluentd_tls_ca_file | length > 0 %}"/fluentd/etc/certs/{{ fluentd_tls_ca_file }}"{% else %}""{% endif %},
-    "cert": {% if fluentd_tls_cert_file | length > 0 %}"/fluentd/etc/certs/{{ fluentd_tls_cert_file }}"{% else %}""{% endif %},
-    "key": {% if fluentd_tls_key_file | length > 0 %}"/fluentd/etc/certs/{{ fluentd_tls_key_file }}"{% else %}""{% endif %},
-    "all_ciphers": "{{ fluentd_tls_all_ciphers }}",
-    "rescue_ssl_errors": "{{ fluentd_tls_rescue_ssl_errors }}",
-    "no_verify": "{{ fluentd_tls_no_verify }}"
-  }
+{# The gelf gem reads the options as Ruby values: a quoted "false" counts as true, and an empty file name as a file. #}
+{% set fluentd_tls_files = {'ca': fluentd_tls_ca_file | default('', true), 'cert': fluentd_tls_cert_file | default('', true),
+                            'key': fluentd_tls_key_file | default('', true)} | dict2items | selectattr('value') | list %}
+{% set fluentd_tls_options = {'no_default_ca': fluentd_tls_no_default_ca | bool, 'all_ciphers': fluentd_tls_all_ciphers | bool,
+                              'rescue_ssl_errors': fluentd_tls_rescue_ssl_errors | bool,
+                              'no_verify': fluentd_tls_no_verify | bool}
+   | combine(dict(fluentd_tls_files | map(attribute='key')
+                  | zip(fluentd_tls_files | map(attribute='value') | map('regex_replace', '^', fluentd_container_certs_dir ~ '/')))) %}
+  tls_options {{ fluentd_tls_options | to_json }}
 {% else %}
   tls false
 {% endif %}

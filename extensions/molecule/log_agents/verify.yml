@@ -8,6 +8,8 @@
     marker: "fluentbit-{{ inventory_hostname }}"
     host_marker: "hostlog-{{ inventory_hostname }}"
     docker_marker: "stdout-{{ inventory_hostname }}"
+    fluentd_marker: "fluentd-{{ inventory_hostname }}"
+    fluentd_host_marker: "fluentd-hostlog-{{ inventory_hostname }}"
   tasks:
     - name: Find out whether side_effect.yml ran
       ansible.builtin.stat:
@@ -65,6 +67,116 @@
           retries: 40
           delay: 3
           loop: "{{ [host_marker] + ([docker_marker] if engine == 'docker' else []) }}"
+
+        - name: Check the Fluentd monitor endpoint
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ fluentd_monitor_port | default(24220) }}/api/plugins.json"
+          register: fluentd_monitor
+          until: fluentd_monitor.status == 200
+          retries: 15
+          delay: 2
+
+        # Fluentd parses the host log as syslog, so it needs a line in that format.
+        - name: Write a syslog line to the host log for Fluentd
+          ansible.builtin.lineinfile:
+            path: "{{ '/var/log/syslog' if engine == 'docker' else '/var/log/messages' }}"
+            line: "{{ now().strftime('%b %d %H:%M:%S') }} {{ inventory_hostname }} molecule: {{ fluentd_host_marker }}"
+            mode: "0644"
+
+        # Fluent Bit reads the same logs, so the query asks for the field that only the Fluentd records carry. The
+        # Docker input of Fluentd looks for new log files once a minute.
+        - name: Find the records of Fluentd in each receiver
+          ansible.builtin.uri:
+            url: >-
+              http://127.0.0.1:{{ item.0.port }}/select/logsql/query?query={{ (item.1 ~ ' AND agent:fluentd')
+              | urlencode }}&limit=1
+            return_content: true
+            # A receiver that stops answering fails the check in minutes, not in an hour of 30-second waits.
+            timeout: 5
+          register: fluentd_query
+          until: item.1 in fluentd_query.content
+          retries: 30
+          delay: 3
+          loop: >-
+            {{ molecule_receivers
+               | product([fluentd_marker, fluentd_host_marker] + ([docker_marker] if engine == 'docker' else []))
+               | list }}
+          loop_control:
+            label: "{{ item.0.name }}: {{ item.1 }}"
+
+        - name: Read the Fluentd container
+          ansible.builtin.command: "{{ engine }} container inspect fluentd"
+          register: fluentd_container
+          changed_when: false
+
+        - name: Check the Fluentd container
+          ansible.builtin.assert:
+            that:
+              - info.Config.Labels['org.qubership.observability.config-sha1'] | length == 40
+              - >-
+                (fluentd_network is defined) == ('molecule-logs' in (info.NetworkSettings.Networks | default({})))
+              - >-
+                (engine == 'docker')
+                == ('/var/lib/docker/containers' in (info.Mounts | map(attribute='Destination') | list))
+            quiet: true
+          vars:
+            info: "{{ fluentd_container.stdout | from_json | first }}"
+
+        - name: Read fluentd.conf
+          ansible.builtin.slurp:
+            src: /var/lib/observability/fluentd/conf.d/fluentd.conf
+          register: fluentd_main_config
+
+        - name: Check that only the configured output is included
+          ansible.builtin.assert:
+            that:
+              - ('output-victorialogs.conf' in config) == (fluentd_output == 'victorialogs')
+              - ('custom-output.conf' in config) == (fluentd_output == 'custom')
+              - "'output-graylog.conf' not in config"
+              # The Docker input reads only what Docker writes.
+              - ('input-docker.conf' in config) == (engine == 'docker')
+              # In host mode the HTTP input listens on loopback only, and the debug agent is left out.
+              - (config is search('@type http\n\s*bind 127\.0\.0\.1\n')) == host_network | bool
+              - ('debug_agent' in config) != host_network | bool
+            quiet: true
+          vars:
+            config: "{{ fluentd_main_config.content | b64decode }}"
+            host_network: "{{ observability_container_network_mode | default('bridge') == 'host' }}"
+
+        # The gelf gem reads quoted "false" as true and an empty file name as a file, so the TLS options must be JSON
+        # values, with only the files that are set.
+        - name: Render the Fluentd graylog output with TLS
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../../../roles/fluentd/templates/output-graylog.conf.j2"
+            dest: /tmp/molecule-fluentd-output-graylog.conf
+            mode: "0600"
+          vars:
+            fluentd_graylog_host: graylog
+            fluentd_graylog_port: 12201
+            fluentd_container_certs_dir: /fluentd/etc/certs
+            fluentd_tls_enabled: true
+            fluentd_tls_no_default_ca: false
+            fluentd_tls_no_verify: false
+            fluentd_tls_all_ciphers: true
+            fluentd_tls_rescue_ssl_errors: false
+            fluentd_tls_ca_file: ca.crt
+
+        - name: Read the rendered Fluentd graylog output
+          ansible.builtin.slurp:
+            src: /tmp/molecule-fluentd-output-graylog.conf
+          register: fluentd_graylog_output
+
+        - name: Check the TLS options of the Fluentd graylog output
+          ansible.builtin.assert:
+            that:
+              - >-
+                options == {'no_default_ca': false, 'all_ciphers': true, 'rescue_ssl_errors': false,
+                            'no_verify': false, 'ca': '/fluentd/etc/certs/ca.crt'}
+            quiet: true
+          vars:
+            options: >-
+              {{ (fluentd_graylog_output.content | b64decode).splitlines() | select('match', '^ +tls_options ')
+                 | first | regex_replace('^ +tls_options ', '') | from_json }}
 
         - name: Read the Fluent Bit container
           ansible.builtin.command: "{{ engine }} container inspect fluentbit"
@@ -146,7 +258,20 @@
             path: /var/lib/observability/fluent-bit
           register: data_dir
 
-        - name: Check that the uninstall removed the directory
+        - name: Look for the Fluentd container
+          ansible.builtin.command: "{{ engine }} container inspect fluentd"
+          register: fluentd_container
+          changed_when: false
+          failed_when: fluentd_container.rc == 0
+
+        - name: Look for the Fluentd directory
+          ansible.builtin.stat:
+            path: /var/lib/observability/fluentd
+          register: fluentd_data_dir
+
+        - name: Check that the uninstall removed the directories
           ansible.builtin.assert:
-            that: not data_dir.stat.exists
+            that:
+              - not data_dir.stat.exists
+              - not fluentd_data_dir.stat.exists
             quiet: true

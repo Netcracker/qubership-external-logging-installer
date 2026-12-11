@@ -101,7 +101,6 @@ roles/
   mongodb_exporter
   opensearch_exporter
   haproxy_exporter
-  keepalived_exporter
 docs/
   graylog.md
   victorialogs.md
@@ -225,13 +224,16 @@ Each stage ends with a tagged release and updated docs.
 - [x] `fluentbit`: base on L's tasks. Add `fluentbit_output: graylog | victorialogs | custom` with V's HTTP output and
       tuning variables. Make container name, network, links, and config directory variables. Fix `tls.key_passwd`,
       which is rendered as a file path. Add uninstall from M.
-- [ ] `fluentd`: base on Q. Make the match tag a variable. Add uninstall from M.
+- [x] `fluentd`: base on Q. Make the match tag a variable. Add uninstall from M. Done with the same outputs as
+      `fluentbit`: `graylog`, `victorialogs`, and `custom`, chosen with `fluentd_output`.
 - [ ] Exporters: one install flow over `artifact_fetch` with `*_install`, `*_uninstall`, and `*_keep_custom_config`.
 - [ ] `cadvisor`: accept a binary or a tarball. Rename `cadvisor_runtime_optionts` and keep the old name as an alias.
       Update from v0.49.2: it uses Docker API 1.41, which Docker 29 rejects, so it collects no per-container metrics.
-- [ ] Port `haproxy_exporter` and `keepalived_exporter` from M. Fix `raw_artifacts_registry_ca_cert_fil`.
-- [ ] Add `playbooks/log_agents.yml` (done, with Fluent Bit only) and `playbooks/exporters.yml`.
-- [ ] Add Molecule scenarios that verify Fluent Bit on port 2020 (done: `log_agents`) and each exporter's `/metrics`.
+- [ ] Port `haproxy_exporter` from M. Fix `raw_artifacts_registry_ca_cert_fil`. `keepalived_exporter` stays in M:
+      keepalived leaves the collection, so the collection ships no exporter for it.
+- [ ] Add `playbooks/log_agents.yml` (done, with Fluent Bit and Fluentd) and `playbooks/exporters.yml`.
+- [ ] Add Molecule scenarios that verify Fluent Bit on port 2020 and Fluentd on port 24220 (done: `log_agents`), and
+      each exporter's `/metrics`.
 
 ### Stage 5: VictoriaLogs single node
 

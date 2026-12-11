@@ -1,7 +1,32 @@
 ---
-- name: Install FluentD
+# Runs Fluentd as a container.
+- name: Run Fluentd
+  when: fluentd_install | bool
   block:
-    - ansible.builtin.import_tasks: prepare-env.yml
-    - ansible.builtin.import_tasks: run-fluentd.yml
+    - name: Prepare Fluentd
+      ansible.builtin.include_tasks: config.yml
+
+    - name: Create the Fluentd network
+      ansible.builtin.include_role:
+        name: container_runtime
+        tasks_from: network
+      vars:
+        container_runtime_networks: ["{{ fluentd_network }}"]
+        container_runtime_engine: "{{ fluentd_engine }}"
+      when:
+        - not fluentd_host_network
+        - fluentd_network | length > 0
+
+    - name: Run the Fluentd container
+      ansible.builtin.include_role:
+        name: container_runtime
+        tasks_from: run_container
+      vars:
+        container_runtime_container: "{{ fluentd_container }}"
+        container_runtime_engine: "{{ fluentd_engine }}"
+
+- name: Remove Fluentd
+  ansible.builtin.include_tasks: uninstall.yml
   when:
-    - fluentd_install | bool
+    - not fluentd_install | bool
+    - fluentd_uninstall | bool

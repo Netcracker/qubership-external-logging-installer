@@ -17,3 +17,7 @@
     - name: Run Fluent Bit
       ansible.builtin.include_role:
         name: fluentbit
+
+    - name: Run Fluentd
+      ansible.builtin.include_role:
+        name: fluentd
