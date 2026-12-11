@@ -1,0 +1,5 @@
+---
+# Old variable names that defaults/main.yml still reads. host_prepare warns when the inventory sets one.
+mongodb_exporter_deprecated_variables:
+  mongodb_exporter_tarball: { new: mongodb_exporter_download_url, source: "Q, L" }
+  mongodb_exporter_custom_tarball: { new: mongodb_exporter_download_url, source: "Q, L" }

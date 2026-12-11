@@ -1,0 +1,5 @@
+---
+# Old variable names that defaults/main.yml still reads. host_prepare warns when the inventory sets one.
+haproxy_exporter_deprecated_variables:
+  haproxy_exporter_tarball: { new: haproxy_exporter_download_url, source: "M" }
+  haproxy_exporter_custom_tarball: { new: haproxy_exporter_download_url, source: "M" }

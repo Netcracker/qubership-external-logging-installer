@@ -1,0 +1,22 @@
+---
+- name: Uninstall the exporters
+  ansible.builtin.import_playbook: ../../../playbooks/exporters.yml
+  vars:
+    node_exporter_install: false
+    node_exporter_uninstall: true
+    cadvisor_install: false
+    cadvisor_uninstall: true
+    haproxy_exporter_install: false
+    haproxy_exporter_uninstall: true
+    haproxy_exporter_keep_custom_config: true
+
+- name: Mark the hosts for verify.yml
+  hosts: exporters
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Mark the host
+      ansible.builtin.copy:
+        dest: /etc/molecule-side-effect
+        content: done
+        mode: "0644"

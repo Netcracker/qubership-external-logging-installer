@@ -1,0 +1,8 @@
+---
+# Old variable names that defaults/main.yml still reads. host_prepare warns when the inventory sets one.
+cadvisor_deprecated_variables:
+  cadvisor_binary: { new: cadvisor_download_url, source: "Q, L" }
+  cadvisor_custom_binary: { new: cadvisor_download_url, source: "Q, L" }
+  cadvisor_tarball: { new: cadvisor_download_url, source: "M" }
+  cadvisor_custom_tarball: { new: cadvisor_download_url, source: "M" }
+  cadvisor_runtime_optionts: { new: cadvisor_flags, source: "Q, L, M" }

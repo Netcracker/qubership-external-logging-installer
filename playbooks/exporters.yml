@@ -1,0 +1,33 @@
+---
+- name: Deploy the Prometheus exporters
+  hosts: "{{ exporters_target_hosts | default('exporters') }}"
+  gather_facts: true
+  become: true
+  # No collections keyword, as in graylog.yml: roles resolve from roles_path in a checkout and from this collection
+  # when run as qubership.observability.exporters.
+  tasks:
+    # Creates the exporters user that the services run as.
+    - name: Prepare the host
+      ansible.builtin.include_role:
+        name: host_prepare
+
+    # Each exporter runs only when its *_install variable is true.
+    - name: Run node_exporter
+      ansible.builtin.include_role:
+        name: node_exporter
+
+    - name: Run cAdvisor
+      ansible.builtin.include_role:
+        name: cadvisor
+
+    - name: Run haproxy_exporter
+      ansible.builtin.include_role:
+        name: haproxy_exporter
+
+    - name: Run mongodb_exporter
+      ansible.builtin.include_role:
+        name: mongodb_exporter
+
+    - name: Run the OpenSearch exporter
+      ansible.builtin.include_role:
+        name: opensearch_exporter

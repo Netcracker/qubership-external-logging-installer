@@ -1,0 +1,36 @@
+---
+- name: Install cAdvisor
+  ansible.builtin.include_role:
+    name: binary_service
+    tasks_from: install
+    apply:
+      tags: [cadvisor]
+  vars:
+    binary_service_name: cadvisor
+    binary_service_description: cAdvisor container metrics
+    binary_service_url: "{{ cadvisor_download_url }}"
+    binary_service_checksum: "{{ cadvisor_checksum }}"
+    binary_service_bin_dir: "{{ cadvisor_host_bin_dir }}"
+    binary_service_user: "{{ cadvisor_system_user }}"
+    binary_service_group: "{{ cadvisor_system_group }}"
+    binary_service_args: "{{ cadvisor_default_flags + cadvisor_flags }}"
+    # The unit of the earlier role had no sandboxing, and cAdvisor reads the whole host.
+    binary_service_hardened: false
+    binary_service_keep_custom_config: "{{ cadvisor_keep_custom_config }}"
+  tags: [cadvisor]
+  when: cadvisor_install | bool
+
+- name: Remove cAdvisor
+  ansible.builtin.include_role:
+    name: binary_service
+    tasks_from: uninstall
+    apply:
+      tags: [cadvisor]
+  vars:
+    binary_service_name: cadvisor
+    binary_service_bin_dir: "{{ cadvisor_host_bin_dir }}"
+    binary_service_keep_custom_config: "{{ cadvisor_keep_custom_config }}"
+  tags: [cadvisor]
+  when:
+    - not cadvisor_install | bool
+    - cadvisor_uninstall | bool

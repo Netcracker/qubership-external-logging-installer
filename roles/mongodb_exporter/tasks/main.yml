@@ -1,0 +1,35 @@
+---
+- name: Install mongodb_exporter
+  ansible.builtin.include_role:
+    name: binary_service
+    tasks_from: install
+    apply:
+      tags: [mongodbexporter]
+  vars:
+    binary_service_name: mongodb_exporter
+    binary_service_description: MongoDB Prometheus Metrics Exporter
+    binary_service_url: "{{ mongodb_exporter_download_url }}"
+    binary_service_checksum: "{{ mongodb_exporter_checksum }}"
+    binary_service_bin_dir: "{{ mongodb_exporter_host_bin_dir }}"
+    binary_service_user: "{{ mongodb_exporter_system_user }}"
+    binary_service_group: "{{ mongodb_exporter_system_group }}"
+    binary_service_args: "{{ mongodb_exporter_default_flags + mongodb_exporter_flags }}"
+    binary_service_environment: "{{ mongodb_exporter_environment }}"
+    binary_service_keep_custom_config: "{{ mongodb_exporter_keep_custom_config }}"
+  tags: [mongodbexporter]
+  when: mongodb_exporter_install | bool
+
+- name: Remove mongodb_exporter
+  ansible.builtin.include_role:
+    name: binary_service
+    tasks_from: uninstall
+    apply:
+      tags: [mongodbexporter]
+  vars:
+    binary_service_name: mongodb_exporter
+    binary_service_bin_dir: "{{ mongodb_exporter_host_bin_dir }}"
+    binary_service_keep_custom_config: "{{ mongodb_exporter_keep_custom_config }}"
+  tags: [mongodbexporter]
+  when:
+    - not mongodb_exporter_install | bool
+    - mongodb_exporter_uninstall | bool

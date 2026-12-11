@@ -1,0 +1,76 @@
+---
+# Deploys playbooks/exporters.yml on two hosts: node_exporter, cAdvisor, and haproxy_exporter reading the HTTP stats
+# page on Docker (Ubuntu 24.04), and node_exporter and haproxy_exporter reading the stats socket (Rocky 9). The check
+# step runs a first install in check mode. side_effect.yml uninstalls the exporters, and the second verify checks
+# that nothing is left. graylog_stack covers mongodb_exporter and the OpenSearch exporter.
+# Run from the extensions/ directory: molecule test -s exporters
+driver:
+  name: docker
+platforms:
+  - name: exporters-ubuntu
+    image: geerlingguy/docker-ubuntu2404-ansible:latest@sha256:bbf48c50bf652d059118ba025663055ca64f550adaa13405021f418d52a52a84
+    pre_build_image: true
+    privileged: true
+    cgroupns_mode: host
+    override_command: false
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      # The inner engine cannot use overlayfs on top of the container's own overlayfs.
+      - /var/lib/docker
+    groups: [exporters, docker_hosts]
+  - name: exporters-rocky
+    image: geerlingguy/docker-rockylinux9-ansible:latest@sha256:370133da77678450c59c78c5ede1a9fec90c87dbe3ba968ab0dcad24b80524c0
+    pre_build_image: true
+    privileged: true
+    cgroupns_mode: host
+    override_command: false
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    groups: [exporters, socket_hosts]
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/../roles
+  config_options:
+    defaults:
+      stdout_callback: default
+  inventory:
+    group_vars:
+      exporters:
+        node_exporter_install: true
+        haproxy_exporter_install: true
+      docker_hosts:
+        observability_container_runtime: docker
+        container_runtime_install: true
+        # Docker 29 stores images with the containerd snapshotter, which cannot unpack whiteout files inside this
+        # nested container.
+        container_runtime_docker_daemon_options:
+          storage-driver: overlay2
+          features:
+            containerd-snapshotter: false
+        cadvisor_install: true
+        # The old name of cadvisor_flags still works.
+        cadvisor_runtime_optionts: ["--docker_only=true"]
+        haproxy_exporter_scrape_uri: http://127.0.0.1:8404/stats;csv
+        # A port other than the default.
+        node_exporter_listen_port: 9110
+      socket_hosts:
+        # The old name of node_exporter_download_url still works.
+        node_exporter_tarball: >-
+          https://github.com/prometheus/node_exporter/releases/download/v1.13.1/node_exporter-1.13.1.linux-amd64.tar.gz
+scenario:
+  test_sequence:
+    - dependency
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - check
+    - converge
+    - idempotence
+    - verify
+    - side_effect
+    - verify
+    - destroy
+verifier:
+  name: ansible

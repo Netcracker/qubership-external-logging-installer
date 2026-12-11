@@ -132,6 +132,7 @@ jobs:
         scenario:
           - artifact_fetch
           - container_runtime
+          - exporters
           - graylog_stack
           - host_prepare
           - keepalived

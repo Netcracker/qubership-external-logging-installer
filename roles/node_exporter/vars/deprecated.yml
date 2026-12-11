@@ -1,0 +1,5 @@
+---
+# Old variable names that defaults/main.yml still reads. host_prepare warns when the inventory sets one.
+node_exporter_deprecated_variables:
+  node_exporter_tarball: { new: node_exporter_download_url, source: "Q, L, M" }
+  node_exporter_custom_tarball: { new: node_exporter_download_url, source: "Q, L, M" }

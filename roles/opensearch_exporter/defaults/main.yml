@@ -1,0 +1,44 @@
+---
+# Install elasticsearch_exporter, which reads OpenSearch metrics, as a systemd service. With false, the role leaves the
+# host alone unless opensearch_exporter_uninstall is true.
+opensearch_exporter_install: "{{ elasticsearch_exporter_install | default(false) }}"
+# Remove the exporter when opensearch_exporter_install is false.
+opensearch_exporter_uninstall: false
+# Keep the systemd unit and environment file on the host as they are: install does not write them, and uninstall does
+# not remove them.
+opensearch_exporter_keep_custom_config: false
+
+# renovate: datasource=github-releases depName=prometheus-community/elasticsearch_exporter
+opensearch_exporter_version: 1.11.0
+# A full http:// or https:// URL, or a path under observability_artifacts_url, of the release archive or the binary.
+opensearch_exporter_download_url: >-
+  {{ elasticsearch_exporter_custom_tarball | default(elasticsearch_exporter_tarball | default(
+       'https://github.com/prometheus-community/elasticsearch_exporter/releases/download/v'
+       ~ opensearch_exporter_version ~ '/elasticsearch_exporter-' ~ opensearch_exporter_version
+       ~ '.linux-amd64.tar.gz', true), true) }}
+# Checksum of the download, such as sha256:<hex>. Empty skips the check.
+opensearch_exporter_checksum: ""
+
+opensearch_exporter_host_bin_dir: "{{ elasticsearch_exporter_host_bin_dir | default('/usr/local/bin') }}"
+
+opensearch_exporter_listen_port: "{{ elasticsearch_exporter_listen_port | default(9114) }}"
+opensearch_exporter_metrics_path: "{{ elasticsearch_exporter_metrics_path | default('/metrics') }}"
+
+# The OpenSearch server, without credentials.
+opensearch_exporter_opensearch_url: >-
+  {{ elasticsearch_exporter_schema | default('http') }}://{{ elasticsearch_exporter_url | default('localhost:9200') }}
+# The account that the exporter logs in with. The defaults are the admin account of the Graylog stack. The role passes
+# them in an environment file that only root can read, not on the command line.
+opensearch_exporter_username: >-
+  {{ elasticsearch_exporter_admin_username | default(opensearch_admin_username | default('', true), true) }}
+opensearch_exporter_password: >-
+  {{ elasticsearch_exporter_admin_password | default(opensearch_admin_password | default('', true), true) }}
+
+# Extra command line flags, added after the ones the role sets.
+opensearch_exporter_flags: "{{ elasticsearch_exporter_flags | default(['--es.indices']) }}"
+
+# The account that runs the exporter: the exporters user that host_prepare or common creates.
+opensearch_exporter_system_user: >-
+  {{ host_prepare_exporters_user | default(exporters_system_user | default('monitoring_exporters')) }}
+opensearch_exporter_system_group: >-
+  {{ host_prepare_exporters_group | default(exporters_system_group | default(opensearch_exporter_system_user)) }}

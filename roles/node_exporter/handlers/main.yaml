@@ -1,6 +1,0 @@
----
-- name: Restart Node-exporter service
-  ansible.builtin.systemd:
-    daemon_reload: yes
-    name: node_exporter
-    state: restarted

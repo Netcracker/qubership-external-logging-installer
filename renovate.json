@@ -13,6 +13,13 @@
       "managerFilePatterns": ["/^roles/[^/]+/defaults/main\\.ya?ml$/"],
       "matchStrings": ["_image:\\s*\"(?<depName>[^\":]+):(?<currentValue>[^\"]+)\""],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Release versions in role defaults under a comment, for example \"# renovate: datasource=github-releases depName=prometheus/node_exporter\" above \"node_exporter_version: 1.13.1\"",
+      "managerFilePatterns": ["/^roles/[^/]+/defaults/main\\.ya?ml$/"],
+      "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_version:\\s*\"?(?<currentValue>[^\"\\s]+)\"?"],
+      "extractVersionTemplate": "^v?(?<version>.+)$"
     }
   ],
   "packageRules": [

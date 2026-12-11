@@ -1,0 +1,40 @@
+---
+# Install haproxy_exporter as a systemd service. With false, the role leaves the host alone unless
+# haproxy_exporter_uninstall is true.
+haproxy_exporter_install: false
+# Remove haproxy_exporter when haproxy_exporter_install is false.
+haproxy_exporter_uninstall: false
+# Keep the systemd unit on the host as it is: install does not write it, and uninstall does not remove it.
+haproxy_exporter_keep_custom_config: false
+
+# renovate: datasource=github-releases depName=prometheus/haproxy_exporter
+haproxy_exporter_version: 0.15.0
+# A full http:// or https:// URL, or a path under observability_artifacts_url, of the release archive or the binary.
+haproxy_exporter_download_url: >-
+  {{ haproxy_exporter_custom_tarball | default(haproxy_exporter_tarball | default(
+       'https://github.com/prometheus/haproxy_exporter/releases/download/v' ~ haproxy_exporter_version
+       ~ '/haproxy_exporter-' ~ haproxy_exporter_version ~ '.linux-amd64.tar.gz', true), true) }}
+# Checksum of the download, such as sha256:<hex>. Empty skips the check.
+haproxy_exporter_checksum: ""
+
+haproxy_exporter_host_bin_dir: /usr/local/bin
+
+haproxy_exporter_listen_port: 9101
+haproxy_exporter_telemetry_path: /metrics
+
+# The HAProxy stats page or socket: an http:// or https:// URL of the CSV stats, such as
+# http://localhost:8404/stats;csv, or unix:<path> of the stats socket. The exporter user needs access to the socket.
+haproxy_exporter_scrape_uri: unix:/var/lib/haproxy/stats
+haproxy_exporter_timeout: 5s
+# Check the certificate of an https:// scrape URI.
+haproxy_exporter_ssl_verify: false
+haproxy_exporter_log_level: info
+
+# Extra command line flags, added after the ones the role sets.
+haproxy_exporter_flags: []
+
+# The account that runs haproxy_exporter: the exporters user that host_prepare or common creates.
+haproxy_exporter_system_user: >-
+  {{ host_prepare_exporters_user | default(exporters_system_user | default('monitoring_exporters')) }}
+haproxy_exporter_system_group: >-
+  {{ host_prepare_exporters_group | default(exporters_system_group | default(haproxy_exporter_system_user)) }}

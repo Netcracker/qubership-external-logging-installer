@@ -1,13 +1,5 @@
-# cAdvisor
+# cadvisor
 
-This role deploys:
-
-* [cAdvisor](https://github.com/google/cadvisor) - collects Docker metrics
-
-Parameters are described in the ["Installation guide"](/docs/installation.md#cadvisor)
-
-```mermaid
-graph TD;
-  Scraper-->|scrape|cAdvisor;
-  cAdvisor-->Docker;
-```
+Installs [cAdvisor](https://github.com/google/cadvisor), which serves the metrics of the Docker containers, as a systemd
+service. It is off by default: set `cadvisor_install: true`.
+[The exporters guide](../../docs/exporters.md) lists the settings.

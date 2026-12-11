@@ -1,0 +1,77 @@
+---
+# Entry point: include_role with tasks_from: install. Installs the binary, writes the unit and environment files, and
+# restarts the service when any of them changed.
+- name: Check the service definition
+  ansible.builtin.assert:
+    that:
+      - binary_service_name | length > 0
+      - binary_service_url | length > 0
+    fail_msg: binary_service needs binary_service_name and binary_service_url.
+    quiet: true
+
+- name: Install the binary of {{ binary_service_name }}
+  ansible.builtin.include_role:
+    name: artifact_fetch
+    tasks_from: binary
+  vars:
+    artifact_fetch_artifact: >-
+      {{ {'url': binary_service_url,
+          'dest': binary_service_bin_dir ~ '/' ~ binary_service_name,
+          'owner': 'root',
+          'group': binary_service_group,
+          'mode': '0750'}
+         | combine({'member': binary_service_member} if binary_service_member | length > 0 else {})
+         | combine({'checksum': binary_service_checksum} if binary_service_checksum | length > 0 else {}) }}
+
+# artifact_fetch_result belongs to the role; a later include of it for another service overwrites the value.
+- name: Record whether the binary changed for {{ binary_service_name }}
+  ansible.builtin.set_fact:
+    binary_service_binary_changed: "{{ artifact_fetch_result is changed }}"
+
+- name: Write the environment file of {{ binary_service_name }}
+  ansible.builtin.template:
+    src: environment.j2
+    dest: "{{ binary_service_environment_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  # The file can hold passwords.
+  diff: false
+  register: binary_service_environment_result
+  when:
+    - not binary_service_keep_custom_config | bool
+    - binary_service_environment | length > 0
+
+- name: Remove the environment file of {{ binary_service_name }}
+  ansible.builtin.file:
+    path: "{{ binary_service_environment_file }}"
+    state: absent
+  register: binary_service_environment_removed
+  when:
+    - not binary_service_keep_custom_config | bool
+    - binary_service_environment | length == 0
+
+- name: Write the systemd unit of {{ binary_service_name }}
+  ansible.builtin.template:
+    src: service.j2
+    dest: /etc/systemd/system/{{ binary_service_name }}.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: binary_service_unit_result
+  when: not binary_service_keep_custom_config | bool
+
+# In check mode a first install writes no unit, so systemd has nothing to start.
+- name: Start {{ binary_service_name }}
+  ansible.builtin.systemd_service:
+    name: "{{ binary_service_name }}"
+    enabled: true
+    state: "{{ 'restarted' if binary_service_restart | bool else 'started' }}"
+    daemon_reload: "{{ binary_service_unit_result is changed }}"
+  vars:
+    binary_service_restart: >-
+      {{ binary_service_binary_changed | bool
+         or binary_service_unit_result is changed
+         or binary_service_environment_result is changed
+         or binary_service_environment_removed is changed }}
+  when: not (ansible_check_mode and binary_service_unit_result is changed)

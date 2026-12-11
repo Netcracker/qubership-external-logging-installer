@@ -38,7 +38,7 @@ provisioner:
         fluentd_install: false
         node_exporter_install: true
         mongodb_exporter_install: true
-        elasticsearch_exporter_install: true
+        opensearch_exporter_install: true
         cadvisor_install: true
 scenario:
   test_sequence:

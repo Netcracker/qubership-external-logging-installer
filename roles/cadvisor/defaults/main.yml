@@ -1,0 +1,30 @@
+---
+# Install cAdvisor as a systemd service. With false, the role leaves the host alone unless cadvisor_uninstall is true.
+cadvisor_install: false
+# Remove cAdvisor when cadvisor_install is false.
+cadvisor_uninstall: false
+# Keep the systemd unit on the host as it is: install does not write it, and uninstall does not remove it.
+cadvisor_keep_custom_config: false
+
+# renovate: datasource=github-releases depName=google/cadvisor
+cadvisor_version: 0.61.1
+# A full http:// or https:// URL, or a path under observability_artifacts_url, of the binary or of a .tar.gz archive
+# that holds a file named cadvisor.
+cadvisor_download_url: >-
+  {{ cadvisor_custom_binary | default(cadvisor_custom_tarball | default(cadvisor_binary | default(cadvisor_tarball
+       | default('https://github.com/google/cadvisor/releases/download/v' ~ cadvisor_version
+                 ~ '/cadvisor-v' ~ cadvisor_version ~ '-linux-amd64', true), true), true), true) }}
+# Checksum of the download, such as sha256:<hex>. Empty skips the check.
+cadvisor_checksum: ""
+
+cadvisor_host_bin_dir: /usr/local/bin
+
+cadvisor_listen_port: 8282
+cadvisor_telemetry_path: /metrics
+
+# Extra command line flags, added after the ones the role sets.
+cadvisor_flags: "{{ cadvisor_runtime_optionts | default([]) }}"
+
+# cAdvisor reads the cgroups and the Docker socket, so it runs as root.
+cadvisor_system_user: "{{ cadvisor_system_group }}"
+cadvisor_system_group: root

@@ -1,0 +1,4 @@
+{{ ansible_managed | comment }}
+{% for name, value in binary_service_environment | dictsort %}
+{{ name }}="{{ value | string | replace('\\', '\\\\') | replace('"', '\\"') }}"
+{% endfor %}

@@ -101,8 +101,32 @@ Not in this release:
 
 - nginx in the VictoriaLogs stack, and the `*_enabled` switches; use `victorialogs_components` to choose components.
 - Compose mode on Podman. Podman hosts run in containers mode.
-- The exporters of `vl-individual.yaml`. The collection's exporter roles move to `playbooks/exporters.yml` in a later
-  release.
+- The exporters of `vl-individual.yaml`. Run `playbooks/exporters.yml` on those hosts instead; see
+  [Exporters](#exporters).
+
+## Exporters
+
+`playbooks/exporters.yml` replaces the exporter roles of the monitoring installer, and `playbooks/graylog.yml` keeps
+running them on the Graylog hosts. The services, binaries, and ports keep their names, so an upgrade replaces each
+exporter in place. The first run after the upgrade restarts every exporter, because the binary and the unit change:
+
+- Each exporter is a newer release. cAdvisor 0.49.2 collected no container metrics on Docker 29.
+- The binary belongs to `root` and the group of the service instead of the service account, so a service can no longer
+  replace its own binary. cAdvisor runs as `root`, so before, the exporters account could change what root ran.
+- mongodb_exporter and the OpenSearch exporter get their passwords from `/etc/default/<service>`, which only root can
+  read, instead of from the command line in the unit, which every user can read. A password with `%`, `@`, or `:`
+  works now.
+- `mongodb_exporter_listen_port`, `mongodb_exporter_metrics_path`, `opensearch_exporter_listen_port`,
+  `opensearch_exporter_metrics_path`, and `cadvisor_telemetry_path` now take effect. Before, the exporters used their
+  built-in defaults, which equal the role defaults.
+- node_exporter, mongodb_exporter, and the OpenSearch exporter can be removed with `<role>_uninstall`.
+- A download from `observability_artifacts_url`, or the old `raw_artifacts_registry`, checks the server certificate in
+  `playbooks/exporters.yml`. Only `playbooks/graylog.yml`, through the `common` role, still defaults
+  `raw_artifacts_registry_validate_certs` to `false`. The
+  [`artifact_fetch` reference](../roles/artifact_fetch/README.md) lists the settings for a private CA.
+
+`playbooks/exporters.yml` does not run the `common` role, which copied `raw_artifacts_registry_ca_cert_file` from the
+controller. Put the CA file on the host and set `observability_artifacts_ca_file` to its path.
 
 ## Renamed variables
 
@@ -119,6 +143,16 @@ new name that already names a registry: the reference would hold two registries.
 | `raw_artifacts_registry_password` | `observability_artifacts_password` | Q, L, M |
 | `raw_artifacts_registry_validate_certs` | `observability_artifacts_validate_certs` | Q, L, M |
 | `raw_artifacts_registry_ca_cert_file` | `observability_artifacts_ca_file` (full path on the host) | Q, L, M |
+
+### cadvisor
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `cadvisor_binary` | `cadvisor_download_url` | Q, L |
+| `cadvisor_custom_binary` | `cadvisor_download_url` | Q, L |
+| `cadvisor_tarball` | `cadvisor_download_url`; an archive must hold a file named `cadvisor` | M |
+| `cadvisor_custom_tarball` | `cadvisor_download_url` | M |
+| `cadvisor_runtime_optionts` | `cadvisor_flags` | Q, L, M |
 
 ### container_runtime
 
@@ -214,6 +248,18 @@ to connect without a client certificate. Fluentd now checks the Graylog certific
 the image trusts the CA that signed it. For a CA that the image does not trust, put the CA certificate in
 `fluentd_certs_dir` and set `fluentd_tls_ca_file` to its filename.
 
+### haproxy_exporter
+
+The role runs haproxy_exporter 0.15.0 instead of 0.12.0. `haproxy_exporter_flags` now holds only extra flags: the role
+sets the listen address, telemetry path, scrape URI, timeout, and log level from their own variables. An inventory
+that sets `haproxy_exporter_flags` to the full list of the monitoring installer must remove those flags, or the
+exporter fails on a repeated flag.
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `haproxy_exporter_tarball` | `haproxy_exporter_download_url` | M |
+| `haproxy_exporter_custom_tarball` | `haproxy_exporter_download_url` | M |
+
 ### host_prepare
 
 | Old name | New name | Used by |
@@ -237,6 +283,43 @@ the image trusts the CA that signed it. For a CA that the image does not trust, 
 | --- | --- | --- |
 | `keepalived_virtual_ip_address` | `observability_vip` | Q, L |
 | `keepalived_network_interface` | `observability_vip_interface` | Q, L |
+
+### mongodb_exporter
+
+The role passes the MongoDB account as `MONGODB_USER` and `MONGODB_PASSWORD` and the server as
+`mongodb_exporter_mongodb_uri`. An inventory that adds its own `--mongodb.uri` to `mongodb_exporter_flags` must set
+`mongodb_exporter_mongodb_uri` instead.
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `mongodb_exporter_tarball` | `mongodb_exporter_download_url` | Q, L |
+| `mongodb_exporter_custom_tarball` | `mongodb_exporter_download_url` | Q, L |
+
+### node_exporter
+
+`node_exporter_ignored_mount_points` now sets `--collector.filesystem.mount-points-exclude`, which replaced the
+deprecated `--collector.filesystem.ignored-mount-points`.
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `node_exporter_tarball` | `node_exporter_download_url` | Q, L, M |
+| `node_exporter_custom_tarball` | `node_exporter_download_url` | Q, L, M |
+
+### opensearch_exporter
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `elasticsearch_exporter_install` | `opensearch_exporter_install` | Q, L |
+| `elasticsearch_exporter_tarball` | `opensearch_exporter_download_url` | Q, L |
+| `elasticsearch_exporter_custom_tarball` | `opensearch_exporter_download_url` | Q, L |
+| `elasticsearch_exporter_host_bin_dir` | `opensearch_exporter_host_bin_dir` | Q, L |
+| `elasticsearch_exporter_listen_port` | `opensearch_exporter_listen_port` | Q, L |
+| `elasticsearch_exporter_metrics_path` | `opensearch_exporter_metrics_path` | Q, L |
+| `elasticsearch_exporter_schema` | `opensearch_exporter_opensearch_url`, which is `<schema>://<url>` | Q, L |
+| `elasticsearch_exporter_url` | `opensearch_exporter_opensearch_url` | Q, L |
+| `elasticsearch_exporter_admin_username` | `opensearch_exporter_username` | Q, L |
+| `elasticsearch_exporter_admin_password` | `opensearch_exporter_password` | Q, L |
+| `elasticsearch_exporter_flags` | `opensearch_exporter_flags` | Q, L |
 
 ### victorialogs
 

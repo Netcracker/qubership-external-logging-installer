@@ -1,0 +1,36 @@
+---
+# Name of the systemd service and of the installed binary: <binary_service_bin_dir>/<name> runs as <name>.service.
+# Required.
+binary_service_name: ""
+binary_service_description: "{{ binary_service_name }}"
+
+# Download URL of a binary or of an archive that holds it: a full http:// or https:// URL, or a path under
+# observability_artifacts_url. artifact_fetch downloads it. Required for install.
+binary_service_url: ""
+# Filename pattern of the binary inside an archive. Empty means binary_service_name.
+binary_service_member: ""
+# Checksum of the download, such as sha256:<hex>. Empty skips the check.
+binary_service_checksum: ""
+
+binary_service_bin_dir: /usr/local/bin
+
+# The account that runs the service. The binary is owned by root and readable by this group only, so the service
+# cannot replace its own binary.
+binary_service_user: root
+binary_service_group: root
+
+# Arguments of the binary, one item each, written to ExecStart as they are. systemd reads $ and % in them, so write $$
+# and %% for literal characters.
+binary_service_args: []
+
+# Environment variables of the service, for values that must not appear in ExecStart, such as passwords. The role
+# writes them to binary_service_environment_file, readable by root only. An empty dict removes the file.
+binary_service_environment: {}
+binary_service_environment_file: "/etc/default/{{ binary_service_name }}"
+
+# Add NoNewPrivileges, ProtectHome, and ProtectSystem=full to the unit.
+binary_service_hardened: true
+
+# Keep the unit and environment files on the host as they are: install writes neither of them, and uninstall removes
+# only the binary.
+binary_service_keep_custom_config: false

@@ -1,0 +1,8 @@
+---
+haproxy_exporter_default_flags: >-
+  {{ ['--web.listen-address=:' ~ haproxy_exporter_listen_port,
+      '--web.telemetry-path=' ~ haproxy_exporter_telemetry_path,
+      '--haproxy.scrape-uri=' ~ haproxy_exporter_scrape_uri,
+      '--haproxy.timeout=' ~ haproxy_exporter_timeout,
+      '--log.level=' ~ haproxy_exporter_log_level]
+     + ([] if haproxy_exporter_ssl_verify | bool else ['--no-haproxy.ssl-verify']) }}

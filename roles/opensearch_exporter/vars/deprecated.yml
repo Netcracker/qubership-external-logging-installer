@@ -1,0 +1,14 @@
+---
+# Old variable names that defaults/main.yml still reads. host_prepare warns when the inventory sets one.
+opensearch_exporter_deprecated_variables:
+  elasticsearch_exporter_install: { new: opensearch_exporter_install, source: "Q, L" }
+  elasticsearch_exporter_tarball: { new: opensearch_exporter_download_url, source: "Q, L" }
+  elasticsearch_exporter_custom_tarball: { new: opensearch_exporter_download_url, source: "Q, L" }
+  elasticsearch_exporter_host_bin_dir: { new: opensearch_exporter_host_bin_dir, source: "Q, L" }
+  elasticsearch_exporter_listen_port: { new: opensearch_exporter_listen_port, source: "Q, L" }
+  elasticsearch_exporter_metrics_path: { new: opensearch_exporter_metrics_path, source: "Q, L" }
+  elasticsearch_exporter_schema: { new: opensearch_exporter_opensearch_url, source: "Q, L" }
+  elasticsearch_exporter_url: { new: opensearch_exporter_opensearch_url, source: "Q, L" }
+  elasticsearch_exporter_admin_username: { new: opensearch_exporter_username, source: "Q, L" }
+  elasticsearch_exporter_admin_password: { new: opensearch_exporter_password, source: "Q, L" }
+  elasticsearch_exporter_flags: { new: opensearch_exporter_flags, source: "Q, L" }

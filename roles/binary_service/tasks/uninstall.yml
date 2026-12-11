@@ -1,0 +1,41 @@
+---
+# Entry point: include_role with tasks_from: uninstall. Stops and disables the service, then removes the binary, and
+# the unit and environment files unless binary_service_keep_custom_config is true.
+- name: Check the service definition
+  ansible.builtin.assert:
+    that:
+      - binary_service_name | length > 0
+    fail_msg: binary_service needs binary_service_name.
+    quiet: true
+
+- name: Read the systemd unit of {{ binary_service_name }}
+  ansible.builtin.stat:
+    path: /etc/systemd/system/{{ binary_service_name }}.service
+  register: binary_service_unit_file
+
+- name: Stop and disable {{ binary_service_name }}
+  ansible.builtin.systemd_service:
+    name: "{{ binary_service_name }}"
+    enabled: false
+    state: stopped
+  when: binary_service_unit_file.stat.exists
+
+- name: Remove the binary of {{ binary_service_name }}
+  ansible.builtin.file:
+    path: "{{ binary_service_bin_dir }}/{{ binary_service_name }}"
+    state: absent
+
+- name: Remove the unit and environment files of {{ binary_service_name }}
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/{{ binary_service_name }}.service
+    - "{{ binary_service_environment_file }}"
+  register: binary_service_files_removed
+  when: not binary_service_keep_custom_config | bool
+
+- name: Reload systemd after removing {{ binary_service_name }}
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: binary_service_files_removed.results | default([]) | selectattr('changed') | list | length > 0

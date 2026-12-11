@@ -1,0 +1,35 @@
+---
+# Install node_exporter as a systemd service. With false, the role leaves the host alone unless node_exporter_uninstall
+# is true.
+node_exporter_install: false
+# Remove node_exporter when node_exporter_install is false.
+node_exporter_uninstall: false
+# Keep the systemd unit on the host as it is: install does not write it, and uninstall does not remove it.
+node_exporter_keep_custom_config: false
+
+# renovate: datasource=github-releases depName=prometheus/node_exporter
+node_exporter_version: 1.13.1
+# A full http:// or https:// URL, or a path under observability_artifacts_url, of the release archive or the binary.
+node_exporter_download_url: >-
+  {{ node_exporter_custom_tarball | default(node_exporter_tarball | default(
+       'https://github.com/prometheus/node_exporter/releases/download/v' ~ node_exporter_version
+       ~ '/node_exporter-' ~ node_exporter_version ~ '.linux-amd64.tar.gz', true), true) }}
+# Checksum of the download, such as sha256:<hex>. Empty skips the check.
+node_exporter_checksum: ""
+
+node_exporter_host_bin_dir: /usr/local/bin
+
+node_exporter_listen_port: 9100
+node_exporter_telemetry_path: /metrics
+
+# $$ is a literal $ in the systemd unit.
+node_exporter_ignored_mount_points: '^/(sys|proc|dev|host|etc|rootfs/var/lib/docker/containers|rootfs/var/lib/docker/overlay2|rootfs/run/docker/netns|rootfs/var/lib/docker/aufs)($$|/)'
+
+# Extra command line flags, added after the ones the role sets.
+node_exporter_flags: []
+
+# The account that runs node_exporter: the exporters user that host_prepare or common creates.
+node_exporter_system_user: >-
+  {{ host_prepare_exporters_user | default(exporters_system_user | default('monitoring_exporters')) }}
+node_exporter_system_group: >-
+  {{ host_prepare_exporters_group | default(exporters_system_group | default(node_exporter_system_user)) }}

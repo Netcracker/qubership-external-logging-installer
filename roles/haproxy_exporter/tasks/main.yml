@@ -1,0 +1,34 @@
+---
+- name: Install haproxy_exporter
+  ansible.builtin.include_role:
+    name: binary_service
+    tasks_from: install
+    apply:
+      tags: [haproxy]
+  vars:
+    binary_service_name: haproxy_exporter
+    binary_service_description: Prometheus HAProxy Exporter
+    binary_service_url: "{{ haproxy_exporter_download_url }}"
+    binary_service_checksum: "{{ haproxy_exporter_checksum }}"
+    binary_service_bin_dir: "{{ haproxy_exporter_host_bin_dir }}"
+    binary_service_user: "{{ haproxy_exporter_system_user }}"
+    binary_service_group: "{{ haproxy_exporter_system_group }}"
+    binary_service_args: "{{ haproxy_exporter_default_flags + haproxy_exporter_flags }}"
+    binary_service_keep_custom_config: "{{ haproxy_exporter_keep_custom_config }}"
+  tags: [haproxy]
+  when: haproxy_exporter_install | bool
+
+- name: Remove haproxy_exporter
+  ansible.builtin.include_role:
+    name: binary_service
+    tasks_from: uninstall
+    apply:
+      tags: [haproxy]
+  vars:
+    binary_service_name: haproxy_exporter
+    binary_service_bin_dir: "{{ haproxy_exporter_host_bin_dir }}"
+    binary_service_keep_custom_config: "{{ haproxy_exporter_keep_custom_config }}"
+  tags: [haproxy]
+  when:
+    - not haproxy_exporter_install | bool
+    - haproxy_exporter_uninstall | bool

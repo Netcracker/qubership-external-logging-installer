@@ -1,0 +1,30 @@
+{{ ansible_managed | comment }}
+
+[Unit]
+Description={{ binary_service_description }}
+Wants=network-online.target
+After=network-online.target
+# Keep restarting a service that fails, however often.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User={{ binary_service_user }}
+Group={{ binary_service_group }}
+{% if binary_service_environment | length > 0 %}
+EnvironmentFile={{ binary_service_environment_file }}
+{% endif %}
+ExecStart={{ binary_service_bin_dir }}/{{ binary_service_name }}{% for arg in binary_service_args %} \
+    {{ arg }}{% endfor %}
+
+Restart=on-failure
+RestartSec=1
+SyslogIdentifier={{ binary_service_name }}
+{% if binary_service_hardened | bool %}
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=full
+{% endif %}
+
+[Install]
+WantedBy=multi-user.target

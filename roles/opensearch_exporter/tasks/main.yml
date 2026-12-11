@@ -1,0 +1,36 @@
+---
+# The binary and the service keep the upstream name, elasticsearch_exporter, so an upgrade replaces them in place.
+- name: Install elasticsearch_exporter
+  ansible.builtin.include_role:
+    name: binary_service
+    tasks_from: install
+    apply:
+      tags: [elasticsearchexporter, opensearchexporter]
+  vars:
+    binary_service_name: elasticsearch_exporter
+    binary_service_description: OpenSearch Prometheus Metrics Exporter
+    binary_service_url: "{{ opensearch_exporter_download_url }}"
+    binary_service_checksum: "{{ opensearch_exporter_checksum }}"
+    binary_service_bin_dir: "{{ opensearch_exporter_host_bin_dir }}"
+    binary_service_user: "{{ opensearch_exporter_system_user }}"
+    binary_service_group: "{{ opensearch_exporter_system_group }}"
+    binary_service_args: "{{ opensearch_exporter_default_flags + opensearch_exporter_flags }}"
+    binary_service_environment: "{{ opensearch_exporter_environment }}"
+    binary_service_keep_custom_config: "{{ opensearch_exporter_keep_custom_config }}"
+  tags: [elasticsearchexporter, opensearchexporter]
+  when: opensearch_exporter_install | bool
+
+- name: Remove elasticsearch_exporter
+  ansible.builtin.include_role:
+    name: binary_service
+    tasks_from: uninstall
+    apply:
+      tags: [elasticsearchexporter, opensearchexporter]
+  vars:
+    binary_service_name: elasticsearch_exporter
+    binary_service_bin_dir: "{{ opensearch_exporter_host_bin_dir }}"
+    binary_service_keep_custom_config: "{{ opensearch_exporter_keep_custom_config }}"
+  tags: [elasticsearchexporter, opensearchexporter]
+  when:
+    - not opensearch_exporter_install | bool
+    - opensearch_exporter_uninstall | bool
