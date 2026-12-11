@@ -5,6 +5,58 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-11
+
+### Added
+
+- `victorialogs_topology` sets how `playbooks/victorialogs.yml` lays out VictoriaLogs: `single`, the default; `ha`, a
+  full copy of the logs on every host of the group; or `cluster`, with storage, insert, and select nodes taken from
+  inventory groups. vmauth routes inserts and queries to the nodes. See `docs/victorialogs.md`.
+- With `vmauth_sso_enabled`, vmauth logs users in to the VictoriaLogs UI through Keycloak or another OpenID Connect
+  provider. Log agents still log in with the password of the default user. `vmauth_sso_ca_file` adds a private CA for
+  the provider.
+- `playbooks/log_agents.yml` runs Fluentd too when `fluentd_install` is true. The `fluentd` role has three outputs,
+  chosen with `fluentd_output`: `graylog`, `victorialogs`, and `custom`. `fluentd_match` sets the tags that reach the
+  output, and `fluentd_uninstall` removes Fluentd. It runs on Docker or Podman, in bridge or host network mode.
+- `playbooks/exporters.yml` installs node_exporter, cAdvisor, haproxy_exporter, mongodb_exporter, and the OpenSearch
+  exporter on the `exporters` inventory group. See `docs/exporters.md`.
+- The `haproxy_exporter` role, ported from the monitoring installer, reads the HAProxy stats socket or stats page. It
+  checks the certificate of an `https://` stats page by default, and rejects a scrape URI with a user or password.
+- Every exporter role has `<role>_uninstall`, `<role>_keep_custom_config`, `<role>_version`, `<role>_download_url`,
+  and `<role>_checksum`. The exporters install through the new `binary_service` role, which restarts a service only
+  when its binary, unit, or environment file changed.
+
+### Changed
+
+- The default Fluentd image is `ghcr.io/netcracker/qubership-fluentd:1.20.1-1` instead of the `main` tag. A
+  `fluentd_image` that names a registry is used as given, without `docker_registry`. See `docs/migration.md`.
+- The exporters run newer releases: node_exporter 1.13.1, cAdvisor 0.61.1, mongodb_exporter 0.55.0, and
+  elasticsearch_exporter 1.11.0. Renovate updates them.
+- The `opensearch_exporter` variables start with `opensearch_exporter_`. The `elasticsearch_exporter_*` names still
+  work, and `cadvisor_runtime_optionts` is now `cadvisor_flags`. See `docs/migration.md`.
+
+### Fixed
+
+- The Fluentd graylog output with `fluentd_tls_enabled` failed to connect without a client certificate, and with one it
+  skipped the check of the Graylog certificate: it passed `false` as a string, which Ruby reads as true.
+  `fluentd_tls_version`, which had no effect, is removed.
+- A run without changes no longer recreates Fluentd, and a changed config file now recreates it. It no longer creates
+  `/etc/docker/daemon.json` and `/var/run/fluentd/fluentd.pid` as directories on hosts that lack them.
+- cAdvisor collected no per-container metrics on Docker 29, which rejects the Docker API version of cAdvisor 0.49.2.
+- The listen port and metrics path settings of mongodb_exporter and the OpenSearch exporter, and
+  `cadvisor_telemetry_path`, had no effect. The exporters now use them.
+- Exporter downloads used fixed paths in `/tmp`, so a partial file from a failed run could be installed. Each run now
+  downloads into a new directory.
+
+### Security
+
+- mongodb_exporter and the OpenSearch exporter read their passwords from `/etc/default/<service>`, which only root can
+  read. The passwords used to be on the command line in the systemd unit, which every user can read.
+- Exporter binaries belong to `root` instead of the exporters user. That user could replace the cAdvisor binary, which
+  runs as root.
+
+## [0.29.0] - 2026-12-07
+
 ### Added
 
 - The repository is an Ansible collection, `qubership.observability`. Install it with `ansible-galaxy collection
@@ -36,32 +88,16 @@ All notable changes to this project are documented in this file. The format foll
 - `compose_stack` runs a list of component roles as one compose project per host. Each component provides
   `tasks_from: compose_service`.
 - `observability_container_network_mode` runs the VictoriaLogs components in the `bridge` or `host` network.
-- With `vmauth_sso_enabled`, vmauth logs users in to the VictoriaLogs UI through Keycloak or another OpenID Connect
-  provider. Log agents still log in with the password of the default user. `vmauth_sso_ca_file` adds a private CA for
-  the provider.
 - `docs/migration.md` lists every renamed variable with its replacement.
 - `playbooks/log_agents.yml` runs Fluent Bit on the `log_agents` inventory group, on Docker or Podman.
 - The `fluentbit` role has three outputs, chosen with `fluentbit_output`: `graylog`, `victorialogs`, and `custom`. The
   `victorialogs` output sends every record to each target in `fluentbit_victorialogs_targets`, with optional TLS and
   vmauth credentials. `fluentbit_uninstall` removes Fluent Bit. `fluentbit_uid` and `fluentbit_gid`, when set, own
   its directories and config files.
-- `playbooks/log_agents.yml` runs Fluentd too when `fluentd_install` is true. The `fluentd` role has three outputs,
-  chosen with `fluentd_output`: `graylog`, `victorialogs`, and `custom`. `fluentd_match` sets the tags that reach the
-  output, and `fluentd_uninstall` removes Fluentd. It runs on Docker or Podman, in bridge or host network mode.
 - `victorialogs_components` accepts `fluentbit`, in containers and compose mode, to send the logs of a VictoriaLogs
   host to the local VictoriaLogs.
-- `victorialogs_topology` sets how `playbooks/victorialogs.yml` lays out VictoriaLogs: `single`, the default; `ha`, a
-  full copy of the logs on every host of the group; or `cluster`, with storage, insert, and select nodes taken from
-  inventory groups. vmauth routes inserts and queries to the nodes. See `docs/victorialogs.md`.
 - Each GitHub release has the collection archive, `qubership-observability-<version>.tar.gz`, attached. Release tags
   are the bare version, such as `0.29.0`.
-- `playbooks/exporters.yml` installs node_exporter, cAdvisor, haproxy_exporter, mongodb_exporter, and the OpenSearch
-  exporter on the `exporters` inventory group. See `docs/exporters.md`.
-- The `haproxy_exporter` role, ported from the monitoring installer, reads the HAProxy stats socket or stats page. It
-  checks the certificate of an `https://` stats page by default, and rejects a scrape URI with a user or password.
-- Every exporter role has `<role>_uninstall`, `<role>_keep_custom_config`, `<role>_version`, `<role>_download_url`,
-  and `<role>_checksum`. The exporters install through the new `binary_service` role, which restarts a service only
-  when its binary, unit, or environment file changed.
 
 ### Changed
 
@@ -71,12 +107,6 @@ All notable changes to this project are documented in this file. The format foll
   `.ansible-lint-ignore`.
 - graylog_configuration and graylog_output_duplicator build lookup paths with Jinja expressions instead of templates
   nested in strings, which ansible-core 2.23 stops rendering.
-- The default Fluentd image is `ghcr.io/netcracker/qubership-fluentd:1.20.1-1` instead of the `main` tag. A
-  `fluentd_image` that names a registry is used as given, without `docker_registry`. See `docs/migration.md`.
-- The exporters run newer releases: node_exporter 1.13.1, cAdvisor 0.61.1, mongodb_exporter 0.55.0, and
-  elasticsearch_exporter 1.11.0. Renovate updates them.
-- The `opensearch_exporter` variables start with `opensearch_exporter_`. The `elasticsearch_exporter_*` names still
-  work, and `cadvisor_runtime_optionts` is now `cadvisor_flags`. See `docs/migration.md`.
 
 ### Deprecated
 
@@ -90,16 +120,6 @@ All notable changes to this project are documented in this file. The format foll
 - A changed Fluent Bit config file recreates the container, also when an earlier run failed before the restart.
   Fluent Bit no longer mounts the Docker socket and `/etc/docker/daemon.json`, which it did not read. A custom
   `docker_events` input needs `fluentbit_extra_volumes`, see `docs/migration.md`.
-- The Fluentd graylog output with `fluentd_tls_enabled` failed to connect without a client certificate, and with one it
-  skipped the check of the Graylog certificate: it passed `false` as a string, which Ruby reads as true.
-  `fluentd_tls_version`, which had no effect, is removed.
-- A run without changes no longer recreates Fluentd, and a changed config file now recreates it. It no longer creates
-  `/etc/docker/daemon.json` and `/var/run/fluentd/fluentd.pid` as directories on hosts that lack them.
-- cAdvisor collected no per-container metrics on Docker 29, which rejects the Docker API version of cAdvisor 0.49.2.
-- The listen port and metrics path settings of mongodb_exporter and the OpenSearch exporter, and
-  `cadvisor_telemetry_path`, had no effect. The exporters now use them.
-- Exporter downloads used fixed paths in `/tmp`, so a partial file from a failed run could be installed. Each run now
-  downloads into a new directory.
 
 - Container tasks failed with community.docker 4.x because `purge_networks` was removed. They now use
   `comparisons: {networks: strict}`.
@@ -143,7 +163,3 @@ All notable changes to this project are documented in this file. The format foll
   `raw_artifacts_registry`. They used to send them with every download. An inventory that downloads from a mirror on
   another origin with `raw_artifacts_registry_ca_cert_file` must now set `raw_artifacts_registry` to that mirror, or
   add the mirror CA to the trust store of the target hosts.
-- mongodb_exporter and the OpenSearch exporter read their passwords from `/etc/default/<service>`, which only root can
-  read. The passwords used to be on the command line in the systemd unit, which every user can read.
-- Exporter binaries belong to `root` instead of the exporters user. That user could replace the cAdvisor binary, which
-  runs as root.
