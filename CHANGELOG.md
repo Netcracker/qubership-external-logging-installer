@@ -1,5 +1,8 @@
 # Changelog
 
+<!-- Each version repeats the Keep a Changelog sections, so headings repeat under different versions only. -->
+<!-- markdownlint-configure-file { "MD024": { "siblings_only": true } } -->
+
 All notable changes to this project are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
