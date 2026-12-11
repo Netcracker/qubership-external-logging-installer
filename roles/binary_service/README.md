@@ -21,7 +21,7 @@ restarted, and removed the same way.
 The role:
 
 1. Downloads `binary_service_url` with [`artifact_fetch`](../artifact_fetch/README.md) and installs the binary as
-   `<binary_service_bin_dir>/<binary_service_name>`, owned by `root` and `binary_service_group` with mode `0750`.
+   `<binary_service_bin_dir>/<binary_service_name>`, owned by `root` with mode `0755`.
 2. Writes `/etc/systemd/system/<binary_service_name>.service`, and `binary_service_environment_file` with mode `0600`
    when `binary_service_environment` is not empty.
 3. Starts and enables the service. It restarts the service when the binary, the unit, or the environment file

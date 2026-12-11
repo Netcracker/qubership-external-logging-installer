@@ -18,8 +18,8 @@
       {{ {'url': binary_service_url,
           'dest': binary_service_bin_dir ~ '/' ~ binary_service_name,
           'owner': 'root',
-          'group': binary_service_group,
-          'mode': '0750'}
+          'group': 'root',
+          'mode': '0755'}
          | combine({'member': binary_service_member} if binary_service_member | length > 0 else {})
          | combine({'checksum': binary_service_checksum} if binary_service_checksum | length > 0 else {}) }}
 

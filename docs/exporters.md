@@ -39,8 +39,7 @@ exporters listen on all interfaces without authentication, so limit access to th
 Every role passes its exporter to the shared [`binary_service`](../roles/binary_service/README.md) role:
 
 1. `artifact_fetch` downloads the release archive or binary, and installs the binary in `<role>_host_bin_dir` only when
-   it changed. The binary belongs to `root` and the group of the service, with mode `0750`, so the service cannot
-   replace it.
+   it changed. The binary belongs to `root` with mode `0755`, so the service cannot replace it.
 2. The role writes `/etc/systemd/system/<service>.service`. Passwords go to `/etc/default/<service>`, which only root
    can read, not to the command line.
 3. The role starts and enables the service, and restarts it when the binary, the unit, or the environment file
@@ -101,13 +100,14 @@ A `cadvisor_download_url` archive must hold a file named `cadvisor`. The cAdviso
 | `haproxy_exporter_telemetry_path` | `/metrics` | |
 | `haproxy_exporter_scrape_uri` | `unix:/var/lib/haproxy/stats` | The stats socket, or the URL of the CSV stats page, such as `http://localhost:8404/stats;csv`. |
 | `haproxy_exporter_timeout` | `5s` | Timeout of a scrape of HAProxy. |
-| `haproxy_exporter_ssl_verify` | `false` | Check the certificate of an `https://` stats page. |
+| `haproxy_exporter_ssl_verify` | `true` | Check the certificate of an `https://` stats page against the system trust store. |
 | `haproxy_exporter_log_level` | `info` | |
 | `haproxy_exporter_flags` | `[]` | |
 
 The exporter account needs read and write access to the stats socket, for example through
-`stats socket /var/lib/haproxy/stats mode 660 group monitoring_exporters` in `haproxy.cfg`. The upstream project is
-archived, and HAProxy 2.0 and later can serve Prometheus metrics by itself.
+`stats socket /var/lib/haproxy/stats mode 660 group monitoring_exporters` in `haproxy.cfg`. The role rejects a scrape
+URI with a user or password, because the URI goes to the command line, which every local user can read. The upstream
+project is archived, and HAProxy 2.0 and later can serve Prometheus metrics by itself.
 
 ## mongodb_exporter
 

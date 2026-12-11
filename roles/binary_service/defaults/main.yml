@@ -14,8 +14,8 @@ binary_service_checksum: ""
 
 binary_service_bin_dir: /usr/local/bin
 
-# The account that runs the service. The binary is owned by root and readable by this group only, so the service
-# cannot replace its own binary.
+# The account that runs the service. The binary belongs to root with mode 0755, so any account can run it, such as
+# the one of a custom unit, and none but root can replace it.
 binary_service_user: root
 binary_service_group: root
 

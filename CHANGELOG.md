@@ -57,7 +57,8 @@ All notable changes to this project are documented in this file. The format foll
   are the bare version, such as `0.29.0`.
 - `playbooks/exporters.yml` installs node_exporter, cAdvisor, haproxy_exporter, mongodb_exporter, and the OpenSearch
   exporter on the `exporters` inventory group. See `docs/exporters.md`.
-- The `haproxy_exporter` role, ported from the monitoring installer, reads the HAProxy stats socket or stats page.
+- The `haproxy_exporter` role, ported from the monitoring installer, reads the HAProxy stats socket or stats page. It
+  checks the certificate of an `https://` stats page by default, and rejects a scrape URI with a user or password.
 - Every exporter role has `<role>_uninstall`, `<role>_keep_custom_config`, `<role>_version`, `<role>_download_url`,
   and `<role>_checksum`. The exporters install through the new `binary_service` role, which restarts a service only
   when its binary, unit, or environment file changed.

@@ -24,10 +24,11 @@ haproxy_exporter_telemetry_path: /metrics
 
 # The HAProxy stats page or socket: an http:// or https:// URL of the CSV stats, such as
 # http://localhost:8404/stats;csv, or unix:<path> of the stats socket. The exporter user needs access to the socket.
+# The URI goes to the command line, so the role rejects one with a user or password.
 haproxy_exporter_scrape_uri: unix:/var/lib/haproxy/stats
 haproxy_exporter_timeout: 5s
-# Check the certificate of an https:// scrape URI.
-haproxy_exporter_ssl_verify: false
+# Check the certificate of an https:// scrape URI against the system trust store.
+haproxy_exporter_ssl_verify: true
 haproxy_exporter_log_level: info
 
 # Extra command line flags, added after the ones the role sets.

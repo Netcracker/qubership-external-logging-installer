@@ -1,4 +1,18 @@
 ---
+# haproxy_exporter reads the scrape URI only from its command line, which every local user can see in the unit and in
+# the process list.
+- name: Check that the scrape URI holds no credentials
+  ansible.builtin.assert:
+    that:
+      - haproxy_exporter_scrape_uri is not search('^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*@')
+    fail_msg: >-
+      haproxy_exporter_scrape_uri holds a user or password, which every local user could read from the systemd unit
+      and the process list. Use the stats socket, such as unix:/var/lib/haproxy/stats, or a stats page without
+      authentication that listens on 127.0.0.1 only.
+    quiet: true
+  tags: [haproxy]
+  when: haproxy_exporter_install | bool
+
 - name: Install haproxy_exporter
   ansible.builtin.include_role:
     name: binary_service

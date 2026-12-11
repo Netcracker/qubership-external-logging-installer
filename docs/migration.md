@@ -111,8 +111,8 @@ running them on the Graylog hosts. The services, binaries, and ports keep their 
 exporter in place. The first run after the upgrade restarts every exporter, because the binary and the unit change:
 
 - Each exporter is a newer release. cAdvisor 0.49.2 collected no container metrics on Docker 29.
-- The binary belongs to `root` and the group of the service instead of the service account, so a service can no longer
-  replace its own binary. cAdvisor runs as `root`, so before, the exporters account could change what root ran.
+- The binary belongs to `root` with mode `0755` instead of the service account, so a service can no longer replace its
+  own binary. cAdvisor runs as `root`, so before, the exporters account could change what root ran.
 - mongodb_exporter and the OpenSearch exporter get their passwords from `/etc/default/<service>`, which only root can
   read, instead of from the command line in the unit, which every user can read. A password with `%`, `@`, or `:`
   works now.
@@ -254,6 +254,10 @@ The role runs haproxy_exporter 0.15.0 instead of 0.12.0. `haproxy_exporter_flags
 sets the listen address, telemetry path, scrape URI, timeout, and log level from their own variables. An inventory
 that sets `haproxy_exporter_flags` to the full list of the monitoring installer must remove those flags, or the
 exporter fails on a repeated flag.
+
+`haproxy_exporter_ssl_verify` defaults to `true` instead of `false`. An `https://` stats page with a certificate that
+the host does not trust needs its CA in the system trust store, or `haproxy_exporter_ssl_verify: false`. The role stops
+when `haproxy_exporter_scrape_uri` holds a user or password; use the stats socket instead.
 
 | Old name | New name | Used by |
 | --- | --- | --- |

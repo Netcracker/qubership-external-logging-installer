@@ -50,8 +50,8 @@
             that:
               - node_exporter_service.status.User == 'monitoring_exporters'
               - node_exporter_binary.stat.pw_name == 'root'
-              - node_exporter_binary.stat.gr_name == 'monitoring_exporters'
-              - node_exporter_binary.stat.mode == '0750'
+              - node_exporter_binary.stat.gr_name == 'root'
+              - node_exporter_binary.stat.mode == '0755'
             quiet: true
 
         - name: Read the cAdvisor unit
@@ -70,7 +70,7 @@
       when: side_effect.stat.exists
       block:
         - name: Read the services
-          ansible.builtin.service_facts:
+          ansible.builtin.service_facts: {}
 
         - name: Check that no exporter service runs
           ansible.builtin.assert:
