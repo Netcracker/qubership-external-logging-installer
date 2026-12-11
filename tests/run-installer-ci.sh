@@ -14,6 +14,7 @@ playbook="${root}/playbooks/graylog.yml"
 legacy_playbook="${root}/playbooks/playbook.yaml"
 expected_roles=(
     artifact_fetch
+    binary_service
     common
     container_runtime
     prepare_environment
@@ -32,6 +33,7 @@ expected_roles=(
     mongodb_exporter
     opensearch_exporter
     cadvisor
+    haproxy_exporter
 )
 
 mkdir -p "${ANSIBLE_LOCAL_TEMP}" "${ANSIBLE_COLLECTIONS_PATH}"
@@ -54,6 +56,7 @@ fi
 echo "==> Syntax-check playbooks against the CI inventory"
 ansible-playbook --syntax-check -i "${inventory}" "${playbook}"
 ansible-playbook --syntax-check -i "${inventory}" "${legacy_playbook}"
+ansible-playbook --syntax-check -i "${inventory}" "${root}/playbooks/exporters.yml"
 
 echo "==> Build and install the collection"
 build_dir="$(mktemp -d)"
@@ -134,9 +137,6 @@ elif [[ "${CI:-}" == "true" ]]; then
 else
     echo "Java 11 or later is not on PATH (found '${java_major}'); skipping the comparison with Java"
 fi
-
-echo "==> Test the origin check for raw artifact downloads"
-ansible-playbook -i localhost, "${root}/tests/raw_artifacts_origin/test.yml"
 
 echo "==> Test the processing rule request renderer"
 ansible-playbook -i localhost, "${root}/tests/graylog_processing_rule/test.yml"

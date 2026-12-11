@@ -1,0 +1,10 @@
+---
+opensearch_exporter_default_flags:
+  - --es.uri={{ opensearch_exporter_opensearch_url }}
+  - --web.listen-address=:{{ opensearch_exporter_listen_port }}
+  - --web.telemetry-path={{ opensearch_exporter_metrics_path }}
+# The exporter adds the credentials to the URL.
+opensearch_exporter_environment: >-
+  {{ {'ES_USERNAME': opensearch_exporter_username, 'ES_PASSWORD': opensearch_exporter_password}
+     if opensearch_exporter_username | string | length > 0 and opensearch_exporter_password | string | length > 0
+     else {} }}

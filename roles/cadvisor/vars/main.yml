@@ -1,0 +1,4 @@
+---
+cadvisor_default_flags:
+  - --port={{ cadvisor_listen_port }}
+  - --prometheus_endpoint={{ cadvisor_telemetry_path }}

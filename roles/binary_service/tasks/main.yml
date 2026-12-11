@@ -1,0 +1,6 @@
+---
+- name: Explain how to use the role
+  ansible.builtin.fail:
+    msg: >-
+      binary_service has no main entry point. Call it with include_role and tasks_from: install or uninstall. See the
+      role README.

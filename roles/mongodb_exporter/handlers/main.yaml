@@ -1,6 +1,0 @@
----
-- name: Restart MongoDB exporter
-  ansible.builtin.systemd:
-    daemon_reload: yes
-    name: mongodb_exporter
-    state: restarted

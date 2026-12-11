@@ -1,0 +1,63 @@
+---
+# cAdvisor needs a container to report on.
+- name: Run a container for cAdvisor
+  hosts: docker_hosts
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Install the container engine
+      ansible.builtin.include_role:
+        name: container_runtime
+
+    - name: Run a container that sleeps
+      ansible.builtin.include_role:
+        name: container_runtime
+        tasks_from: run_container
+      vars:
+        container_runtime_container:
+          name: molecule-sleep
+          image: docker.io/library/busybox:1.37
+          command: ["sleep", "infinity"]
+
+# haproxy_exporter reads the HTTP stats page on Ubuntu and the stats socket on Rocky.
+- name: Run HAProxy
+  hosts: exporters
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Install HAProxy
+      ansible.builtin.package:
+        name: haproxy
+        state: present
+
+    # The exporters user does not exist yet, so the socket is open to everyone, inside a test container only.
+    - name: Write the HAProxy config
+      ansible.builtin.copy:
+        dest: /etc/haproxy/haproxy.cfg
+        content: |
+          global
+              stats socket /var/lib/haproxy/stats mode 666 level user
+
+          defaults
+              mode http
+              timeout connect 5s
+              timeout client 30s
+              timeout server 30s
+
+          frontend stats
+              bind 127.0.0.1:8404
+              stats enable
+              stats uri /stats
+        mode: "0644"
+
+    - name: Create the socket directory
+      ansible.builtin.file:
+        path: /var/lib/haproxy
+        state: directory
+        mode: "0755"
+
+    - name: Start HAProxy
+      ansible.builtin.systemd_service:
+        name: haproxy
+        state: restarted
+        enabled: true

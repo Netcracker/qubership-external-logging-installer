@@ -1,0 +1,105 @@
+---
+- name: Verify
+  hosts: exporters
+  gather_facts: false
+  become: true
+  vars:
+    docker_host: "{{ 'docker_hosts' in group_names }}"
+    exporters:
+      - { name: node_exporter, port: "{{ node_exporter_listen_port | default(9100) }}", metric: node_cpu_seconds_total }
+      - { name: haproxy_exporter, port: 9101, metric: "haproxy_up 1" }
+    docker_exporters:
+      # cAdvisor reports the container that prepare.yml started, which a cAdvisor that cannot talk to Docker misses.
+      - { name: cadvisor, port: 8282, metric: 'name="molecule-sleep"' }
+    installed: "{{ exporters + (docker_exporters if docker_host else []) }}"
+  tasks:
+    - name: Find out whether side_effect.yml ran
+      ansible.builtin.stat:
+        path: /etc/molecule-side-effect
+      register: side_effect
+
+    - name: Check the running exporters
+      when: not side_effect.stat.exists
+      block:
+        - name: Check that each exporter serves its metrics
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ item.port }}/metrics"
+            return_content: true
+          register: metrics
+          until: metrics.status == 200 and item.metric in metrics.content
+          retries: 12
+          delay: 5
+          loop: "{{ installed }}"
+          loop_control:
+            label: "{{ item.name }}"
+
+        # Without a state, the module only reads the unit properties.
+        - name: Read the account of node_exporter
+          ansible.builtin.systemd_service:
+            name: node_exporter
+          register: node_exporter_service
+
+        - name: Read the node_exporter binary
+          ansible.builtin.stat:
+            path: /usr/local/bin/node_exporter
+          register: node_exporter_binary
+
+        # The service account can run the binary but not replace it.
+        - name: Check the account and the binary of node_exporter
+          ansible.builtin.assert:
+            that:
+              - node_exporter_service.status.User == 'monitoring_exporters'
+              - node_exporter_binary.stat.pw_name == 'root'
+              - node_exporter_binary.stat.gr_name == 'root'
+              - node_exporter_binary.stat.mode == '0755'
+            quiet: true
+
+        - name: Read the cAdvisor unit
+          ansible.builtin.slurp:
+            src: /etc/systemd/system/cadvisor.service
+          register: cadvisor_unit
+          when: docker_host
+
+        - name: Check that the unit has the flag from the old variable name
+          ansible.builtin.assert:
+            that: "'--docker_only=true' in cadvisor_unit.content | b64decode"
+            quiet: true
+          when: docker_host
+
+    - name: Check that the uninstall removed the exporters
+      when: side_effect.stat.exists
+      block:
+        - name: Read the services
+          ansible.builtin.service_facts: {}
+
+        - name: Check that no exporter service runs
+          ansible.builtin.assert:
+            that: ansible_facts.services[item.name ~ '.service'].state | default('stopped') != 'running'
+            quiet: true
+          loop: "{{ installed }}"
+          loop_control:
+            label: "{{ item.name }}"
+
+        - name: Look for the binaries
+          ansible.builtin.stat:
+            path: /usr/local/bin/{{ item.name }}
+          register: binaries
+          loop: "{{ installed }}"
+          loop_control:
+            label: "{{ item.name }}"
+
+        - name: Look for the units
+          ansible.builtin.stat:
+            path: /etc/systemd/system/{{ item.name }}.service
+          register: units
+          loop: "{{ installed }}"
+          loop_control:
+            label: "{{ item.name }}"
+
+        # side_effect.yml keeps the haproxy_exporter unit with haproxy_exporter_keep_custom_config.
+        - name: Check that only the kept unit is left
+          ansible.builtin.assert:
+            that:
+              - binaries.results | selectattr('stat.exists') | list | length == 0
+              - units.results | selectattr('stat.exists') | map(attribute='item.name') | list == ['haproxy_exporter']
+            quiet: true

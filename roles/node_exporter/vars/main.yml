@@ -1,0 +1,9 @@
+---
+node_exporter_default_flags:
+  - --path.procfs=/proc
+  - --path.sysfs=/sys
+  - --path.rootfs=/
+  - --collector.filesystem.mount-points-exclude={{ node_exporter_ignored_mount_points }}
+  - --web.listen-address=:{{ node_exporter_listen_port }}
+  - --web.telemetry-path={{ node_exporter_telemetry_path }}
+  - --collector.systemd

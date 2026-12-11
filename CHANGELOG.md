@@ -55,6 +55,13 @@ All notable changes to this project are documented in this file. The format foll
   inventory groups. vmauth routes inserts and queries to the nodes. See `docs/victorialogs.md`.
 - Each GitHub release has the collection archive, `qubership-observability-<version>.tar.gz`, attached. Release tags
   are the bare version, such as `0.29.0`.
+- `playbooks/exporters.yml` installs node_exporter, cAdvisor, haproxy_exporter, mongodb_exporter, and the OpenSearch
+  exporter on the `exporters` inventory group. See `docs/exporters.md`.
+- The `haproxy_exporter` role, ported from the monitoring installer, reads the HAProxy stats socket or stats page. It
+  checks the certificate of an `https://` stats page by default, and rejects a scrape URI with a user or password.
+- Every exporter role has `<role>_uninstall`, `<role>_keep_custom_config`, `<role>_version`, `<role>_download_url`,
+  and `<role>_checksum`. The exporters install through the new `binary_service` role, which restarts a service only
+  when its binary, unit, or environment file changed.
 
 ### Changed
 
@@ -66,6 +73,10 @@ All notable changes to this project are documented in this file. The format foll
   nested in strings, which ansible-core 2.23 stops rendering.
 - The default Fluentd image is `ghcr.io/netcracker/qubership-fluentd:1.20.1-1` instead of the `main` tag. A
   `fluentd_image` that names a registry is used as given, without `docker_registry`. See `docs/migration.md`.
+- The exporters run newer releases: node_exporter 1.13.1, cAdvisor 0.61.1, mongodb_exporter 0.55.0, and
+  elasticsearch_exporter 1.11.0. Renovate updates them.
+- The `opensearch_exporter` variables start with `opensearch_exporter_`. The `elasticsearch_exporter_*` names still
+  work, and `cadvisor_runtime_optionts` is now `cadvisor_flags`. See `docs/migration.md`.
 
 ### Deprecated
 
@@ -84,6 +95,11 @@ All notable changes to this project are documented in this file. The format foll
   `fluentd_tls_version`, which had no effect, is removed.
 - A run without changes no longer recreates Fluentd, and a changed config file now recreates it. It no longer creates
   `/etc/docker/daemon.json` and `/var/run/fluentd/fluentd.pid` as directories on hosts that lack them.
+- cAdvisor collected no per-container metrics on Docker 29, which rejects the Docker API version of cAdvisor 0.49.2.
+- The listen port and metrics path settings of mongodb_exporter and the OpenSearch exporter, and
+  `cadvisor_telemetry_path`, had no effect. The exporters now use them.
+- Exporter downloads used fixed paths in `/tmp`, so a partial file from a failed run could be installed. Each run now
+  downloads into a new directory.
 
 - Container tasks failed with community.docker 4.x because `purge_networks` was removed. They now use
   `comparisons: {networks: strict}`.
@@ -127,3 +143,7 @@ All notable changes to this project are documented in this file. The format foll
   `raw_artifacts_registry`. They used to send them with every download. An inventory that downloads from a mirror on
   another origin with `raw_artifacts_registry_ca_cert_file` must now set `raw_artifacts_registry` to that mirror, or
   add the mirror CA to the trust store of the target hosts.
+- mongodb_exporter and the OpenSearch exporter read their passwords from `/etc/default/<service>`, which only root can
+  read. The passwords used to be on the command line in the systemd unit, which every user can read.
+- Exporter binaries belong to `root` instead of the exporters user. That user could replace the cAdvisor binary, which
+  runs as root.

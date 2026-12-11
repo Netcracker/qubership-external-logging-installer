@@ -166,8 +166,9 @@ Each stage ends with a tagged release and updated docs.
       two were stage 3 items.
 - [x] Release workflow: build the collection tarball on release and attach it to the GitHub release. Tags are the
       bare version from `galaxy.yml`, and release-drafter writes the notes.
-- [ ] Renovate rules for GitHub release URLs in exporter defaults. The version appears twice in each URL, so a plain
-      regular expression manager would break the filename.
+- [x] Renovate rules for GitHub release URLs in exporter defaults. The version appears twice in each URL, so a plain
+      regular expression manager would break the filename. Done in stage 4: each role builds its URL from a
+      `<role>_version` that a `# renovate:` comment marks.
 - [ ] Idempotence in Molecule. Container tasks use `recreate: true`, so a second run always reports changes. Stage 2
       replaces this with restarts on config change in `container_runtime`.
 - [ ] Rocky 9 platform for the scenario, and shared Molecule config once a second scenario exists.
@@ -192,7 +193,7 @@ Each stage ends with a tagged release and updated docs.
   - an empty `docker_registry` yields `/image`, because the check compares it with `0`;
   - with `validate_certs` and credentials both set, no pull task runs;
   - `raw_artifacts_registry_ca_cert_file: ~` counts as defined;
-  - downloads reuse fixed `/tmp` paths.
+  - downloads reuse fixed `/tmp` paths. The exporters no longer do since stage 4; `common` still does for certificates.
 - [ ] Raise the `galaxy.yml` dependency floors to the versions the code needs, and add containers.podman.
 - [ ] Update `tests/run-installer-ci.sh`, which lists `common` and `prepare_environment` by name.
 - [ ] When the Graylog roles move to the shared roles, keep copying the registry and artifact CA files from
@@ -226,14 +227,15 @@ Each stage ends with a tagged release and updated docs.
       which is rendered as a file path. Add uninstall from M.
 - [x] `fluentd`: base on Q. Make the match tag a variable. Add uninstall from M. Done with the same outputs as
       `fluentbit`: `graylog`, `victorialogs`, and `custom`, chosen with `fluentd_output`.
-- [ ] Exporters: one install flow over `artifact_fetch` with `*_install`, `*_uninstall`, and `*_keep_custom_config`.
-- [ ] `cadvisor`: accept a binary or a tarball. Rename `cadvisor_runtime_optionts` and keep the old name as an alias.
+- [x] Exporters: one install flow over `artifact_fetch` with `*_install`, `*_uninstall`, and `*_keep_custom_config`.
+      Done as the `binary_service` role.
+- [x] `cadvisor`: accept a binary or a tarball. Rename `cadvisor_runtime_optionts` and keep the old name as an alias.
       Update from v0.49.2: it uses Docker API 1.41, which Docker 29 rejects, so it collects no per-container metrics.
-- [ ] Port `haproxy_exporter` from M. Fix `raw_artifacts_registry_ca_cert_fil`. `keepalived_exporter` stays in M:
+- [x] Port `haproxy_exporter` from M. Fix `raw_artifacts_registry_ca_cert_fil`. `keepalived_exporter` stays in M:
       keepalived leaves the collection, so the collection ships no exporter for it.
-- [ ] Add `playbooks/log_agents.yml` (done, with Fluent Bit and Fluentd) and `playbooks/exporters.yml`.
-- [ ] Add Molecule scenarios that verify Fluent Bit on port 2020 and Fluentd on port 24220 (done: `log_agents`), and
-      each exporter's `/metrics`.
+- [x] Add `playbooks/log_agents.yml` with Fluent Bit and Fluentd, and `playbooks/exporters.yml`.
+- [x] Add Molecule scenarios that verify Fluent Bit on port 2020 and Fluentd on port 24220 (`log_agents`), and
+      each exporter's `/metrics` (`exporters`, and `graylog_stack` for mongodb_exporter and the OpenSearch exporter).
 
 ### Stage 5: VictoriaLogs single node
 

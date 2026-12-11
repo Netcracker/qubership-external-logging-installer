@@ -1,0 +1,48 @@
+---
+# haproxy_exporter reads the scrape URI only from its command line, which every local user can see in the unit and in
+# the process list.
+- name: Check that the scrape URI holds no credentials
+  ansible.builtin.assert:
+    that:
+      - haproxy_exporter_scrape_uri is not search('^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*@')
+    fail_msg: >-
+      haproxy_exporter_scrape_uri holds a user or password, which every local user could read from the systemd unit
+      and the process list. Use the stats socket, such as unix:/var/lib/haproxy/stats, or a stats page without
+      authentication that listens on 127.0.0.1 only.
+    quiet: true
+  tags: [haproxy]
+  when: haproxy_exporter_install | bool
+
+- name: Install haproxy_exporter
+  ansible.builtin.include_role:
+    name: binary_service
+    tasks_from: install
+    apply:
+      tags: [haproxy]
+  vars:
+    binary_service_name: haproxy_exporter
+    binary_service_description: Prometheus HAProxy Exporter
+    binary_service_url: "{{ haproxy_exporter_download_url }}"
+    binary_service_checksum: "{{ haproxy_exporter_checksum }}"
+    binary_service_bin_dir: "{{ haproxy_exporter_host_bin_dir }}"
+    binary_service_user: "{{ haproxy_exporter_system_user }}"
+    binary_service_group: "{{ haproxy_exporter_system_group }}"
+    binary_service_args: "{{ haproxy_exporter_default_flags + haproxy_exporter_flags }}"
+    binary_service_keep_custom_config: "{{ haproxy_exporter_keep_custom_config }}"
+  tags: [haproxy]
+  when: haproxy_exporter_install | bool
+
+- name: Remove haproxy_exporter
+  ansible.builtin.include_role:
+    name: binary_service
+    tasks_from: uninstall
+    apply:
+      tags: [haproxy]
+  vars:
+    binary_service_name: haproxy_exporter
+    binary_service_bin_dir: "{{ haproxy_exporter_host_bin_dir }}"
+    binary_service_keep_custom_config: "{{ haproxy_exporter_keep_custom_config }}"
+  tags: [haproxy]
+  when:
+    - not haproxy_exporter_install | bool
+    - haproxy_exporter_uninstall | bool

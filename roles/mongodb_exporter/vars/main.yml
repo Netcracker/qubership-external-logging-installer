@@ -1,0 +1,9 @@
+---
+mongodb_exporter_default_flags:
+  - --mongodb.uri={{ mongodb_exporter_mongodb_uri }}
+  - --web.listen-address=:{{ mongodb_exporter_listen_port }}
+  - --web.telemetry-path={{ mongodb_exporter_metrics_path }}
+# The exporter adds the credentials to the URI that has none.
+mongodb_exporter_environment: >-
+  {{ {'MONGODB_USER': mongodb_exporter_username, 'MONGODB_PASSWORD': mongodb_exporter_password}
+     if mongodb_exporter_username | string | length > 0 and mongodb_exporter_password | string | length > 0 else {} }}

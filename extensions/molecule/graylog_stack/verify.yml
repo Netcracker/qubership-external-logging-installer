@@ -27,9 +27,38 @@
         - { name: node_exporter, port: 9100, metric: node_cpu_seconds_total }
         - { name: cadvisor, port: 8282, metric: container_cpu_usage_seconds_total }
         - { name: mongodb_exporter, port: "{{ mongodb_exporter_listen_port | default(9216) }}", metric: mongodb_up }
-        - { name: opensearch_exporter, port: "{{ elasticsearch_exporter_listen_port | default(9114) }}", metric: elasticsearch_cluster_health_status }
+        - { name: opensearch_exporter, port: "{{ opensearch_exporter_listen_port | default(9114) }}", metric: elasticsearch_cluster_health_status }
       loop_control:
         label: "{{ item.name }}"
+
+    # mongodb_up is 0 when the exporter cannot log in, so this checks the credentials in the environment file.
+    - name: Check that mongodb_exporter logs in to MongoDB
+      ansible.builtin.uri:
+        url: "http://localhost:{{ mongodb_exporter_listen_port | default(9216) }}/metrics"
+        return_content: true
+      register: mongodb_metrics
+      until: mongodb_metrics.content is search('(?m)^mongodb_up({[^}]*})? 1$')
+      retries: 12
+      delay: 5
+
+    - name: Read the environment file of mongodb_exporter
+      ansible.builtin.stat:
+        path: /etc/default/mongodb_exporter
+      register: mongodb_exporter_env
+
+    - name: Read the mongodb_exporter unit
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/mongodb_exporter.service
+      register: mongodb_exporter_unit
+
+    # The password stays out of the unit, which every user can read.
+    - name: Check where the MongoDB password is
+      ansible.builtin.assert:
+        that:
+          - mongodb_exporter_env.stat.mode == '0600'
+          - "'MONGODB_PASSWORD' not in mongodb_exporter_unit.content | b64decode"
+          - "'@127.0.0.1' not in mongodb_exporter_unit.content | b64decode"
+        quiet: true
 
     - name: Check that every stack container is running
       community.docker.docker_container_info:

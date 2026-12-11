@@ -267,8 +267,8 @@ and are checked against the trust store of the target host. The check covers the
 registry redirects the download, the redirected request keeps the same credentials and TLS settings.
 
 To download the exporters from a mirror, set `raw_artifacts_registry` to the mirror, such as
-`https://nexus.test.org/raw`, and each binary or tarball parameter to a path under it, or to a full URL on the same
-origin. A mirror on another origin needs its CA in the trust store of the target hosts.
+`https://nexus.test.org/raw`, and each `*_download_url` to a path under it, or to a full URL on the same origin. A
+mirror on another origin needs its CA in the trust store of the target hosts.
 
 Examples:
 
@@ -761,7 +761,7 @@ All parameters described below should be specified under a section `vars` as the
 ```yaml
 all:
   vars:
-    exporters_system_user: true
+    exporters_system_user: monitoring_exporters
     ...
 ```
 
@@ -820,176 +820,57 @@ all:
 
 ### MongoDB Exporter
 
-All parameters described below should be specified under a section `vars` as the following:
+mongodb_exporter is off by default. It logs in to the MongoDB of the stack with `mongodb_root_username` and
+`mongodb_root_password`, which it reads from an environment file that only root can read.
+[The exporters guide](exporters.md#mongodb_exporter) lists every setting.
 
 ```yaml
 all:
   vars:
     mongodb_exporter_install: true
-    ...
-```
-
-<!-- markdownlint-disable line-length -->
-| Parameter                         | Type    | Mandatory | Default value                                                                                                      | Description                                           |
-| --------------------------------- | ------- | --------- | ---------------------------------------------------------------------                                              | ----------------------------------------------------- |
-| `mongodb_exporter_install`        | boolean | no        | `false`                                                                                                            | Enable/disable MongoDB exporter installation          |
-| `mongodb_exporter_tarball`        | string  | no        | `https://github.com/percona/mongodb_exporter/releases/download/v0.43.1/mongodb_exporter-0.43.1.linux-amd64.tar.gz` | Archive name with MongoDB exporter bin file           |
-| `mongodb_exporter_custom_tarball` | string  | no        | `-`                                                                                                                | Custom path to `tar.gz` archive with MongoDB exporter |
-| `mongodb_exporter_host_bin_dir`   | string  | no        | `/usr/local/bin`                                                                                                   | Directory for store bin file and starting service     |
-| `mongodb_exporter_listen_port`    | integer | no        | `9216`                                                                                                             | Port to listen calls of metrics scraping              |
-| `mongodb_exporter_metrics_path`   | string  | no        | `/metrics`                                                                                                         | Path under which to expose metrics                    |
-| `mongodb_exporter_flags`          | list    | no        | `["--collect-all","--compatible-mode"]`                                                                            | List of command line parameters for MongoDB exporter  |
-<!-- markdownlint-enable line-length -->
-
-Examples:
-
-**Note:** It's just an example of a parameter's format, not a recommended parameter.
-
-```yaml
-all:
-  vars:
-    mongodb_exporter_install: true
-    mongodb_exporter_tarball: https://github.com/percona/mongodb_exporter/releases/download/v0.43.1/mongodb_exporter-0.43.1.linux-amd64.tar.gz
-    mongodb_exporter_custom_tarball: nexus.test.org/raw/percona/mongodb_exporter/v0.43.1/mongodb_exporter-0.43.1.linux-amd64.tar.gz
-    mongodb_exporter_host_bin_dir: /usr/local/bin
     mongodb_exporter_listen_port: 9216
-    mongodb_exporter_metrics_path: /metrics
-    mongodb_exporter_flags: ["--collect-all","--compatible-mode"]
 ```
 
 [Back to TOC](#table-of-content)
 
 ### OpenSearch Exporter
 
-All parameters described below should be specified under a section `vars` as the following:
+The OpenSearch exporter, elasticsearch_exporter, is off by default. It logs in to OpenSearch with
+`opensearch_admin_username` and `opensearch_admin_password`. [The exporters guide](exporters.md#opensearch-exporter)
+lists every setting; the `elasticsearch_exporter_*` names still work, see [the migration guide](migration.md).
 
 ```yaml
 all:
   vars:
-    elasticsearch_exporter_install: true
-    ...
-```
-
-<!-- markdownlint-disable line-length -->
-| Parameter                               | Type    | Mandatory | Default value                                                                                                                             | Description                                                 |
-| --------------------------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------------                                      | ----------------------------------------------------------- |
-| `elasticsearch_exporter_install`        | boolean | no        | `false`                                                                                                                                   | Enable/disable Elasticsearch exporter installation          |
-| `elasticsearch_exporter_tarball`        | string  | no        | `https://github.com/prometheus-community/elasticsearch_exporter/releases/download/v1.8.0/elasticsearch_exporter-1.8.0.linux-amd64.tar.gz` | Archive name with Elasticsearch exporter bin file           |
-| `elasticsearch_exporter_custom_tarball` | string  | no        | `-`                                                                                                                                       | Custom path to `tar.gz` archive with Elasticsearch exporter |
-| `elasticsearch_exporter_host_bin_dir`   | string  | no        | `/usr/local/bin`                                                                                                                          | Directory for store bin file and starting service           |
-| `elasticsearch_exporter_listen_port`    | integer | no        | `9114`                                                                                                                                    | Port to listen calls of metrics scraping                    |
-| `elasticsearch_exporter_metrics_path`   | string  | no        | `/metrics`                                                                                                                                | Path under which to expose metrics                          |
-| `elasticsearch_exporter_schema`         | string  | no        | `http`                                                                                                                                    | URL schema for OpenSearch/Elasticsearch requests            |
-| `elasticsearch_exporter_url`            | string  | no        | `localhost:9200`                                                                                                                          | OpenSearch/Elasticsearch address                            |
-| `elasticsearch_exporter_flags`          | list    | no        | `["--es.indices"]`                                                                                                                        | List of command line parameters for Elasticsearch exporter  |
-<!-- markdownlint-enable line-length -->
-
-Examples:
-
-**Note:** It's just an example of a parameter's format, not a recommended parameter.
-
-```yaml
-all:
-  vars:
-    elasticsearch_exporter_install: true
-    elasticsearch_exporter_tarball: https://github.com/prometheus-community/elasticsearch_exporter/releases/download/v1.8.0/elasticsearch_exporter-1.8.0.linux-amd64.tar.gz
-    elasticsearch_exporter_custom_tarball: nexus.test.org/raw/prometheus-community/elasticsearch_exporter/v1.8.0/elasticsearch_exporter-1.8.0.linux-amd64.tar.gz
-    elasticsearch_exporter_host_bin_dir: /usr/local/bin
-    elasticsearch_exporter_listen_port: 9114
-    elasticsearch_exporter_metrics_path: /metrics
-    elasticsearch_exporter_schema: http
-    elasticsearch_exporter_url: localhost:9200
-    elasticsearch_exporter_flags:
-      - "--es.indices"
+    opensearch_exporter_install: true
+    opensearch_exporter_listen_port: 9114
 ```
 
 [Back to TOC](#table-of-content)
 
 ### Node Exporter
 
-All parameters described below should be specified under a section `vars` as the following:
-
-```yaml
-all:
-  vars:
-    node_exporter_install: true
-    ...
-```
-
-<!-- markdownlint-disable line-length -->
-| Parameter                            | Type    | Mandatory | Default value                                                                                                                                                 | Description                                                           |
-| ------------------------------------ | ------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `node_exporter_install`              | boolean | no        | `false`                                                                                                                                                       | Allow you to enable node-exporter installation                        |
-| `node_exporter_listen_port`          | integer | no        | `9100`                                                                                                                                                        | Port to listen on for web interface and telemetry                     |
-| `node_exporter_telemetry_path`       | string  | no        | `/metrics`                                                                                                                                                    | Path under which to expose metrics                                    |
-| `node_exporter_host_bin_dir`         | string  | no        | `/usr/local/bin`                                                                                                                                              | Default directory for store bin file and starting service             |
-| `node_exporter_tarball`              | string  | no        | `https://github.com/prometheus/node_exporter/releases/download/v1.8.2/node_exporter-1.8.2.linux-amd64.tar.gz`                                                 | Archive name with node-exporter bin file                              |
-| `node_exporter_custom_tarball`       | string  | no        | `-`                                                                                                                                                           | Custom path to `tar.gz` archive with node-exporter                    |
-| `node_exporter_ignored_mount_points` | string  | no        | `^/(sys\|proc\|dev\|host\|etc\|rootfs/var/lib/docker/containers\|rootfs/var/lib/docker/overlay2\|rootfs/run/docker/netns\|rootfs/var/lib/docker/aufs)($$\|/)` | Regular expression with path what will be skipped for collect metrics |
-| `node_exporter_flags`                | list    | no        | `[]`                                                                                                                                                          | List of command line parameters for node-exporter                     |
-<!-- markdownlint-enable line-length -->
-
-Examples:
-
-**Note:** It's just an example of a parameter's format, not a recommended parameter.
+node_exporter is off by default. [The exporters guide](exporters.md#node_exporter) lists every setting.
 
 ```yaml
 all:
   vars:
     node_exporter_install: true
     node_exporter_listen_port: 9100
-    node_exporter_telemetry_path: /metrics
-    node_exporter_host_bin_dir: /usr/local/bin
-    node_exporter_tarball: https://github.com/prometheus/node_exporter/releases/download/v1.8.2/node_exporter-1.8.2.linux-amd64.tar.gz
-    node_exporter_custom_tarball: nexus.test.org/raw/prometheus/node_exporter/v1.8.2/node_exporter-1.8.2.linux-amd64.tar.gz
-    node_exporter_ignored_mount_points: ^/(sys\|proc\|dev\|host\|etc\|rootfs/var/lib/docker/containers\|rootfs/var/lib/docker/overlay2\|rootfs/run/docker/netns\|rootfs/var/lib/docker/aufs)($$\|/)
-    node_exporter_flags: []
 ```
 
 [Back to TOC](#table-of-content)
 
 ### cAdvisor Exporter
 
-All parameters described below should be specified under a section `vars` as the following:
+cAdvisor is off by default. It runs as `root` and reports the containers of the stack.
+[The exporters guide](exporters.md#cadvisor) lists every setting.
 
 ```yaml
 all:
   vars:
     cadvisor_install: true
-    ...
-```
-
-<!-- markdownlint-disable line-length -->
-| Parameter                     | Type    | Mandatory | Default value                                                                               | Description                                                   |
-| ----------------------------  | ------- | --------- | ------------------------------------------------------------------------------------        | ------------------------------------------------------------- |
-| `cadvisor_install`            | boolean | no        | `false`                                                                                     | Enable cAdvisor installation                                  |
-| `cadvisor_uninstall`          | boolean | no        | `false`                                                                                     | Remove cAdvisor when `cadvisor_install` is `false`            |
-| `cadvisor_binary`             | string  | no        | `https://github.com/google/cadvisor/releases/download/v0.49.2/cadvisor-v0.49.2-linux-amd64` | cAdvisor binary URL or path under `raw_artifacts_registry`    |
-| `cadvisor_custom_binary`      | string  | no        | `-`                                                                                         | Custom cAdvisor binary URL                                    |
-| `cadvisor_host_bin_dir`       | string  | no        | `/usr/local/bin`                                                                            | Directory for storing the cAdvisor binary                     |
-| `cadvisor_telemetry_path`     | string  | no        | `/metrics`                                                                                  | Path under which to expose metrics                            |
-| `cadvisor_keep_custom_config` | boolean | no        | `false`                                                                                     | Keep the existing systemd service configuration               |
-| `cadvisor_listen_port`        | integer | no        | `8282`                                                                                      | Port to listen on for cAdvisor metrics                        |
-| `cadvisor_runtime_optionts`   | list    | no        | `[]`                                                                                        | Additional cAdvisor runtime options                           |
-| `cadvisor_system_user`        | string  | no        | `{{ cadvisor_system_group }}`                                                               | System user for the cAdvisor service                          |
-| `cadvisor_system_group`       | string  | no        | `root`                                                                                      | System group for the cAdvisor service                         |
-<!-- markdownlint-enable line-length -->
-
-Examples:
-
-**Note:** It's just an example of a parameter's format, not a recommended parameter.
-
-```yaml
-all:
-  vars:
-    cadvisor_install: true
-    cadvisor_binary: https://github.com/google/cadvisor/releases/download/v0.49.2/cadvisor-v0.49.2-linux-amd64
-    cadvisor_custom_binary: nexus.test.org/raw/google/cadvisor/v0.49.2/cadvisor-v0.49.2-linux-amd64
-    cadvisor_host_bin_dir: /usr/local/bin
-    cadvisor_telemetry_path: /metrics
     cadvisor_listen_port: 8282
-    cadvisor_runtime_optionts: []
-    cadvisor_system_group: root
 ```
 
 [Back to TOC](#table-of-content)

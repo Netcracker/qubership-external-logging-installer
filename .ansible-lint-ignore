@@ -1,8 +1,4 @@
 # This file contains ignores rule violations for ansible-lint
-roles/cadvisor/tasks/deploy_cadvisor_systemd_service.yaml risky-file-permissions
-roles/cadvisor/tasks/deploy_cadvisor_systemd_service.yaml var-naming[no-role-prefix]
-roles/cadvisor/tasks/main.yaml name[missing]
-roles/cadvisor/tasks/uninstall_cadvisor_systemd_service.yaml var-naming[no-role-prefix]
 roles/common/defaults/main.yaml var-naming[no-role-prefix]
 roles/common/tasks/certificates_custom.yaml risky-file-permissions
 roles/common/tasks/certificates_custom.yaml var-naming[no-role-prefix]
@@ -71,10 +67,6 @@ roles/mongodb/tasks/deploy_mongodb.yaml ignore-errors
 roles/mongodb/tasks/deploy_mongodb.yaml no-changed-when
 roles/mongodb/tasks/deploy_mongodb.yaml var-naming[no-role-prefix]
 roles/mongodb/tasks/main.yml name[missing]
-roles/mongodb_exporter/defaults/main.yaml var-naming[no-role-prefix]
-roles/mongodb_exporter/tasks/deploy_mongodb_exporter.yaml risky-file-permissions
-roles/mongodb_exporter/tasks/deploy_mongodb_exporter.yaml var-naming[no-role-prefix]
-roles/mongodb_exporter/tasks/main.yaml name[missing]
 roles/nginx/defaults/main.yml var-naming[no-role-prefix]
 roles/nginx/tasks/main.yml name[missing]
 roles/nginx/tasks/manage_certificates.yml risky-file-permissions
@@ -84,19 +76,11 @@ roles/nginx/tasks/post_deploy.yml var-naming[no-role-prefix]
 roles/nginx/tasks/prepare_env.yml risky-file-permissions
 roles/nginx/tasks/run_nginx.yml no-changed-when
 roles/nginx/tasks/run_nginx.yml var-naming[no-role-prefix]
-roles/node_exporter/defaults/main.yaml var-naming[no-role-prefix]
-roles/node_exporter/tasks/deploy_node_exporter_systemd_service.yaml risky-file-permissions
-roles/node_exporter/tasks/deploy_node_exporter_systemd_service.yaml var-naming[no-role-prefix]
-roles/node_exporter/tasks/main.yaml name[missing]
 roles/opensearch/defaults/main.yml var-naming[no-role-prefix]
 roles/opensearch/tasks/deploy_opensearch.yaml no-changed-when
 roles/opensearch/tasks/deploy_opensearch.yaml var-naming[no-role-prefix]
 roles/opensearch/tasks/main.yaml name[missing]
 roles/opensearch/tasks/prepare_env.yaml no-changed-when
-roles/opensearch_exporter/defaults/main.yaml var-naming[no-role-prefix]
-roles/opensearch_exporter/tasks/deploy_elasticsearch_exporter.yaml risky-file-permissions
-roles/opensearch_exporter/tasks/deploy_elasticsearch_exporter.yaml var-naming[no-role-prefix]
-roles/opensearch_exporter/tasks/main.yaml name[missing]
 roles/prepare_environment/defaults/main.yml var-naming[no-role-prefix]
 roles/prepare_environment/tasks/check_prerequisites.yml command-instead-of-shell
 roles/prepare_environment/tasks/check_prerequisites.yml ignore-errors

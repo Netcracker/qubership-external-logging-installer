@@ -1,0 +1,40 @@
+---
+# Install mongodb_exporter as a systemd service. With false, the role leaves the host alone unless
+# mongodb_exporter_uninstall is true.
+mongodb_exporter_install: false
+# Remove mongodb_exporter when mongodb_exporter_install is false.
+mongodb_exporter_uninstall: false
+# Keep the systemd unit and environment file on the host as they are: install does not write them, and uninstall does
+# not remove them.
+mongodb_exporter_keep_custom_config: false
+
+# renovate: datasource=github-releases depName=percona/mongodb_exporter
+mongodb_exporter_version: 0.55.0
+# A full http:// or https:// URL, or a path under observability_artifacts_url, of the release archive or the binary.
+mongodb_exporter_download_url: >-
+  {{ mongodb_exporter_custom_tarball | default(mongodb_exporter_tarball | default(
+       'https://github.com/percona/mongodb_exporter/releases/download/v' ~ mongodb_exporter_version
+       ~ '/mongodb_exporter-' ~ mongodb_exporter_version ~ '.linux-amd64.tar.gz', true), true) }}
+# Checksum of the download, such as sha256:<hex>. Empty skips the check.
+mongodb_exporter_checksum: ""
+
+mongodb_exporter_host_bin_dir: /usr/local/bin
+
+mongodb_exporter_listen_port: 9216
+mongodb_exporter_metrics_path: /metrics
+
+# The MongoDB server, without credentials.
+mongodb_exporter_mongodb_uri: mongodb://127.0.0.1:27017/
+# The account that the exporter logs in with. The defaults are the root account of the Graylog stack. The role passes
+# them in an environment file that only root can read, not on the command line.
+mongodb_exporter_username: "{{ mongodb_root_username | default('') }}"
+mongodb_exporter_password: "{{ mongodb_root_password | default('') }}"
+
+# Extra command line flags, added after the ones the role sets.
+mongodb_exporter_flags: ["--collect-all", "--compatible-mode"]
+
+# The account that runs mongodb_exporter: the exporters user that host_prepare or common creates.
+mongodb_exporter_system_user: >-
+  {{ host_prepare_exporters_user | default(exporters_system_user | default('monitoring_exporters')) }}
+mongodb_exporter_system_group: >-
+  {{ host_prepare_exporters_group | default(exporters_system_group | default(mongodb_exporter_system_user)) }}

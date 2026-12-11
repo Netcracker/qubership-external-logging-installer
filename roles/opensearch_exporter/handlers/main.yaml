@@ -1,6 +1,0 @@
----
-- name: Restart Elasticsearch exporter
-  ansible.builtin.systemd:
-    daemon_reload: yes
-    name: elasticsearch_exporter
-    state: restarted
