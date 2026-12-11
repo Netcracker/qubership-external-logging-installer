@@ -4,10 +4,11 @@
    the other targets get the record when the buffer of this one is full. #}
 {% set password = target.password if 'password' in target else fluentd_victorialogs_password | default('') %}
 {# The buffer is named after the target, not its place in the list, so a reordered list keeps each queue with its
-   receiver. The user is part of the name: vmauth can route two users on one listener to different backends. The hash
-   keeps names apart that differ only in characters the readable part replaces. #}
+   receiver. A target that sends credentials also has its user in the name: vmauth can route two users on one listener
+   to different backends. The hash keeps names apart that differ only in characters the readable part replaces. #}
 {% set user = target.user | default(fluentd_victorialogs_user) %}
-{% set route = target.host ~ ':' ~ target.port | default(8427) ~ ':' ~ user %}
+{% set route = target.host ~ ':' ~ target.port | default(8427)
+               ~ ((':' ~ user) if password | default('', true) | length > 0 else '') %}
 {% set name = route | regex_replace('[^A-Za-z0-9.-]', '_') ~ '_' ~ (route | hash('sha1'))[:8] %}
 <store ignore_error>
   @type http

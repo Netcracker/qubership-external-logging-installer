@@ -44,12 +44,12 @@ container logs to `/var/lib/docker/containers`.
 | `fluentd_keep_custom_config` | `false` | Write no config files and keep the files in `fluentd_config_dir` as they are. A changed file still recreates the container. |
 | `fluentd_image` | `ghcr.io/netcracker/qubership-fluentd:1.20.1-1` | Image reference. The old `docker_registry` prefixes the default image as a whole and a reference that names no registry. |
 | `fluentd_container_name` | `fluentd` | Container name. `graylog_fluentd_1` in the Graylog stack. |
-| `fluentd_network_mode` | `observability_container_network_mode`, then `vlsingle_network_mode`, or `bridge` | `bridge` or `host`. The Graylog stack stays in `bridge` unless you set `fluentd_network_mode`: Fluentd reaches Graylog by container name on the `logging` network. |
+| `fluentd_network_mode` | `observability_container_network_mode`, then `vlsingle_network_mode`, or `bridge` | `bridge` or `host`. The Graylog stack stays in `bridge` unless you set `fluentd_network_mode`: Fluentd reaches Graylog by container name on the `logging` network. In host mode, set `fluentd_graylog_host` to an address of the host where Graylog publishes its GELF port. |
 | `fluentd_network` | empty | Network to join in bridge mode, with the alias `fluentd`. Empty joins the default bridge network. `logging` in the Graylog stack. |
 | `fluentd_publish_ports` | `true` | Bridge mode only: publish the forward and monitor ports. In host mode, limit them with `fluentd_listen_address`. |
 | `fluentd_listen_address` | `0.0.0.0` | Host address of the forward and monitor inputs when published, and in host mode. |
-| `fluentd_forward_port` | `24224` | Port of the forward input, for applications that send with the Fluentd forward protocol. |
-| `fluentd_monitor_port` | `24220` | Port of the `monitor_agent` input, which serves `/api/plugins.json`. |
+| `fluentd_forward_port` | `24224` | Port of the forward input, for applications that send with the Fluentd forward protocol. In bridge mode it is the published host port; inside the container network, the input listens on `24224`. |
+| `fluentd_monitor_port` | `24220` | Port of the `monitor_agent` input, which serves `/api/plugins.json`. In bridge mode it is the published host port; inside the container network, the input listens on `24220`. |
 | `fluentd_log_level` | `warn` | Log level of Fluentd. |
 | `fluentd_extra_volumes` | `[]` | Extra volumes, such as a directory of application logs that a custom input reads. |
 | `fluentd_uid`, `fluentd_gid` | unset | Owner and group of the directories and config files. The image runs as root. |
