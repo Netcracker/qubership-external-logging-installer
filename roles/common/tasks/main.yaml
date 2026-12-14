@@ -7,11 +7,13 @@
 
 - ansible.builtin.include_tasks: create_user_group.yaml
   tags: [common]
-  when:
-    - ((node_exporter_install|bool)
-      or (mongodb_exporter_install|bool)
-      or (elasticsearch_exporter_install|bool)
-      or (proxy_exporter_install|bool))
+  # Each name can be unset: the exporter roles define only their own names, and the old names are aliases.
+  when: >-
+    node_exporter_install | default(false) | bool
+    or mongodb_exporter_install | default(false) | bool
+    or opensearch_exporter_install | default(elasticsearch_exporter_install | default(false)) | bool
+    or haproxy_exporter_install | default(false) | bool
+    or proxy_exporter_install | default(false) | bool
 
 - ansible.builtin.include_tasks: certificates_custom.yaml
   tags: [certs]

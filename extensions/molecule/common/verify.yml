@@ -1,0 +1,20 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Look up the exporters user and group
+      ansible.builtin.getent:
+        database: "{{ item }}"
+        key: monitoring_exporters
+        fail_key: false
+      loop: [passwd, group]
+
+    - name: Check that the user and group exist only when an exporter is on
+      ansible.builtin.assert:
+        that:
+          - (ansible_facts.getent_passwd.monitoring_exporters is not none) == expect_exporters_user
+          - (ansible_facts.getent_group.monitoring_exporters is not none) == expect_exporters_user
+        fail_msg: "Expected the exporters user and group to exist: {{ expect_exporters_user }}"
+        quiet: true

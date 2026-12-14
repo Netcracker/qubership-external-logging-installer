@@ -127,7 +127,7 @@ dependencies, using the name of the file you downloaded:
 ```bash
 pip3 install "ansible-core>=2.19" jmespath
 # --force replaces an installed build of the same version, such as one built from source
-ansible-galaxy collection install --force qubership-observability-0.29.0.tar.gz
+ansible-galaxy collection install --force qubership-observability-0.30.0.tar.gz
 ansible-playbook -i inventory.yml qubership.observability.graylog
 ```
 
