@@ -1050,8 +1050,12 @@ vmauth_config:
 ```
 
 Give each person only one of these roles. A token can match several users: the one with the most claims wins, and vmauth
-does not define the order of users with the same number of claims. `namespace` must be a stream field; for another
-field, use `extra_filters` with a [LogsQL filter](https://docs.victoriametrics.com/victorialogs/querying/#extra-filters).
+does not define the order of users with the same number of claims. Each claim in `vmauth_sso_match_claims` counts, so
+adding one to an existing setup can give all logs to people whom a user in `vmauth_config` limited to some of them.
+Before you add a claim, make sure that no token matches two users with different access.
+
+`namespace` must be a stream field; for another field, use `extra_filters` with a
+[LogsQL filter](https://docs.victoriametrics.com/victorialogs/querying/#extra-filters).
 
 #### Checking the rules
 
