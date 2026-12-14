@@ -11,6 +11,7 @@
                                                    'url_prefix': 'http://127.0.0.1:9428'}]}) }}
         vmauth_extra_args: "{{ rejected.extra_args | default([]) }}"
         vmauth_env: "{{ rejected.env | default({}) }}"
+        vmauth_tls: "{{ rejected.tls | default(observability_tls_cert_source | default('none') != 'none') }}"
 
     - name: Report that the role accepted the settings
       ansible.builtin.fail:

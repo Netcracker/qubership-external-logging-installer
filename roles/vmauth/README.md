@@ -53,12 +53,18 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 The role writes `auth.yml` with mode `0640`. The container carries the file's checksum in a label, so a changed file
 recreates vmauth, also on a later run when the run that changed it failed earlier.
 
-Before the role replaces `auth.yml`, it runs `vmauth -dryRun` with the new config, the image, and the flags of the
-container. When vmauth does not accept it, the role stops and leaves the current `auth.yml` and the container as they
-were, so log agents keep sending. The new config stays in `vmauth_config_dir` as `auth.yml.new`, with the same
-passwords and mode, until the next successful run. The error message of the role has the command that shows the reason.
-The role does not print the reason itself, because vmauth can quote passwords in it. The dry run does not check that
-backends, a `tls_ca_file`, or an OpenID Connect provider work. In check mode the role skips it.
+Before the role replaces `auth.yml`, it runs `vmauth -dryRun` with the new config, the image, the flags, and the
+environment of the container. When vmauth does not accept them, the role stops and leaves the current `auth.yml` and the
+container as they were, so log agents keep sending. The new config stays in `vmauth_config_dir` as `auth.yml.new`, with
+the same passwords and mode, until the next successful run.
+
+The role does not print the reason, because vmauth can quote passwords in it. The error message of the role has a
+command that checks `auth.yml.new` on the host with the default flags and environment and prints the reason. When that
+command succeeds, the mistake is in `vmauth_extra_args` or `vmauth_env`.
+
+The dry run finds the mistakes that vmauth reports while it reads its flags and `auth.yml`. vmauth checks the settings of
+its listeners, such as `-tlsMinVersion`, only when it starts. The dry run also does not check that backends, a
+`tls_ca_file`, or an OpenID Connect provider work. In check mode the role skips it.
 
 ## Certificate copies
 

@@ -7,10 +7,11 @@
     vmauth_dir: /etc/observability/vmauth
     engine: "{{ observability_container_runtime }}"
   tasks:
-    - name: Read the vmauth config before the run
+    - name: Read the vmauth config and certificate before the run
       ansible.builtin.stat:
-        path: "{{ vmauth_dir }}/auth.yml"
-      register: config_before
+        path: "{{ vmauth_dir }}/{{ item }}"
+      register: files_before
+      loop: [auth.yml, vmauth-tls.crt, vmauth-tls.key]
 
     - name: Read the vmauth container before the run
       ansible.builtin.command: "{{ engine }} inspect --format {{ '{{.Id}} {{.State.StartedAt}}' | quote }} vmauth"
@@ -30,24 +31,33 @@
         - name: an invalid flag in the environment
           extra_args: [-envflag.enable]
           env: { MOLECULE_FIRST: "a b", responseTimeout: invalid }
+        - name: an empty config path that overrides the one of the role
+          extra_args: [-auth.config=]
+        # The running vmauth keeps its certificate when the run that turns TLS off stops.
+        - name: an invalid flag and TLS turned off
+          extra_args: [-molecule.unknown]
+          tls: false
       loop_control:
         loop_var: rejected
         label: "{{ rejected.name }}"
 
-    - name: Read the vmauth config after the run
+    - name: Read the vmauth config and certificate after the run
       ansible.builtin.stat:
-        path: "{{ vmauth_dir }}/auth.yml"
-      register: config_after
+        path: "{{ vmauth_dir }}/{{ item }}"
+      register: files_after
+      loop: [auth.yml, vmauth-tls.crt, vmauth-tls.key]
 
     - name: Read the vmauth container after the run
       ansible.builtin.command: "{{ engine }} inspect --format {{ '{{.Id}} {{.State.StartedAt}}' | quote }} vmauth"
       register: container_after
       changed_when: false
 
-    - name: Check that the config and the container are the same
+    - name: Check that the config, the certificate, and the container are the same
       ansible.builtin.assert:
         that:
-          - config_after.stat.checksum == config_before.stat.checksum
+          - files_before.results[0].stat.exists
+          - files_after.results | map(attribute='stat.checksum', default='none') | list
+            == files_before.results | map(attribute='stat.checksum', default='none') | list
           - container_after.stdout == container_before.stdout
         quiet: true
 

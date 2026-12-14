@@ -10,9 +10,9 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
-- A mistake in `vmauth_config` or `vmauth_extra_args` no longer takes down a running vmauth, which cut off the log
-  agents that send through it. The `vmauth` role checks the new config with `vmauth -dryRun` first, and stops without
-  a change when vmauth does not accept it.
+- The `vmauth` role runs `vmauth -dryRun` before it replaces `auth.yml` or the container, so a mistake that vmauth finds
+  in its flags or in the new config no longer takes down a running vmauth and cuts off the log agents that send through
+  it. vmauth checks the settings of its listeners only when it starts.
 
 ## [0.30.0] - 2026-12-11
 

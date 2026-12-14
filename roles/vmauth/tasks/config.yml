@@ -165,19 +165,6 @@
     - vmauth_backend_ca_file | default('', true) | length > 0
     - not (ansible_check_mode and vmauth_config_dir_result is changed)
 
-- name: Remove the copy of the backend CA
-  ansible.builtin.file:
-    path: "{{ vmauth_config_dir }}/backend-ca.crt"
-    state: absent
-  when: vmauth_backend_ca_file | default('', true) | length == 0
-
-- name: Remove the vmauth certificate copies
-  ansible.builtin.file:
-    path: "{{ vmauth_config_dir }}/{{ item }}"
-    state: absent
-  loop: [vmauth-tls.crt, vmauth-tls.key]
-  when: not vmauth_tls | bool
-
 - name: Create the directory for the SSO provider CA
   ansible.builtin.file:
     path: "{{ vmauth_config_dir }}/{{ vmauth_sso_ca_dir }}"
@@ -213,15 +200,20 @@
       changed_when: false
       no_log: true
 
-    # The flags and the environment are those of the container, because both can change how vmauth reads the config. The
-    # environment goes through stdin, which keeps secrets out of the process list. A value on several lines becomes one
-    # line: an env file cannot hold line breaks.
+    # The flags and the environment are those of the container, because both can change how vmauth reads the config. Only
+    # the path of auth.yml differs, so a later -auth.config in vmauth_extra_args still wins, as it does at startup.
+    # -dryRun comes first, because vmauth reads no flags after `--`. The environment goes through stdin, which keeps
+    # secrets out of the process list. A value on several lines becomes one line: an env file cannot hold line breaks.
+    # Without a log driver, the errors, which can quote passwords, do not reach the logs of the engine or the journal.
     - name: Run vmauth with the new config in dry-run mode
       ansible.builtin.command:
         argv: >-
-          {{ [vmauth_engine, 'run', '--rm', '--env-file', '/dev/stdin', '-v', vmauth_container.volumes[0], vmauth_image_ref]
-             + vmauth_container.command | reject('match', '-{1,2}auth[.]config=') | list
-             + ['-auth.config=' ~ vmauth_container_config_dir ~ '/auth.yml.new', '-dryRun'] }}
+          {{ [vmauth_engine, 'run', '--rm', '--log-driver', 'none', '--env-file', '/dev/stdin',
+              '-v', vmauth_container.volumes[0]]
+             + [vmauth_image_ref, '-dryRun']
+             + vmauth_container.command
+               | map('regex_replace', '^((-{1,2}auth[.]config=)?' ~ vmauth_container_config_dir ~ '/auth[.]yml)$', '\1.new')
+               | list }}
         # Double quotes, because a block scalar would pass \n to Jinja as two characters.
         stdin: "{{ vmauth_container.env if vmauth_container.env is string
           else vmauth_container.env | dict2items | map(attribute='value') | map('string')
@@ -238,9 +230,10 @@
         msg: >-
           {{ vmauth_image_ref }} does not accept the new config (exit code {{ vmauth_dry_run.rc }}), so the role left
           {{ vmauth_config_dir }}/auth.yml and the vmauth container as they were. The new config is in
-          {{ vmauth_config_dir }}/auth.yml.new. The command below prints the reason on the host, and its output can hold
-          passwords. When the command succeeds, check vmauth_extra_args and vmauth_env.
-          {{ vmauth_engine }} run --rm -v {{ vmauth_container.volumes[0] }} {{ vmauth_image_ref }}
+          {{ vmauth_config_dir }}/auth.yml.new. The command below checks that file on the host with the default flags and
+          environment, and prints the reason, which can hold passwords. When the command succeeds, the mistake is in
+          vmauth_extra_args or vmauth_env.
+          {{ vmauth_engine }} run --rm --log-driver none -v {{ vmauth_container.volumes[0] }} {{ vmauth_image_ref }}
           -auth.config={{ vmauth_container_config_dir }}/auth.yml.new -dryRun
       when: vmauth_dry_run.rc != 0
 
@@ -258,3 +251,17 @@
     mode: "0640"
   register: vmauth_config_result
   no_log: true
+
+# The running vmauth still uses these files until the role accepts the new config, so they go only after the check.
+- name: Remove the copy of the backend CA
+  ansible.builtin.file:
+    path: "{{ vmauth_config_dir }}/backend-ca.crt"
+    state: absent
+  when: vmauth_backend_ca_file | default('', true) | length == 0
+
+- name: Remove the vmauth certificate copies
+  ansible.builtin.file:
+    path: "{{ vmauth_config_dir }}/{{ item }}"
+    state: absent
+  loop: [vmauth-tls.crt, vmauth-tls.key]
+  when: not vmauth_tls | bool
