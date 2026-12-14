@@ -131,6 +131,7 @@ jobs:
       matrix:
         scenario:
           - artifact_fetch
+          - common
           - container_runtime
           - exporters
           - graylog_stack
