@@ -729,6 +729,9 @@ the default user to the list until every agent has switched, or the agents that 
     - "{{ {'username': vmauth_username, 'password': vmauth_password} | combine(vmauth_backend_route) }}"
 ```
 
+If a target in the inventory has its own `user` or `password`, change it there too: the values of a target win over the
+shared ones. Check that each target gets logs with the new user before you remove the old one.
+
 On a running Fluentd agent, check that `<fluentd_data_dir>/buffer` holds no backlog before you change the user or switch
 to a token. The role puts the user into the name of the buffer directory, so after the change Fluentd does not send the
 logs that are left in the old one.
@@ -750,7 +753,8 @@ first two routes. `victorialogs_tls_ca_file` sets it by default, as in `ha` or `
 ### Tokens for log agents and API clients
 
 A bearer token works like a password without a username. This example has one token that writes logs and one that
-reads them:
+reads them. Add the users to the ones that you have in `vmauth_config`, or to the default user as
+[above](#single-sign-on-for-the-ui-and-a-password-for-log-agents), because `vmauth_config` replaces it:
 
 ```yaml
 vmauth_config:
@@ -782,7 +786,7 @@ fluentbit_output: custom
 fluentbit_custom_output_conf: |
   [OUTPUT]
       Name              http
-      Match             parsed.**
+      Match             {{ fluentbit_victorialogs_match }}
       Host              10.0.0.10
       Port              8427
       URI               /insert/jsonline?_stream_fields=stream&_msg_field=log&_time_field=date
@@ -806,14 +810,14 @@ out:
 fluentd_install: true
 fluentd_output: custom
 fluentd_custom_output_conf: |
-  <filter {parsed.**,qubership.**,systemd,output_tag}>
+  <filter {{ fluentd_match }}>
     @type record_transformer
     enable_ruby true
     <record>
       date ${Time.at(time).utc.strftime('%Y-%m-%dT%H:%M:%S.%NZ')}
     </record>
   </filter>
-  <match {parsed.**,qubership.**,systemd,output_tag}>
+  <match {{ fluentd_match }}>
     @type http
     endpoint https://10.0.0.10:8427/insert/jsonline?_stream_fields=stream&_msg_field=log,message&_time_field=date
     headers {"Authorization":"Bearer {{ vault_ingest_token }}"}
@@ -853,6 +857,8 @@ A service can log in with its own Keycloak client instead of a fixed token. In K
 the tokens of that client. Set `vmauth_sso_issuer` to the URL of the realm even when `vmauth_sso_enabled` is `false`:
 vmauth does not start with an empty issuer. The role applies `vmauth_sso_ca_file` only when `vmauth_sso_enabled` is
 `true`. Without it, the vmauth container must already trust the CA of Keycloak, or vmauth rejects the tokens.
+
+Add the user to the ones that you have in `vmauth_config`, or to the default user, because `vmauth_config` replaces it:
 
 ```yaml
 vmauth_config:

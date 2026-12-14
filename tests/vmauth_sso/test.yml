@@ -143,7 +143,7 @@
               'iss': 'https://keycloak\\.example\\.test/realms/logs', 'aud': 'logs\\.ui', 'azp': 'logs\\.ui',
               'resource_access.logs\\.ui.roles': 'viewer|admin', 'email_verified': true}
           - auth_yml.users[0] == vmauth_config.users[0]
-        fail_msg: "Rendered SSO user: {{ auth_yml.users[1] | to_json }}"
+        fail_msg: "Rendered SSO options: {{ auth_yml.sso[0].oidc | to_json }}, SSO user: {{ auth_yml.users[1] | to_json }}"
         quiet: true
       vars:
         vmauth_sso_enabled: true
