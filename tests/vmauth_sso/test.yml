@@ -157,21 +157,32 @@
           resource_access.logs\.ui.roles: viewer|admin
           email_verified: true
 
-    - name: Check that the role rejects wrong SSO claims and login parameters
-      ansible.builtin.include_tasks: rejected.yml
+    - name: Check which SSO claims and login parameters the role accepts
+      ansible.builtin.include_tasks: preflight.yml
       loop:
-        - { name: a claim that the role sets, claims: { aud: ".*" } }
-        - { name: a list of values, claims: { realm_access.roles: [viewer, admin] } }
-        - { name: an empty value, claims: { realm_access.roles: "" } }
-        - { name: a null value, claims: { realm_access.roles: null } }
-        - { name: claims that are not a mapping, claims: [viewer] }
-        - { name: scopes in a string, scopes: email groups }
-        - { name: a login parameter that vmauth sets, auth_params: { redirect_uri: "https://example.test" } }
-        - { name: a list in a login parameter, auth_params: { prompt: [login] } }
-        - { name: a redirect to another host without a scheme, redirect: //example.test }
+        - { name: a claim that the role sets, claims: { aud: ".*" }, check: "'iss', 'aud', 'azp'" }
+        - { name: a list of values, claims: { realm_access.roles: [viewer, admin] }, check: "match_claims | dict2items | map(attribute='value') | reject" }
+        - { name: an empty value, claims: { realm_access.roles: "" }, check: "match_claims | dict2items | map(attribute='value') | map('string')" }
+        - { name: a null value, claims: { realm_access.roles: null }, check: "match_claims | dict2items | map(attribute='value') | reject" }
+        - { name: claims that are not a mapping, claims: [viewer], check: vmauth_sso_match_claims is mapping }
+        - { name: scopes in a string, scopes: email groups, check: vmauth_sso_scopes is sequence }
+        - { name: a nested list of scopes, scopes: [email, [groups]], check: vmauth_sso_scopes | reject }
+        - { name: login parameters that are not a mapping, auth_params: [prompt], check: vmauth_sso_auth_params is mapping }
+        - { name: a login parameter that vmauth sets, auth_params: { scope: email }, check: "'redirect_uri', 'scope'" }
+        - { name: a list in a login parameter, auth_params: { prompt: [login] }, check: "auth_params | dict2items | map(attribute='value')" }
+        - { name: a redirect to another host without a scheme, redirect: //example.test, check: vmauth_sso_default_redirect_url }
+        - { name: a relative redirect, redirect: select/vmui/, check: vmauth_sso_default_redirect_url }
+        # The same tasks must accept these settings and go on to the provider, which is unreachable.
+        - { name: no claims and login parameters }
+        - name: valid claims and login parameters
+          claims: { realm_access.roles: viewer|admin, email_verified: true, level: 2 }
+          scopes: [email, groups]
+          auth_params: { kc_idp_hint: github, max_age: 3600 }
+          redirect: /select/vmui/
+        - { name: a redirect to a URL, redirect: "https://logs.example.test/" }
       loop_control:
-        loop_var: rejected
-        label: "{{ rejected.name }}"
+        loop_var: preflight
+        label: "{{ preflight.name }}"
 
     - name: Check that SSO works next to an ingest-only user and a query-only token
       ansible.builtin.assert:

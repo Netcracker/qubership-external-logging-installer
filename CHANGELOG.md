@@ -18,6 +18,11 @@ All notable changes to this project are documented in this file. The format foll
 - `docs/victorialogs.md` describes how to combine authentication methods, such as Keycloak for the UI and a write-only
   user or token for log agents.
 
+### Security
+
+- The `fluentbit` role no longer passes the custom configs to a cleanup task whose results could show them, with their
+  credentials, in the Ansible output.
+
 ## [0.30.0] - 2026-12-11
 
 ### Added

@@ -38,9 +38,9 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_sso_client_secret` | required with SSO | Secret of the client. Keep it in a vault. |
 | `vmauth_sso_cookie_secret` | required with SSO | 16 or more characters that vmauth signs the CSRF cookie of a login with. Generate it with `openssl rand -base64 32` and keep it in a vault. |
 | `vmauth_sso_match_claims` | `{}` | Claims that the token of a user must have, as a mapping of claim names to regular expressions, such as `realm_access.roles: logs-viewer`. Empty lets in every user who can log in to the client. See [Authorization](#authorization). |
-| `vmauth_sso_scopes` | `[]` | List of scopes to request in addition to `openid`, such as `[email, groups]`. |
-| `vmauth_sso_auth_params` | `{}` | Query parameters to add to the login request, as a mapping, such as `kc_idp_hint: github`. They do not restrict access, because users can change them. |
-| `vmauth_sso_default_redirect_url` | `""` | Where users land after the login when the address that they opened is not a safe path on vmauth. Empty means `/`. |
+| `vmauth_sso_scopes` | `[]` | List of scope names to request in addition to `openid`, such as `[email, groups]`. |
+| `vmauth_sso_auth_params` | `{}` | Query parameters to add to the login request, as a mapping, such as `kc_idp_hint: github`. Each value is a string, number, or boolean. The role rejects the parameters that vmauth sets: `response_type`, `client_id`, `redirect_uri`, `scope`, `nonce`, and `state`; for scopes, use `vmauth_sso_scopes`. The parameters do not restrict access, because users can change them. |
+| `vmauth_sso_default_redirect_url` | `""` | Where users land after the login when the address that they opened is not a safe path on vmauth: a path that starts with one `/`, such as `/select/vmui/`, or an HTTP or HTTPS URL. Empty means `/`. |
 | `vmauth_sso_src_host` | `.*` | Regular expression for the whole `Host` header, port included, of the requests that get the SSO login page, such as `logs\.example\.com:8427`. |
 | `vmauth_sso_session_duration` | `1h` | Longest session, as a Go duration such as `90m` or `8h`, with no `d` for days. A session also ends when the ID token expires. A value under `1s`, such as `0s`, sets no limit of its own. |
 | `vmauth_sso_insecure` | `false` | `true` makes vmauth send an `http://` redirect URI and set the login cookies without the `Secure` flag, so the browser gets the ID token over HTTP. Set `true` only when users open vmauth over HTTP without a TLS proxy in front. |

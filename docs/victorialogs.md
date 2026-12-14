@@ -684,7 +684,7 @@ the default user `admin`. That user can also read and delete logs, so its passwo
 than an agent needs. Give the agents a user that can only write:
 
 ```yaml
-# group_vars/victorialogs.yml
+# group_vars/victorialogs/auth.yml
 vmauth_sso_enabled: true
 vmauth_sso_issuer: https://keycloak.example.com/realms/logs
 vmauth_sso_client_id: victorialogs
@@ -713,7 +713,8 @@ fluentbit_victorialogs_targets:
 
 For Fluentd, set `fluentd_output`, `fluentd_victorialogs_user`, `fluentd_victorialogs_password`, and
 `fluentd_victorialogs_targets` in the same way. Both vars files need `vault_ingest_password`, so keep it in
-`group_vars/all/vault.yml`.
+`group_vars/all/vault.yml`. Ansible ignores `group_vars/victorialogs.yml` when the directory `group_vars/victorialogs/`
+exists, as it does after the [quick start](#quick-start), so keep the settings of the group in that directory.
 
 `vmauth_config` replaces the default user, so in this example `admin` no longer exists. On a running installation, add
 the default user to the list until every agent has switched, or the agents that still use it lose access:
@@ -730,8 +731,9 @@ The role has three routes to give to a user. They follow the topology and carry 
 | `vmauth_query_route` | UI and queries: `/` and `/select/` | `url_map: ["{{ vmauth_query_route }}"]` |
 | `vmauth_backend_route` | Everything, deletion included | `combine(vmauth_backend_route)`, as for the default user |
 
-With `victorialogs_tls_ca_file`, as in `ha` or `cluster` with TLS, also add `tls_ca_file: /etc/vmauth/backend-ca.crt` to
-each user with one of the first two routes. `vmauth_backend_route` includes it.
+When `vmauth_backend_ca_file` is set, also add `tls_ca_file: /etc/vmauth/backend-ca.crt` to each user with one of the
+first two routes. `victorialogs_tls_ca_file` sets it by default, as in `ha` or `cluster` with TLS.
+`vmauth_backend_route` includes the CA.
 
 ### Tokens for log agents and API clients
 
@@ -749,10 +751,12 @@ vmauth_config:
       url_map: ["{{ vmauth_query_route }}"]
 ```
 
-Generate each token with `openssl rand -hex 32`. Check one with a query:
+Generate each token with `openssl rand -hex 32`. Check the read token with a query. `--cacert` names a local copy of the
+self-signed vmauth certificate from [Sending logs](#sending-logs); leave it out when your system trusts the CA:
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" 'https://10.0.0.10:8427/select/logsql/query?query=*&limit=1'
+curl --cacert 10.0.0.10.crt -H "Authorization: Bearer $TOKEN" \
+  'https://10.0.0.10:8427/select/logsql/query?query=*&limit=1'
 ```
 
 The VictoriaLogs outputs of the `fluentbit` and `fluentd` roles send a username and password. Prefer those, because the
@@ -776,6 +780,7 @@ fluentbit_custom_output_conf: |
       Header            Authorization Bearer {{ vault_ingest_token }}
       tls               On
       tls.verify        On
+      tls.verify_hostname On
 ```
 
 For Fluentd. The filter adds the event time, which the `http` output leaves out:
@@ -811,8 +816,8 @@ fluentd_custom_output_conf: |
   </match>
 ```
 
-Both examples need a vmauth certificate from a CA that the image trusts. For another certificate, put the CA file on
-the agent host and name its path in the container:
+Both examples check that the vmauth certificate comes from a CA that the image trusts and covers the host in the output.
+For a certificate of another CA, put the CA file on the agent host and name its path in the container:
 
 - Fluent Bit: put it in `fluentbit_certs_dir`, and add `tls.ca_file /fluent-bit/etc/certs/<file>`.
 - Fluentd: put it in `fluentd_certs_dir`, and add `tls_ca_cert_path /fluentd/etc/certs/<file>`.
@@ -915,10 +920,11 @@ mapper, a rule on them denies everyone.
    | ----- | ----------- | --------------- | -------------- |
    | Client role | User Client Role | Client ID `victorialogs`, Token Claim Name `roles`, Multivalued on | `roles` |
    | Realm role | User Realm Role | Token Claim Name `realm_access.roles`, Multivalued on | `realm_access.roles` |
-   | Group | Group Membership | Token Claim Name `groups`, Full group path off | `groups` |
+   | Group | Group Membership | Token Claim Name `groups`, Full group path on | `groups` |
    | Attribute | User Attribute | User Attribute `department`, Token Claim Name `department` | `department` |
 
-   With **Full group path** on, the values start with a slash, such as `/logs-team`.
+   Keep **Full group path** on and match the whole path, such as `/logs-team`. Groups under different parents can have
+   the same name, and without the path a member of any of them gets in.
 
 3. Check the result in **Clients** > `victorialogs` > **Client scopes** > **Evaluate**: select a user and open
    **Generated ID token**. The claim must be there.
@@ -955,7 +961,7 @@ Allow the members of a group who also have one of two values in an attribute. Al
 
 ```yaml
 vmauth_sso_match_claims:
-  groups: logs-team
+  groups: /logs-team
   department: sre|support
 ```
 
@@ -978,7 +984,7 @@ example, with the group mapper in an optional client scope named `groups`:
 vmauth_sso_scopes:
   - groups
 vmauth_sso_match_claims:
-  groups: logs-team
+  groups: /logs-team
 ```
 
 Keycloak rejects the login with `invalid_scope` when the client does not have a scope in the list.
