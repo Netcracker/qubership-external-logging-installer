@@ -109,7 +109,8 @@ vmauth_config:
 ```
 
 Do not combine `vmauth_backend_route` into such a user: it can add a `url_prefix`, which takes every path that the
-`url_map` does not match. The role does not copy key files for `jwt`, so write the keys into `public_keys`. The
+`url_map` does not match. A `jwt` user takes either `oidc`, with which vmauth reads the keys from the provider, or static
+keys. The role does not copy key files, so write static keys into `public_keys`. The
 [VictoriaLogs guide](../../docs/victorialogs.md#authentication-methods) has examples for log agents, Grafana, and
 services with a Keycloak client.
 

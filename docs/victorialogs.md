@@ -725,6 +725,10 @@ the default user to the list until every agent has switched, or the agents that 
     - "{{ {'username': vmauth_username, 'password': vmauth_password} | combine(vmauth_backend_route) }}"
 ```
 
+On a running Fluentd agent, check that `<fluentd_data_dir>/buffer` holds no backlog before you change the user or switch
+to a token. The role puts the user into the name of the buffer directory, so after the change Fluentd does not send the
+logs that are left in the old one.
+
 The role has three routes to give to a user. They follow the topology and carry the backend credentials, except that
 `vmauth_insert_route` leaves them out when you set your own `vmauth_insert_backend_urls`. If those backends need a
 login, write the route of the user yourself, with an `Authorization` header in `headers`:
@@ -822,6 +826,7 @@ fluentd_custom_output_conf: |
       flush_interval 5s
       total_limit_size 512M
       retry_forever true
+      retry_max_interval 60s
     </buffer>
   </match>
 ```
