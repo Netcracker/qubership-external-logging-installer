@@ -716,6 +716,9 @@ For Fluentd, set `fluentd_output`, `fluentd_victorialogs_user`, `fluentd_victori
 `group_vars/all/vault.yml`. Ansible ignores `group_vars/victorialogs.yml` when the directory `group_vars/victorialogs/`
 exists, as it does after the [quick start](#quick-start), so keep the settings of the group in that directory.
 
+The `roles: viewer` rule needs a client role and a mapper in Keycloak. Set them up first, as in
+[What to configure in Keycloak](#what-to-configure-in-keycloak), or every SSO user gets **Access Denied**.
+
 `vmauth_config` replaces the default user, so in this example `admin` no longer exists. On a running installation, add
 the default user to the list until every agent has switched, or the agents that still use it lose access:
 
@@ -783,7 +786,9 @@ fluentbit_custom_output_conf: |
       tls.verify_hostname On
 ```
 
-For Fluentd. The filter adds the event time, which the `http` output leaves out:
+For Fluentd, keep `fluentd_log_level` at `warn`, the default, or higher: at `info` and lower levels, Fluentd writes its
+whole config, the token included, to its log at startup. The filter adds the event time, which the `http` output leaves
+out:
 
 ```yaml
 fluentd_output: custom
@@ -1033,8 +1038,9 @@ vmauth_config:
         - src_paths: ["", "/select/.*"]
           # {namespace="payments"}, percent-encoded. A client cannot override it.
           url_prefix: "http://victorialogs:9428/?extra_stream_filters=%7Bnamespace%3D%22payments%22%7D"
-          # Keep the tokens away from VictoriaLogs, and pin the tenant.
-          headers: ["Cookie:", "Authorization:", "AccountID: 0", "ProjectID: 0"]
+          # The headers of the query route keep the tokens away from VictoriaLogs and send the backend credentials when
+          # victorialogs_http_auth_password is set. The other two pin the tenant.
+          headers: "{{ vmauth_query_route.headers + ['AccountID: 0', 'ProjectID: 0'] }}"
 ```
 
 Give each person only one of these roles. A token can match several users: the one with the most claims wins, and vmauth

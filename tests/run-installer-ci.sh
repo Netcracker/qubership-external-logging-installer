@@ -177,6 +177,26 @@ if ! grep -qF -- "log4j2.xml" <<<"${diff_output}"; then
     exit 1
 fi
 
+echo "==> Check that the fluentbit role does not print a custom config"
+fluentbit_dir="${build_dir}/fluentbit"
+fluentbit_marker="FluentBitMarkerThatMustNotAppearInTheOutput$(date +%s%N)"
+mkdir -p "${fluentbit_dir}"
+# The default callback leaves out the items of skipped loops. The JSON one prints them.
+ANSIBLE_STDOUT_CALLBACK=ansible.posix.json run_redacted "${fluentbit_marker}" ansible-playbook -i localhost, \
+    "${root}/tests/fluentbit_custom_config/test.yml" \
+    -e "test_dir=${fluentbit_dir}" -e "test_marker=${fluentbit_marker}"
+if grep -qF -- "${fluentbit_marker}" <<<"${run_output}"; then
+    echo "::error::The fluentbit role printed the custom config"
+    exit 1
+fi
+# The written output and the removed filter prove that the run reached the tasks that handle the custom configs.
+if ! grep -qF -- "${fluentbit_marker}" "${fluentbit_dir}/fluent-bit/conf/custom-output.conf" ||
+    [[ -e "${fluentbit_dir}/fluent-bit/conf/custom-filter.conf" ]]; then
+    printf '%s\n' "${run_output}"
+    echo "::error::The fluentbit role did not write or remove the custom configs, so the output check proves nothing"
+    exit 1
+fi
+
 echo "==> Write graylog.conf with the installed collection"
 # Collection roles load no plugins from their own directories, so this proves that the role finds java_properties.
 # The seeded line uses other properties syntax than the template, so the check also proves that the role rewrote it.

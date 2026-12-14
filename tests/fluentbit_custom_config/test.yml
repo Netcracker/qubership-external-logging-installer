@@ -1,0 +1,31 @@
+---
+# Writes the Fluent Bit config with a custom output that holds test_marker. tests/run-installer-ci.sh runs it with the
+# JSON callback, which prints the loop items of every task, and checks that the output does not hold the marker.
+# Run it with ANSIBLE_ROLES_PATH pointing at roles/, -e test_dir=<directory>, and -e test_marker=<text>.
+- name: Test that the custom Fluent Bit config stays out of the Ansible output
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  become: false
+  tasks:
+    - name: Create the config directory
+      ansible.builtin.file:
+        path: "{{ test_dir }}/fluent-bit/conf"
+        state: directory
+        mode: "0700"
+
+    - name: Write a custom filter config that the inventory no longer sets
+      ansible.builtin.copy:
+        dest: "{{ test_dir }}/fluent-bit/conf/custom-filter.conf"
+        content: "# left over\n"
+        mode: "0600"
+
+    - name: Write the Fluent Bit config
+      ansible.builtin.include_role:
+        name: fluentbit
+        tasks_from: config
+      vars:
+        fluentbit_data_dir: "{{ test_dir }}/fluent-bit"
+        fluentbit_config_dir: "{{ test_dir }}/fluent-bit/conf"
+        fluentbit_output: custom
+        fluentbit_custom_output_conf: "[OUTPUT]\n    Name null\n    Match *\n    # {{ test_marker }}\n"
