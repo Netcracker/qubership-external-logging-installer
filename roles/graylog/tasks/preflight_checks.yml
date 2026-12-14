@@ -27,8 +27,12 @@
       duplicator_default_port ({{ duplicator_default_port }}). Got {{ docker_ports }}.
     quiet: true
 
+# On a fresh host, host_prepare creates the data directory after this check, so measure the nearest parent that exists.
 - name: Read the disk size of the data directory
-  ansible.builtin.command: df -BG --output=size {{ graylog_volume | quote }}
+  ansible.builtin.shell: |
+    dir={{ graylog_volume | quote }}
+    until [ -e "$dir" ]; do dir="$(dirname "$dir")"; done
+    df -BG --output=size "$dir"
   register: graylog_disk_size
   # Read-only, so it runs in check mode too.
   check_mode: false

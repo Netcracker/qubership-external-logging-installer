@@ -123,9 +123,11 @@ data stays in `graylog_volume`, which still defaults to `/var/lib`; `observabili
 - `processbuffer_processors` and `outputbuffer_processors` default to half the CPUs, as before, but a value in the
   inventory now takes effect instead of being replaced.
 - The exporters user is created on every host, also when no exporter is on.
-- The run warns when the OS is not supported, lists old variable names that a later release removes, and stops when
-  `graylog_volume` is set to another directory than the data of an earlier install. See the
+- The run warns when the OS is not supported and lists old variable names that a later release removes. See the
   [`host_prepare` reference](../roles/host_prepare/README.md).
+- The run stops when it finds `graylog/config/graylog.conf` under `/var/lib` or `/srv/docker/graylog` and the data
+  directory is set to another path. It does not look anywhere else. If your data is in another directory, keep
+  `graylog_volume` set to it. Otherwise the stack can start with empty data.
 
 ## Exporters
 
