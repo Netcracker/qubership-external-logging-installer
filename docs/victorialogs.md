@@ -782,6 +782,7 @@ fluentbit_custom_output_conf: |
       Json_Date_Format  iso8601
       Compress          gzip
       Retry_Limit       5
+      storage.total_limit_size 512M
       Header            Authorization Bearer {{ vault_ingest_token }}
       tls               On
       tls.verify        On
@@ -836,7 +837,8 @@ For a certificate of another CA, put the CA file on the agent host and name its 
 A service can log in with its own Keycloak client instead of a fixed token. In Keycloak, create a client such as
 `log-reader` with client authentication and service accounts on, and the standard flow off. Then add a user that accepts
 the tokens of that client. Set `vmauth_sso_issuer` to the URL of the realm even when `vmauth_sso_enabled` is `false`:
-vmauth does not start with an empty issuer.
+vmauth does not start with an empty issuer. The role applies `vmauth_sso_ca_file` only when `vmauth_sso_enabled` is
+`true`. Without it, the vmauth container must already trust the CA of Keycloak, or vmauth rejects the tokens.
 
 ```yaml
 vmauth_config:
