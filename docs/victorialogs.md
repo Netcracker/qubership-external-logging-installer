@@ -710,10 +710,14 @@ fluentbit_victorialogs_targets:
     ca_file: /etc/pki/victorialogs/10.0.0.10.crt
 ```
 
-For Fluentd, set `fluentd_output`, `fluentd_victorialogs_user`, `fluentd_victorialogs_password`, and
-`fluentd_victorialogs_targets` in the same way. Both vars files need `vault_ingest_password`, so keep it in
-`group_vars/all/vault.yml`. Ansible ignores `group_vars/victorialogs.yml` when the directory `group_vars/victorialogs/`
-exists, as it does after the [quick start](#quick-start), so keep the settings of the group in that directory.
+For Fluentd, set `fluentd_install: true`, which is off by default, and `fluentd_output`, `fluentd_victorialogs_user`,
+`fluentd_victorialogs_password`, and `fluentd_victorialogs_targets` in the same way. Both vars files need
+`vault_ingest_password`, so keep it in `group_vars/all/vault.yml`. Ansible ignores `group_vars/victorialogs.yml` when the
+directory `group_vars/victorialogs/` exists, as it does after the [quick start](#quick-start), so keep the settings of
+the group in that directory.
+
+In the `ha` topology, list every host in the targets of either agent. Each vmauth writes only to its own VictoriaLogs, so
+a host that is not a target misses the new logs.
 
 The `roles: viewer` rule needs a client role and a mapper in Keycloak. Set them up first, as in
 [What to configure in Keycloak](#what-to-configure-in-keycloak), or every SSO user gets **Access Denied**.
@@ -769,8 +773,9 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" |
 ```
 
 The VictoriaLogs outputs of the `fluentbit` and `fluentd` roles send a username and password. Prefer those, because the
-roles also manage the buffers, retries, and CA files. When the agents must send a token, write the output yourself. For
-Fluent Bit:
+roles also manage the buffers, retries, and CA files. In the `ha` topology, stay with the password: the agents must send
+every log to each host, and the examples below send to one. When the agents must send a token, write the output
+yourself. For Fluent Bit:
 
 ```yaml
 fluentbit_output: custom
@@ -798,6 +803,7 @@ whole config, the token included, to its log at startup. The filter adds the eve
 out:
 
 ```yaml
+fluentd_install: true
 fluentd_output: custom
 fluentd_custom_output_conf: |
   <filter {parsed.**,qubership.**,systemd,output_tag}>
@@ -814,6 +820,9 @@ fluentd_custom_output_conf: |
     content_type application/stream+json
     json_array false
     compress gzip
+    # The defaults of the role. Keep your fluentd_victorialogs_read_timeout if you changed it.
+    open_timeout 10
+    read_timeout 60
     retryable_response_codes [429, 500, 502, 503, 504]
     <format>
       @type json
