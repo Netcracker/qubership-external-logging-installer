@@ -61,7 +61,7 @@
       - >-
         vmauth_sso_auth_params | dict2items | map(attribute='value') | reject('string') | reject('number')
         | reject('boolean') | list | length == 0
-      - vmauth_sso_default_redirect_url is match('(/(?!/)|https?://|$)')
+      - vmauth_sso_default_redirect_url is match('(/(?!/)|https?://[^/?#]|$)')
     fail_msg: >-
       vmauth_sso_match_claims must map claim names to nonempty regular expressions, such as
       realm_access.roles: logs-viewer|logs-admin. Join several allowed values with |, not in a list, and leave out iss,

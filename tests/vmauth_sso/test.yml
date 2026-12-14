@@ -172,6 +172,7 @@
         - { name: a list in a login parameter, auth_params: { prompt: [login] }, check: "auth_params | dict2items | map(attribute='value')" }
         - { name: a redirect to another host without a scheme, redirect: //example.test, check: vmauth_sso_default_redirect_url }
         - { name: a relative redirect, redirect: select/vmui/, check: vmauth_sso_default_redirect_url }
+        - { name: a redirect without a host, redirect: "https:///select/vmui/", check: vmauth_sso_default_redirect_url }
         # The same tasks must accept these settings and go on to the provider, which is unreachable.
         - { name: no claims and login parameters }
         - name: valid claims and login parameters

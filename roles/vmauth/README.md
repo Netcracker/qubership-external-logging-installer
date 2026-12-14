@@ -91,8 +91,10 @@ select nodes in `cluster`, picked by `vmauth_backend_load_balancing_policy`. The
 
 `vmauth_config` takes users with `username` and `password`, `bearer_token`, `auth_token`, or `jwt`, next to each other
 and next to single sign-on. To limit what a user can do, give it one route in `url_map`: `vmauth_insert_route` only
-writes logs, and `vmauth_query_route` only opens the UI and runs queries. Both carry the backend credentials. With
-`vmauth_backend_ca_file`, also add `tls_ca_file: /etc/vmauth/backend-ca.crt` to the user.
+writes logs, and `vmauth_query_route` only opens the UI and runs queries. Both carry the backend credentials, but
+`vmauth_insert_route` only with the default `vmauth_insert_backend_urls`: for other insert backends that need a login,
+write the route yourself with an `Authorization` header. With `vmauth_backend_ca_file`, also add
+`tls_ca_file: /etc/vmauth/backend-ca.crt` to the user.
 
 ```yaml
 vmauth_config:

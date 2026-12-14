@@ -674,8 +674,7 @@ password or a token for the agents.
 
 `vmauth_config` is the whole `auth.yml`, so it takes every
 [authentication method of vmauth](https://docs.victoriametrics.com/victoriametrics/vmauth/#authorization). Client
-certificates (mTLS) and IP filters need the Enterprise version. To read a token from another header, add
-`-httpAuthHeader=Authorization` and `-httpAuthHeader=<header>` to `vmauth_extra_args`.
+certificates (mTLS) and IP filters need the Enterprise version.
 
 ### Single sign-on for the UI and a password for log agents
 
@@ -726,7 +725,9 @@ the default user to the list until every agent has switched, or the agents that 
     - "{{ {'username': vmauth_username, 'password': vmauth_password} | combine(vmauth_backend_route) }}"
 ```
 
-The role has three routes to give to a user. They follow the topology and carry the credentials of VictoriaLogs:
+The role has three routes to give to a user. They follow the topology and carry the backend credentials, except that
+`vmauth_insert_route` leaves them out when you set your own `vmauth_insert_backend_urls`. If those backends need a
+login, write the route of the user yourself, with an `Authorization` header in `headers`:
 
 | Route | Access | Use in a user |
 | --- | --- | --- |
@@ -758,8 +759,9 @@ Generate each token with `openssl rand -hex 32`. Check the read token with a que
 self-signed vmauth certificate from [Sending logs](#sending-logs); leave it out when your system trusts the CA:
 
 ```bash
-curl --cacert 10.0.0.10.crt -H "Authorization: Bearer $TOKEN" \
-  'https://10.0.0.10:8427/select/logsql/query?query=*&limit=1'
+# -H @- reads the header from standard input, so the token does not show in the process list.
+printf 'Authorization: Bearer %s\n' "$TOKEN" |
+  curl --cacert 10.0.0.10.crt -H @- 'https://10.0.0.10:8427/select/logsql/query?query=*&limit=1'
 ```
 
 The VictoriaLogs outputs of the `fluentbit` and `fluentd` roles send a username and password. Prefer those, because the
@@ -814,6 +816,8 @@ fluentd_custom_output_conf: |
     <buffer>
       @type file
       path /fluentd/buffer/victorialogs-token
+      # Drop the logs that vmauth rejects, as with an old token, instead of copying them to the disk without a limit.
+      disable_chunk_backup true
       flush_interval 5s
       total_limit_size 512M
       retry_forever true
@@ -831,7 +835,8 @@ For a certificate of another CA, put the CA file on the agent host and name its 
 
 A service can log in with its own Keycloak client instead of a fixed token. In Keycloak, create a client such as
 `log-reader` with client authentication and service accounts on, and the standard flow off. Then add a user that accepts
-the tokens of that client:
+the tokens of that client. Set `vmauth_sso_issuer` to the URL of the realm even when `vmauth_sso_enabled` is `false`:
+vmauth does not start with an empty issuer.
 
 ```yaml
 vmauth_config:
@@ -1012,8 +1017,9 @@ they land on `/`, or on `vmauth_sso_default_redirect_url` when it is set, such a
 #### Different access for different roles
 
 `vmauth_sso_match_claims` lets a user in to all logs. To show the users with another role only some of the logs, add a
-JWT user to `vmauth_config`. In this example for the `single` topology in bridge mode, the client roles `viewer` and
-`admin` see all logs, and `payments-viewer` sees only the log streams with `namespace="payments"`:
+JWT user to `vmauth_config`. This example is for the `single` topology in bridge mode with the default
+`vmauth_backend_url`. The client roles `viewer` and `admin` see all logs, and `payments-viewer` sees only the log
+streams with `namespace="payments"`:
 
 ```yaml
 vmauth_sso_match_claims:
