@@ -81,8 +81,8 @@ vmauth_backend_route: >-
 # matches src_paths and turns / into an empty path. The route follows vmauth_backend_route: the fallback backends and
 # their load balancing policy, the backend credentials, and the CA. An empty Cookie header drops the session cookie
 # from the requests to the backend, and the Authorization header carries the backend credentials or, without them, is
-# empty to drop the bearer token.
-vmauth_sso_route:
+# empty to drop the bearer token. Users in vmauth_config can take the route too, to get the UI and queries only.
+vmauth_query_route:
   src_paths: ["", "/select/.*"]
   url_prefix: "{{ vmauth_backend_urls }}"
   load_balancing_policy: "{{ vmauth_backend_load_balancing_policy }}"
@@ -100,7 +100,7 @@ vmauth_sso_user:
       logs_account_id: 0
       logs_project_id: 0
     match_claims: "{{ vmauth_sso_match_claims | combine(vmauth_sso_client_claims) }}"
-  url_map: ["{{ vmauth_sso_route }}"]
+  url_map: ["{{ vmauth_query_route }}"]
 
 # The auth.yml content: vmauth_config, plus the SSO section and the SSO user when vmauth_sso_enabled is on.
 vmauth_auth_config: >-
@@ -114,7 +114,10 @@ vmauth_auth_config: >-
            'cookie_secret': vmauth_sso_cookie_secret,
            'session_duration': vmauth_sso_session_duration,
            'insecure': vmauth_sso_insecure | bool,
-         } | combine({'scopes': vmauth_sso_scopes} if vmauth_sso_scopes | length > 0 else {}),
+         } | combine({'scopes': vmauth_sso_scopes} if vmauth_sso_scopes | length > 0 else {})
+           | combine({'auth_params': vmauth_sso_auth_params} if vmauth_sso_auth_params | length > 0 else {})
+           | combine({'default_redirect_url': vmauth_sso_default_redirect_url}
+                     if vmauth_sso_default_redirect_url | length > 0 else {}),
        }],
        'users': vmauth_config.users | default([], true) + [vmauth_sso_user | combine(vmauth_backend_route
                    | dict2items | rejectattr('key', 'in', ['url_prefix', 'url_map']) | items2dict)],

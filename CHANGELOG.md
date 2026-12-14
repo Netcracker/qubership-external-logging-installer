@@ -13,6 +13,10 @@ All notable changes to this project are documented in this file. The format foll
 - `vmauth_sso_match_claims` limits the single sign-on of vmauth to users with given roles, groups, or other token
   claims. Without it, every user who can log in to the client still gets the UI. `vmauth_sso_scopes` sets the scopes
   that vmauth requests. See `docs/victorialogs.md` for the Keycloak setup and examples.
+- `vmauth_sso_auth_params` adds parameters to the login request of the single sign-on, such as `kc_idp_hint`, and
+  `vmauth_sso_default_redirect_url` sets the page after a login from an unsafe address.
+- `docs/victorialogs.md` describes how to combine authentication methods, such as Keycloak for the UI and a write-only
+  user or token for log agents.
 
 ## [0.30.0] - 2026-12-11
 

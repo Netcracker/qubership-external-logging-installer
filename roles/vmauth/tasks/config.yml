@@ -38,9 +38,9 @@
     quiet: true
   when: vmauth_sso_enabled | bool
 
-# vmauth does not start when a claim value is a list. An empty value, such as one from an unset variable, locks every
+# vmauth does not start when a claim or parameter value is a list, or when a parameter replaces one of its own. An empty value, such as one from an unset variable, locks every
 # user out.
-- name: Check the vmauth SSO claims and scopes
+- name: Check the vmauth SSO claims and login request
   ansible.builtin.assert:
     that:
       - vmauth_sso_match_claims is mapping
@@ -52,10 +52,22 @@
         vmauth_sso_match_claims | dict2items | map(attribute='value') | map('string') | map('trim') | select('eq', '')
         | list | length == 0
       - vmauth_sso_scopes is sequence and vmauth_sso_scopes is not string and vmauth_sso_scopes is not mapping
+      - vmauth_sso_auth_params is mapping
+      - >-
+        vmauth_sso_auth_params | dict2items
+        | selectattr('key', 'in', ['', 'response_type', 'client_id', 'redirect_uri', 'scope', 'nonce', 'state'])
+        | list | length == 0
+      - >-
+        vmauth_sso_auth_params | dict2items | map(attribute='value') | reject('string') | reject('number')
+        | reject('boolean') | list | length == 0
+      - vmauth_sso_default_redirect_url is match('(/(?!/)|https?://|$)')
     fail_msg: >-
       vmauth_sso_match_claims must map claim names to nonempty regular expressions, such as
       realm_access.roles: logs-viewer|logs-admin. Join several allowed values with |, not in a list, and leave out iss,
       aud, and azp, which the role sets. vmauth_sso_scopes must be a list, such as [email, groups].
+      vmauth_sso_auth_params must map parameter names to single values, without the parameters that vmauth sets:
+      response_type, client_id, redirect_uri, scope, nonce, and state. vmauth_sso_default_redirect_url must be a path
+      that starts with one /, or an HTTP or HTTPS URL.
     quiet: true
   when: vmauth_sso_enabled | bool
 

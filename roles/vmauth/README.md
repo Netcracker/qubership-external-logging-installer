@@ -39,6 +39,8 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 | `vmauth_sso_cookie_secret` | required with SSO | 16 or more characters that vmauth signs the CSRF cookie of a login with. Generate it with `openssl rand -base64 32` and keep it in a vault. |
 | `vmauth_sso_match_claims` | `{}` | Claims that the token of a user must have, as a mapping of claim names to regular expressions, such as `realm_access.roles: logs-viewer`. Empty lets in every user who can log in to the client. See [Authorization](#authorization). |
 | `vmauth_sso_scopes` | `[]` | List of scopes to request in addition to `openid`, such as `[email, groups]`. |
+| `vmauth_sso_auth_params` | `{}` | Query parameters to add to the login request, as a mapping, such as `kc_idp_hint: github`. They do not restrict access, because users can change them. |
+| `vmauth_sso_default_redirect_url` | `""` | Where users land after the login when the address that they opened is not a safe path on vmauth. Empty means `/`. |
 | `vmauth_sso_src_host` | `.*` | Regular expression for the whole `Host` header, port included, of the requests that get the SSO login page, such as `logs\.example\.com:8427`. |
 | `vmauth_sso_session_duration` | `1h` | Longest session, as a Go duration such as `90m` or `8h`, with no `d` for days. A session also ends when the ID token expires. A value under `1s`, such as `0s`, sets no limit of its own. |
 | `vmauth_sso_insecure` | `false` | `true` makes vmauth send an `http://` redirect URI and set the login cookies without the `Secure` flag, so the browser gets the ID token over HTTP. Set `true` only when users open vmauth over HTTP without a TLS proxy in front. |
@@ -84,6 +86,30 @@ Without backend credentials, fallback backends, and other insert backends, `vmau
 `vmauth_insert_load_balancing_policy`. Other paths go to `vmauth_backend_url` and `vmauth_backend_fallback_urls`, the
 select nodes in `cluster`, picked by `vmauth_backend_load_balancing_policy`. The backend credentials sit in each
 `url_map` entry as an `Authorization` header, because vmauth passes the client header on over the `headers` of a user.
+
+## Other authentication methods
+
+`vmauth_config` takes users with `username` and `password`, `bearer_token`, `auth_token`, or `jwt`, next to each other
+and next to single sign-on. To limit what a user can do, give it one route in `url_map`: `vmauth_insert_route` only
+writes logs, and `vmauth_query_route` only opens the UI and runs queries. Both carry the backend credentials. With
+`vmauth_backend_ca_file`, also add `tls_ca_file: /etc/vmauth/backend-ca.crt` to the user.
+
+```yaml
+vmauth_config:
+  users:
+    - name: ingest
+      username: ingest
+      password: "{{ vault_ingest_password }}"
+      url_map: ["{{ vmauth_insert_route }}"]
+    - name: grafana
+      bearer_token: "{{ vault_grafana_token }}"
+      url_map: ["{{ vmauth_query_route }}"]
+```
+
+Do not combine `vmauth_backend_route` into such a user: it can add a `url_prefix`, which takes every path that the
+`url_map` does not match. The role does not copy key files for `jwt`, so write the keys into `public_keys`. The
+[VictoriaLogs guide](../../docs/victorialogs.md#authentication-methods) has examples for log agents, Grafana, and
+services with a Keycloak client.
 
 ## Single sign-on
 

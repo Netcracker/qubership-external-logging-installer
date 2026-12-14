@@ -1,6 +1,6 @@
 ---
-# Runs the config tasks of the vmauth role with a wrong SSO setting. They must stop at the check of the claims and
-# scopes, which runs before the role contacts the provider or writes a file.
+# Runs the config tasks of the vmauth role with a wrong SSO setting. They must stop at the check of the claims and the
+# login request, which runs before the role contacts the provider or writes a file.
 - name: Run the role with {{ rejected.name }}
   vars:
     vmauth_sso_enabled: true
@@ -11,6 +11,8 @@
     vmauth_password: admin-password
     vmauth_sso_match_claims: "{{ rejected.claims | default({}) }}"
     vmauth_sso_scopes: "{{ rejected.scopes | default([]) }}"
+    vmauth_sso_auth_params: "{{ rejected.auth_params | default({}) }}"
+    vmauth_sso_default_redirect_url: "{{ rejected.redirect | default('') }}"
   block:
     - name: Run the vmauth config tasks
       ansible.builtin.include_tasks: "{{ playbook_dir }}/../../roles/vmauth/tasks/config.yml"
@@ -19,8 +21,8 @@
       ansible.builtin.fail:
         msg: "The vmauth role accepted {{ rejected.name }}."
   rescue:
-    - name: Check that the claims and scopes check stopped the role
+    - name: Check that the expected check stopped the role
       ansible.builtin.assert:
-        that: ansible_failed_task.name == 'Check the vmauth SSO claims and scopes'
+        that: ansible_failed_task.name == 'Check the vmauth SSO claims and login request'
         fail_msg: "Stopped at '{{ ansible_failed_task.name }}': {{ ansible_failed_result.msg | default('') }}"
         quiet: true

@@ -104,6 +104,12 @@ vmauth_sso_match_claims: {}
 # Scopes to request from the provider in addition to openid, such as [email, groups]. Keycloak always applies the
 # default client scopes of the client, so list only its optional ones.
 vmauth_sso_scopes: []
+# Query parameters to add to the login request that the browser sends to the provider, such as kc_idp_hint: github to
+# skip the Keycloak login page. Users can change them, so restrict access with vmauth_sso_match_claims instead.
+vmauth_sso_auth_params: {}
+# Where a user lands after the login when vmauth rejects the address that they opened as an unsafe redirect. Empty
+# means /.
+vmauth_sso_default_redirect_url: ""
 # Regular expression for the whole Host header, port included, of the requests that get the SSO login page, such as
 # logs\.example\.com:8427.
 vmauth_sso_src_host: ".*"

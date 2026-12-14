@@ -39,7 +39,7 @@
           - sso[0].oidc.cookie_secret == 'cookie-secret-0123456789'
           - sso[0].oidc.session_duration == '1h'
           - not sso[0].oidc.insecure
-          - "'scopes' not in sso[0].oidc"
+          - "['scopes', 'auth_params', 'default_redirect_url'] | intersect(sso[0].oidc.keys()) | length == 0"
           - users | length == 2
           - users[0].username == 'admin'
           - users[0].password == 'admin-password'
@@ -132,10 +132,12 @@
         vmauth_env:
           SSL_CERT_DIR: /etc/vmauth/sso-ca:/opt/certs
 
-    - name: Check that the SSO claims and scopes reach the config next to the claims of the role
+    - name: Check that the SSO claims, scopes, and login parameters reach the config next to the claims of the role
       ansible.builtin.assert:
         that:
           - auth_yml.sso[0].oidc.scopes == ['email', 'groups']
+          - "auth_yml.sso[0].oidc.auth_params == {'kc_idp_hint': 'github'}"
+          - auth_yml.sso[0].oidc.default_redirect_url == '/select/vmui/'
           - >-
             auth_yml.users[1].jwt.match_claims == {
               'iss': 'https://keycloak\\.example\\.test/realms/logs', 'aud': 'logs\\.ui', 'azp': 'logs\\.ui',
@@ -149,11 +151,13 @@
         vmauth_sso_client_id: logs.ui
         vmauth_password: admin-password
         vmauth_sso_scopes: [email, groups]
+        vmauth_sso_auth_params: { kc_idp_hint: github }
+        vmauth_sso_default_redirect_url: /select/vmui/
         vmauth_sso_match_claims:
           resource_access.logs\.ui.roles: viewer|admin
           email_verified: true
 
-    - name: Check that the role rejects wrong SSO claims and scopes
+    - name: Check that the role rejects wrong SSO claims and login parameters
       ansible.builtin.include_tasks: rejected.yml
       loop:
         - { name: a claim that the role sets, claims: { aud: ".*" } }
@@ -162,9 +166,34 @@
         - { name: a null value, claims: { realm_access.roles: null } }
         - { name: claims that are not a mapping, claims: [viewer] }
         - { name: scopes in a string, scopes: email groups }
+        - { name: a login parameter that vmauth sets, auth_params: { redirect_uri: "https://example.test" } }
+        - { name: a list in a login parameter, auth_params: { prompt: [login] } }
+        - { name: a redirect to another host without a scheme, redirect: //example.test }
       loop_control:
         loop_var: rejected
         label: "{{ rejected.name }}"
+
+    - name: Check that SSO works next to an ingest-only user and a query-only token
+      ansible.builtin.assert:
+        that:
+          - auth_yml.users | map(attribute='name') | list == ['ingest', 'grafana', 'sso']
+          - "auth_yml.users[0].url_map == [{'src_paths': ['/insert/.*'], 'url_prefix': 'http://10.0.0.1:9428',
+              'headers': ['Authorization: Basic ' ~ 'victorialogs:vl-password' | b64encode]}]"
+          - auth_yml.users[1].url_map == auth_yml.users[2].url_map
+          - auth_yml.users[1].url_map[0].src_paths == ['', '/select/.*']
+          - "'url_prefix' not in auth_yml.users[0] and 'url_prefix' not in auth_yml.users[1]"
+        fail_msg: "Rendered users: {{ auth_yml.users | to_json }}"
+        quiet: true
+      vars:
+        vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
+        vmauth_sso_client_id: victorialogs
+        victorialogs_ha_nodes: [{ url: "http://10.0.0.1:9428" }, { url: "http://10.0.0.2:9428" }]
+        victorialogs_http_auth_password: vl-password
+        vmauth_config:
+          users:
+            - { name: ingest, username: ingest, password: ingest-password, url_map: ["{{ vmauth_insert_route }}"] }
+            - { name: grafana, bearer_token: grafana-token, url_map: ["{{ vmauth_query_route }}"] }
 
     - name: Check that SSO on accepts an explicit null sso list and keeps the users and unauthorized_user
       ansible.builtin.assert:
