@@ -168,7 +168,12 @@
         - { name: scopes in a string, scopes: email groups, check: vmauth_sso_scopes is sequence }
         - { name: a nested list of scopes, scopes: [email, [groups]], check: vmauth_sso_scopes | reject }
         - { name: login parameters that are not a mapping, auth_params: [prompt], check: vmauth_sso_auth_params is mapping }
-        - { name: a login parameter that vmauth sets, auth_params: { scope: email }, check: "'redirect_uri', 'scope'" }
+        - { name: the login parameter response_type that vmauth sets, auth_params: { response_type: test }, check: "'redirect_uri', 'scope'" }
+        - { name: the login parameter client_id that vmauth sets, auth_params: { client_id: test }, check: "'redirect_uri', 'scope'" }
+        - { name: the login parameter redirect_uri that vmauth sets, auth_params: { redirect_uri: test }, check: "'redirect_uri', 'scope'" }
+        - { name: the login parameter scope that vmauth sets, auth_params: { scope: test }, check: "'redirect_uri', 'scope'" }
+        - { name: the login parameter nonce that vmauth sets, auth_params: { nonce: test }, check: "'redirect_uri', 'scope'" }
+        - { name: the login parameter state that vmauth sets, auth_params: { state: test }, check: "'redirect_uri', 'scope'" }
         - { name: a list in a login parameter, auth_params: { prompt: [login] }, check: "auth_params | dict2items | map(attribute='value')" }
         - { name: a redirect to another host without a scheme, redirect: //example.test, check: vmauth_sso_default_redirect_url }
         - { name: a relative redirect, redirect: select/vmui/, check: vmauth_sso_default_redirect_url }

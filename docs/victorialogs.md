@@ -779,7 +779,8 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" |
 The VictoriaLogs outputs of the `fluentbit` and `fluentd` roles send a username and password. Prefer those, because the
 roles also manage the buffers, retries, and CA files. In the `ha` topology, stay with the password: the agents must send
 every log to each host, and the examples below send to one. When the agents must send a token, write the output
-yourself. For Fluent Bit:
+yourself. The examples take the settings of the managed outputs from your inventory, such as the URI with its stream
+fields, the retries, and the size of the queue; only the address and the token are new. For Fluent Bit:
 
 ```yaml
 fluentbit_output: custom
@@ -789,13 +790,17 @@ fluentbit_custom_output_conf: |
       Match             {{ fluentbit_victorialogs_match }}
       Host              10.0.0.10
       Port              8427
-      URI               /insert/jsonline?_stream_fields=stream&_msg_field=log&_time_field=date
+      URI               {{ fluentbit_victorialogs_uri }}
       Format            json_lines
       Json_Date_Key     date
       Json_Date_Format  iso8601
-      Compress          gzip
-      Retry_Limit       5
-      storage.total_limit_size 512M
+      Compress          {{ fluentbit_victorialogs_compress }}
+      Workers           {{ fluentbit_victorialogs_workers }}
+      net.keepalive     {{ fluentbit_victorialogs_keepalive }}
+      net.keepalive_idle_timeout {{ fluentbit_victorialogs_keepalive_idle_timeout }}
+      net.keepalive_max_recycle {{ fluentbit_victorialogs_keepalive_max_recycle }}
+      Retry_Limit       {{ fluentbit_victorialogs_retry_limit | string | lower }}
+      storage.total_limit_size {{ fluentbit_victorialogs_total_limit_size }}
       Header            Authorization Bearer {{ vault_ingest_token }}
       tls               On
       tls.verify        On
@@ -819,14 +824,14 @@ fluentd_custom_output_conf: |
   </filter>
   <match {{ fluentd_match }}>
     @type http
-    endpoint https://10.0.0.10:8427/insert/jsonline?_stream_fields=stream&_msg_field=log,message&_time_field=date
+    @id victorialogs_token
+    endpoint https://10.0.0.10:8427{{ fluentd_victorialogs_uri }}
     headers {"Authorization":"Bearer {{ vault_ingest_token }}"}
     content_type application/stream+json
     json_array false
-    compress gzip
-    # The defaults of the role. Keep your fluentd_victorialogs_read_timeout if you changed it.
+    compress {{ fluentd_victorialogs_compress }}
     open_timeout 10
-    read_timeout 60
+    read_timeout {{ fluentd_victorialogs_read_timeout }}
     retryable_response_codes [429, 500, 502, 503, 504]
     <format>
       @type json
@@ -836,10 +841,12 @@ fluentd_custom_output_conf: |
       path /fluentd/buffer/victorialogs-token
       # Drop the logs that vmauth rejects, as with an old token, instead of copying them to the disk without a limit.
       disable_chunk_backup true
-      flush_interval 5s
-      total_limit_size 512M
-      retry_forever true
-      retry_max_interval 60s
+      flush_interval {{ fluentd_victorialogs_flush_interval }}
+      total_limit_size {{ fluentd_victorialogs_total_limit_size }}
+      retry_forever {{ fluentd_victorialogs_retry_forever | bool | lower }}
+      retry_max_times {{ fluentd_victorialogs_retry_max_times }}
+      evacuate_limit_size {{ fluentd_victorialogs_total_limit_size }}
+      retry_max_interval {{ fluentd_victorialogs_retry_max_interval }}
     </buffer>
   </match>
 ```
