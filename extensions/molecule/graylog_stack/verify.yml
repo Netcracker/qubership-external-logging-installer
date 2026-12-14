@@ -1,7 +1,8 @@
 ---
 - name: Verify the Graylog stack
   hosts: all
-  gather_facts: false
+  # The prerequisite checks read the memory size.
+  gather_facts: true
   become: true
   tasks:
     - name: Wait until Graylog reports ALIVE through nginx
@@ -88,3 +89,11 @@
           - graylog_secret | hash('sha256') != '962fd74cb98aae5dc21e19290d3f90c2d0a2359ac113563049efa73229150617'
         quiet: true
       no_log: true
+
+    # Converge turns the checks off. The command that reads the disk size failed on a directory that did not exist yet.
+    - name: Run the prerequisite checks with a data directory that does not exist
+      ansible.builtin.include_role:
+        name: graylog
+        tasks_from: preflight_checks
+      vars:
+        graylog_volume: /srv/molecule-missing/graylog data

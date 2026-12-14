@@ -1,5 +1,6 @@
 ---
 # Deploys playbooks/graylog.yml into a privileged systemd container that runs its own Docker daemon.
+# side_effect.yml puts back the daemon.json of the earlier playbook and runs the playbook again, as an upgrade does.
 # Run from the extensions/ directory: molecule test -s graylog_stack
 driver:
   name: docker
@@ -48,6 +49,8 @@ scenario:
     - create
     - prepare
     - converge
+    - verify
+    - side_effect
     - verify
     - destroy
 verifier:

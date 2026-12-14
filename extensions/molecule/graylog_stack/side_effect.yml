@@ -1,0 +1,119 @@
+---
+# An upgrade from the playbook that ran the common and prepare_environment roles. The component roles and the data
+# layout did not change, so the running stack stands in for the earlier install, with the host state of those roles.
+- name: Put back the host state of the earlier playbook
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    # The output of daemon.json.j2 in prepare_environment without a registry.
+    - name: Write the earlier daemon.json
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        mode: "0644"
+        content: |
+          {
+            "icc" : false,
+            "live-restore" : true,
+            "log-driver": "json-file",
+            "log-opts": {
+              "max-size": "50m",
+              "max-file": "6"
+            }
+          }
+
+    - name: Set the earlier mode of the data directory
+      ansible.builtin.file:
+        path: /var/lib
+        state: directory
+        mode: "0777"
+
+    - name: Read the Docker process ID before the upgrade
+      ansible.builtin.slurp:
+        src: /var/run/docker.pid
+      register: docker_pid_before
+
+    # Graylog keeps the cluster ID in MongoDB, so an empty database would get a new one.
+    - name: Read the Graylog cluster ID before the upgrade
+      ansible.builtin.uri:
+        url: https://localhost/api/system
+        validate_certs: false
+        user: admin
+        password: "{{ root_password | default('admin') }}"
+        force_basic_auth: true
+      register: graylog_system_before
+
+    - name: Read the Graylog config before the upgrade
+      ansible.builtin.slurp:
+        src: /var/lib/graylog/config/graylog.conf
+      register: graylog_config_before
+      no_log: true
+
+- name: Upgrade with the Graylog playbook
+  ansible.builtin.import_playbook: ../../../playbooks/graylog.yml
+
+- name: Check the upgraded host
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Read the Graylog cluster ID after the upgrade
+      ansible.builtin.uri:
+        url: https://localhost/api/system
+        validate_certs: false
+        user: admin
+        password: "{{ root_password | default('admin') }}"
+        force_basic_auth: true
+      register: graylog_system_after
+      until: graylog_system_after.status == 200
+      retries: 30
+      delay: 10
+
+    - name: Read the Graylog config after the upgrade
+      ansible.builtin.slurp:
+        src: /var/lib/graylog/config/graylog.conf
+      register: graylog_config_after
+      no_log: true
+
+    - name: Check that Graylog kept its database and password secret
+      ansible.builtin.assert:
+        that:
+          - graylog_system_before.json.cluster_id | length > 0
+          - graylog_system_after.json.cluster_id == graylog_system_before.json.cluster_id
+          - graylog_config_after.content | b64decode | regex_search(secret_line)
+            == graylog_config_before.content | b64decode | regex_search(secret_line)
+        quiet: true
+      vars:
+        secret_line: (?m)^password_secret.*$
+      no_log: true
+
+    - name: Read the Docker process ID after the upgrade
+      ansible.builtin.slurp:
+        src: /var/run/docker.pid
+      register: docker_pid_after
+
+    - name: Read daemon.json
+      ansible.builtin.slurp:
+        src: /etc/docker/daemon.json
+      register: daemon_json
+
+    - name: Read the mode of the daemon.json file and of the data directory
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: upgraded_paths
+      loop: [/etc/docker/daemon.json, /var/lib]
+
+    - name: Check that Docker restarted with the same settings and the data directory kept its mode
+      ansible.builtin.assert:
+        that:
+          - docker_pid_after.content != docker_pid_before.content
+          - daemon_json.content | b64decode | from_json == expected_daemon_json
+          - upgraded_paths.results[0].stat.mode == '0600'
+          - upgraded_paths.results[1].stat.mode == '0777'
+        quiet: true
+      vars:
+        expected_daemon_json:
+          icc: false
+          live-restore: true
+          log-driver: json-file
+          log-opts: { max-size: 50m, max-file: "6" }

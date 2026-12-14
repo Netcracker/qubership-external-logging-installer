@@ -14,10 +14,11 @@ Prepares a host for any stack in the collection. Run it first in every play:
 
 - Warns when the OS is not Ubuntu 20.04, 22.04, or 24.04, or RHEL, Rocky, or Oracle Linux 8 or 9.
 - Warns when the inventory sets an old variable name. Every role lists its old names in `vars/deprecated.yml`.
-- Stops when the host has data from an earlier install in a directory that the data directory setting no longer
-  points to, because the stack would start with empty data. The message names the `observability_data_dir` value
-  that keeps the old data. Set `host_prepare_check_legacy_data: false` only after moving the data. The `victorialogs`
-  role checks for data from the VictoriaLogs playbooks itself, because that data maps to `victorialogs_storage_dir`.
+- Stops when the host has Graylog data from an earlier install in `/var/lib` or `/srv/docker/graylog` and the data
+  directory setting points elsewhere, because the stack would start with empty data. The check does not find data in
+  any other directory. The message names the `observability_data_dir` value that keeps the old data. Set
+  `host_prepare_check_legacy_data: false` only after moving the data. The `victorialogs` role checks for data from the
+  VictoriaLogs playbooks itself, because that data maps to `victorialogs_storage_dir`.
 
 Run only the checks with `tasks_from: preflight`.
 

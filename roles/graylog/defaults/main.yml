@@ -19,6 +19,33 @@ docker_ports:
 validate_certs: false
 ssl_cert_file: ~
 
+####################################################### Stack ##########################################################
+# Settings that every role of playbooks/graylog.yml reads. They were defaults of the common and prepare_environment
+# roles.
+
+## Data directory of the stack when neither graylog_volume nor observability_data_dir is set.
+graylog_default_volume: /var/lib
+
+## Directory on the host for the registry CA files, and on the controller where preflight copies them from.
+ssl_data_host_path: /etc/logging/ssl
+# ssl_module_files_path: /path/on/the/controller
+
+## Raw artifact registry, for the plugins, the content packs, and the certificates archive.
+raw_artifacts_registry_validate_certs: false
+raw_artifacts_registry_ca_cert_file: ~
+
+## Docker registry of the stack images.
+docker_registry_validate_certs: false
+docker_container_timeout: 300
+
+## MongoDB account of Graylog.
+mongodb_graylog_username: graylog
+mongodb_graylog_password: graylog
+
+## Log duplication to the Graylog of the other side, when other_side_graylog_host is set.
+duplicator_default_port: 12202
+duplicator_enabled: "{{ other_side_graylog_host | default('') | trim | length > 0 | ternary(true, false) }}"
+
 ####################################################### Plugins ########################################################
 
 # List of default plugins names
@@ -85,11 +112,11 @@ ring_size: 262144
 inputbuffer_ring_size: 65536
 inputbuffer_processors: 2
 
-# Process buffer parameters
-processbuffer_processors: 5
+# Process buffer parameters. The default is half the CPUs of the host, at least 1.
+processbuffer_processors: "{{ [ansible_facts['processor_vcpus'] | default(10) | int // 2, 1] | max }}"
 
-# Output buffer parameters
-outputbuffer_processors: 5
+# Output buffer parameters. The default is half the CPUs of the host, at least 1.
+outputbuffer_processors: "{{ [ansible_facts['processor_vcpus'] | default(10) | int // 2, 1] | max }}"
 outputbuffer_processor_threads_max_pool_size: 30
 output_batch_size: 1000
 

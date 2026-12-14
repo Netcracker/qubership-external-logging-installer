@@ -1,0 +1,21 @@
+---
+# CA files that preflight copies from ssl_module_files_path on the controller to ssl_data_host_path on the host: the
+# CA of each registry whose certificate is checked. A null file name counts as unset.
+graylog_ca_files: >-
+  {{ [] if ssl_module_files_path | default('', true) | length == 0 else
+     ([raw_artifacts_registry_ca_cert_file]
+      if raw_artifacts_registry_validate_certs | bool and raw_artifacts_registry_ca_cert_file | default('', true) | length > 0
+      else [])
+     + ([docker_registry_ca_cert_file]
+        if docker_registry_validate_certs | bool and docker_registry_ca_cert_file | default('', true) | length > 0
+        else []) }}
+
+# Docker containers of the stack, whose published ports the port check leaves out.
+graylog_stack_containers:
+  - graylog_graylog_1
+  - graylog_web_1
+  - graylog_storage_1
+  - graylog_mongo_1
+  - graylog_fluentd_1
+  - graylog_fluentbit_1
+  - graylog_auth_proxy

@@ -187,7 +187,9 @@ Each stage ends with a tagged release and updated docs.
 - [x] Extract keepalived from `prepare_environment` into a shared `keepalived` role. Keep the Graylog health-check
       script as the Graylog stack's check.
 - [ ] Move the remaining Graylog-only parts of `prepare_environment` (duplicator ports, container checks) into the
-      `graylog` role, then remove `prepare_environment` and `common`.
+      `graylog` role, then remove `prepare_environment` and `common`. The move is done: `graylog.yml` runs
+      `graylog` `tasks_from: preflight`, `host_prepare`, and `container_runtime`, and no longer configures keepalived.
+      The removal of the two roles and of `keepalived` is next.
 - [x] Add Molecule scenarios for the foundation roles and `keepalived`.
 - [ ] Fix the bugs that the stage 2 survey found in the code being merged:
   - an empty `docker_registry` yields `/image`, because the check compares it with `0`;
@@ -196,7 +198,7 @@ Each stage ends with a tagged release and updated docs.
   - downloads reuse fixed `/tmp` paths. The exporters no longer do since stage 4; `common` still does for certificates.
 - [ ] Raise the `galaxy.yml` dependency floors to the versions the code needs, and add containers.podman.
 - [ ] Update `tests/run-installer-ci.sh`, which lists `common` and `prepare_environment` by name.
-- [ ] When the Graylog roles move to the shared roles, keep copying the registry and artifact CA files from
+- [x] When the Graylog roles move to the shared roles, keep copying the registry and artifact CA files from
       `ssl_module_files_path` on the controller to the managed host: `container_runtime` and `artifact_fetch` read
       them on the host.
 - [ ] Molecule coverage that the stage 2 review asked for:
