@@ -38,6 +38,27 @@
     quiet: true
   when: vmauth_sso_enabled | bool
 
+# vmauth does not start when a claim value is a list. An empty value, such as one from an unset variable, locks every
+# user out.
+- name: Check the vmauth SSO claims and scopes
+  ansible.builtin.assert:
+    that:
+      - vmauth_sso_match_claims is mapping
+      - vmauth_sso_match_claims | dict2items | selectattr('key', 'in', ['iss', 'aud', 'azp']) | list | length == 0
+      - >-
+        vmauth_sso_match_claims | dict2items | map(attribute='value') | reject('string') | reject('number')
+        | reject('boolean') | list | length == 0
+      - >-
+        vmauth_sso_match_claims | dict2items | map(attribute='value') | map('string') | map('trim') | select('eq', '')
+        | list | length == 0
+      - vmauth_sso_scopes is sequence and vmauth_sso_scopes is not string and vmauth_sso_scopes is not mapping
+    fail_msg: >-
+      vmauth_sso_match_claims must map claim names to nonempty regular expressions, such as
+      realm_access.roles: logs-viewer|logs-admin. Join several allowed values with |, not in a list, and leave out iss,
+      aud, and azp, which the role sets. vmauth_sso_scopes must be a list, such as [email, groups].
+    quiet: true
+  when: vmauth_sso_enabled | bool
+
 # vmauth starts without the provider keys when the issuer is wrong or unreachable, and every SSO login then fails. The
 # check runs on the host; vmauth reaches the provider from its container, with the proxy settings in vmauth_env.
 - name: Read the discovery document of the SSO provider

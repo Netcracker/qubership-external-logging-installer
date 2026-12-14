@@ -8,6 +8,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- `vmauth_sso_match_claims` limits the single sign-on of vmauth to users with given roles, groups, or other token
+  claims. Without it, every user who can log in to the client still gets the UI. `vmauth_sso_scopes` sets the scopes
+  that vmauth requests. See `docs/victorialogs.md` for the Keycloak setup and examples.
+
 ## [0.30.0] - 2026-12-11
 
 ### Added

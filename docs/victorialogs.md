@@ -694,11 +694,157 @@ the password of the default user.
 5. Run the playbook. Open `/select/vmui/` at the scheme, host, and port of the redirect URI from step 2, such as
    `https://<vmauth host>:8427/select/vmui/`, and select **Login with SSO**.
 
-Every user that the realm lets log in to the client gets the UI, with no roles or groups checked. A session lasts
+With these settings, every user who can log in to the client gets the UI. To let in only some of them, see
+[Restricting access by role, group, or attribute](#restricting-access-by-role-group-or-attribute). A session lasts
 `vmauth_sso_session_duration`, 1 hour by default, or less when the ID token expires sooner; a value under `1s`, such as
 `0s`, leaves the session to the ID token. Then the UI shows the login page again. vmauth has no logout. The
 [vmauth role](../roles/vmauth/README.md#single-sign-on) describes what the role generates, how it changes requests
 without credentials, and how vmauth handles provider outages.
+
+### Restricting access by role, group, or attribute
+
+Set `vmauth_sso_match_claims` to the claims that the ID token of a user must have. A user without them logs in to
+Keycloak but then gets the vmauth login page with **Access Denied**. The setting does not affect log agents and other
+users with a password.
+
+#### What to configure in Keycloak
+
+vmauth reads only the ID token, and Keycloak leaves roles, groups, and custom attributes out of it by default. Without a
+mapper, a rule on them denies everyone.
+
+1. Give users something to check:
+
+   - *Client role, recommended:* in **Clients** > `victorialogs` > **Roles**, create a role such as `viewer`. Assign it
+     to users, or to a group whose members inherit it, on the **Role mapping** tab.
+   - *Realm role:* create it in **Realm roles**, and assign it in the same way.
+   - *Group:* create it in **Groups**, and add the users on the **Members** tab.
+   - *Attribute:* add it in **Realm settings** > **User profile**, then set it on the users. Let only admins edit it, or
+     users can grant themselves access.
+
+2. Open **Clients** > `victorialogs` > **Client scopes** > `victorialogs-dedicated`, and add a mapper by configuration.
+   Turn on **Add to ID token** in each mapper.
+
+   | Check | Mapper type | Mapper settings | Claim to match |
+   | ----- | ----------- | --------------- | -------------- |
+   | Client role | User Client Role | Client ID `victorialogs`, Token Claim Name `roles`, Multivalued on | `roles` |
+   | Realm role | User Realm Role | Token Claim Name `realm_access.roles`, Multivalued on | `realm_access.roles` |
+   | Group | Group Membership | Token Claim Name `groups`, Full group path off | `groups` |
+   | Attribute | User Attribute | User Attribute `department`, Token Claim Name `department` | `department` |
+
+   With **Full group path** on, the values start with a slash, such as `/logs-team`.
+
+3. Check the result in **Clients** > `victorialogs` > **Client scopes** > **Evaluate**: select a user and open
+   **Generated ID token**. The claim must be there.
+
+Add only the claims that you match. vmauth keeps the ID token in one cookie, and browsers drop a cookie over about
+4 KB, so the login fails for a user whose token lists many roles or groups. The client role mapper above keeps the
+token small, because it adds the roles of one client only.
+
+#### Examples
+
+Allow the users with one client role:
+
+```yaml
+vmauth_sso_match_claims:
+  roles: viewer
+```
+
+Allow the users with any of several roles. The value is a regular expression for the whole role name, so `viewer` does
+not match `payments-viewer`:
+
+```yaml
+vmauth_sso_match_claims:
+  roles: viewer|admin
+```
+
+Allow the users with a realm role. A dot in the claim name separates nested levels:
+
+```yaml
+vmauth_sso_match_claims:
+  realm_access.roles: logs-viewer
+```
+
+Allow the members of a group who also have one of two values in an attribute. All claims must match:
+
+```yaml
+vmauth_sso_match_claims:
+  groups: logs-team
+  department: sre|support
+```
+
+Allow the users with a verified email address in one domain. Keycloak sends both claims by default; other providers can
+need the `email` scope in `vmauth_sso_scopes`:
+
+```yaml
+vmauth_sso_match_claims:
+  email: '[^@]+@example\.com'
+  email_verified: true
+```
+
+#### Scopes
+
+vmauth requests the `openid` scope, and Keycloak adds the default client scopes of the client, such as `email`,
+`profile`, and the dedicated scope. Set `vmauth_sso_scopes` only when the mapper is in an *optional* client scope. For
+example, with the group mapper in an optional client scope named `groups`:
+
+```yaml
+vmauth_sso_scopes:
+  - groups
+vmauth_sso_match_claims:
+  groups: logs-team
+```
+
+Keycloak rejects the login with `invalid_scope` when the client does not have a scope in the list.
+
+#### Different access for different roles
+
+`vmauth_sso_match_claims` lets a user in to all logs. To show the users with another role only some of the logs, add a
+JWT user to `vmauth_config`. In this example for the `single` topology in bridge mode, the client roles `viewer` and
+`admin` see all logs, and `payments-viewer` sees only the log streams with `namespace="payments"`:
+
+```yaml
+vmauth_sso_match_claims:
+  roles: viewer|admin
+vmauth_config:
+  users:
+    # The default user, which log agents use.
+    - "{{ {'username': vmauth_username, 'password': vmauth_password} | combine(vmauth_backend_route) }}"
+    - name: sso-payments
+      jwt:
+        oidc:
+          issuer: "{{ vmauth_sso_issuer }}"
+        default_vm_access_claim:
+          logs_account_id: 0
+          logs_project_id: 0
+        match_claims:
+          iss: "{{ vmauth_sso_issuer | regex_escape }}"
+          aud: "{{ vmauth_sso_client_id | regex_escape }}"
+          azp: "{{ vmauth_sso_client_id | regex_escape }}"
+          roles: payments-viewer
+      url_map:
+        - src_paths: ["", "/select/.*"]
+          # {namespace="payments"}, percent-encoded. A client cannot override it.
+          url_prefix: "http://victorialogs:9428/?extra_stream_filters=%7Bnamespace%3D%22payments%22%7D"
+          # Keep the tokens away from VictoriaLogs, and pin the tenant.
+          headers: ["Cookie:", "Authorization:", "AccountID: 0", "ProjectID: 0"]
+```
+
+Give each person only one of these roles. A token can match several users: the one with the most claims wins, and vmauth
+does not define the order of users with the same number of claims. `namespace` must be a stream field; for another
+field, use `extra_filters` with a [LogsQL filter](https://docs.victoriametrics.com/victorialogs/querying/#extra-filters).
+
+#### Checking the rules
+
+Log in once as a user with the role and once as a user without it. When something is off:
+
+- **Access Denied for everyone:** the claim is missing from the ID token or has another name or value. Compare it with
+  the token from **Evaluate**.
+- **Access for everyone:** look for a JWT user in `vmauth_config` that matches the same tokens, such as one that checks
+  only `iss`. A token that `vmauth_sso_match_claims` denies falls through to that user.
+- **Access after the role is removed:** vmauth reads the roles from the ID token, so a change in Keycloak applies at the
+  next login. `vmauth_sso_session_duration` limits the delay.
+- **Access Denied after switching users:** Keycloak still has the session of the first user. Log out of Keycloak, then
+  log in again.
 
 ## Upgrading from the VictoriaLogs playbooks
 

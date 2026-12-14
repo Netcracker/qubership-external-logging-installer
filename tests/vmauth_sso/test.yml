@@ -39,6 +39,7 @@
           - sso[0].oidc.cookie_secret == 'cookie-secret-0123456789'
           - sso[0].oidc.session_duration == '1h'
           - not sso[0].oidc.insecure
+          - "'scopes' not in sso[0].oidc"
           - users | length == 2
           - users[0].username == 'admin'
           - users[0].password == 'admin-password'
@@ -130,6 +131,40 @@
         vmauth_sso_ca_file: /etc/pki/keycloak-ca.crt
         vmauth_env:
           SSL_CERT_DIR: /etc/vmauth/sso-ca:/opt/certs
+
+    - name: Check that the SSO claims and scopes reach the config next to the claims of the role
+      ansible.builtin.assert:
+        that:
+          - auth_yml.sso[0].oidc.scopes == ['email', 'groups']
+          - >-
+            auth_yml.users[1].jwt.match_claims == {
+              'iss': 'https://keycloak\\.example\\.test/realms/logs', 'aud': 'logs\\.ui', 'azp': 'logs\\.ui',
+              'resource_access.logs\\.ui.roles': 'viewer|admin', 'email_verified': true}
+          - auth_yml.users[0] == vmauth_config.users[0]
+        fail_msg: "Rendered SSO user: {{ auth_yml.users[1] | to_json }}"
+        quiet: true
+      vars:
+        vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
+        vmauth_sso_client_id: logs.ui
+        vmauth_password: admin-password
+        vmauth_sso_scopes: [email, groups]
+        vmauth_sso_match_claims:
+          resource_access.logs\.ui.roles: viewer|admin
+          email_verified: true
+
+    - name: Check that the role rejects wrong SSO claims and scopes
+      ansible.builtin.include_tasks: rejected.yml
+      loop:
+        - { name: a claim that the role sets, claims: { aud: ".*" } }
+        - { name: a list of values, claims: { realm_access.roles: [viewer, admin] } }
+        - { name: an empty value, claims: { realm_access.roles: "" } }
+        - { name: a null value, claims: { realm_access.roles: null } }
+        - { name: claims that are not a mapping, claims: [viewer] }
+        - { name: scopes in a string, scopes: email groups }
+      loop_control:
+        loop_var: rejected
+        label: "{{ rejected.name }}"
 
     - name: Check that SSO on accepts an explicit null sso list and keeps the users and unauthorized_user
       ansible.builtin.assert:
