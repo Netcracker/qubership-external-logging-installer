@@ -6,7 +6,7 @@ vmalert_image: >-
   {{ vmalert_default_image | regex_replace(':[^:/]+$', '')
      | regex_replace('^docker[.]io/', '' if vl_registry | default('', true) | length > 0 else 'docker.io/') }}
 # The pinned image, which Renovate updates. Set vmalert_image instead.
-vmalert_default_image: "docker.io/victoriametrics/vmalert:v1.157.0"
+vmalert_default_image: "docker.io/victoriametrics/vmalert:v1.158.0"
 
 vmalert_container_name: vmalert
 
