@@ -7,6 +7,10 @@ vmauth_image_ref: >-
         else ':' ~ vmauth_version | default(vmauth_default_image | regex_replace('^.*:', ''))) }}
 
 vmauth_host_network: "{{ vmauth_network_mode == 'host' }}"
+# The engine that container_runtime runs vmauth with.
+vmauth_engine: >-
+  {{ container_runtime_engine | default(observability_container_runtime | default(vl_container_runtime
+     | default('docker'))) }}
 
 # URLs of the VictoriaLogs nodes that serve reads, the local one first: all nodes of the ha topology, or the select
 # nodes of the cluster topology. The playbook sets victorialogs_ha_nodes, victorialogs_select_nodes, and

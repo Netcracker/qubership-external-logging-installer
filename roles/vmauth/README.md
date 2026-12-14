@@ -53,6 +53,13 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 The role writes `auth.yml` with mode `0640`. The container carries the file's checksum in a label, so a changed file
 recreates vmauth, also on a later run when the run that changed it failed earlier.
 
+Before the role replaces `auth.yml`, it runs `vmauth -dryRun` with the new config, the image, and the flags of the
+container. When vmauth does not accept it, the role stops and leaves the current `auth.yml` and the container as they
+were, so log agents keep sending. The new config stays in `vmauth_config_dir` as `auth.yml.new`, with the same
+passwords and mode, until the next successful run. The error message of the role has the command that shows the reason.
+The role does not print the reason itself, because vmauth can quote passwords in it. The dry run does not check that
+backends, a `tls_ca_file`, or an OpenID Connect provider work. In check mode the role skips it.
+
 ## Certificate copies
 
 The role copies the certificate and key into `vmauth_config_dir` as `vmauth-tls.crt` and `vmauth-tls.key`, the key
@@ -95,12 +102,12 @@ each request work as before.
 
 After the login, vmauth keeps the provider's ID token in the `_vmauth_sso` cookie and passes the user's requests to
 `vmauth_backend_url` and the fallback backends, picked by `vmauth_backend_load_balancing_policy` as for the default
-user, with the backend credentials and the CA of `vmauth_backend_route`. An SSO user reaches only the start page `/` and the `/select/` paths, which hold the UI and the
-queries; vmauth answers other paths with an error. A browser sends the session cookie with a form that a page of the
-same site submits, so the ingestion and deletion paths stay closed to it, and log agents keep using their own users.
-Every SSO user can query every tenant: a request picks the tenant with the `AccountID` and `ProjectID` headers. vmauth
-checks that a token comes from the provider and was issued to the client, not whether it is an ID token or an access
-token.
+user, with the backend credentials and the CA of `vmauth_backend_route`. An SSO user reaches only the start page `/` and
+the `/select/` paths, which hold the UI and the queries; vmauth answers other paths with an error. A browser sends the
+session cookie with a form that a page of the same site submits, so the ingestion and deletion paths stay closed to it,
+and log agents keep using their own users. Every SSO user can query every tenant: a request picks the tenant with the
+`AccountID` and `ProjectID` headers. vmauth checks that a token comes from the provider and was issued to the client,
+not whether it is an ID token or an access token.
 
 vmauth sends the client secret to the token endpoint in the request body, as `client_secret_post`. Keycloak accepts
 it; with another provider, register the client for that method.

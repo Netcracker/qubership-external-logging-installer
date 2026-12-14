@@ -1,0 +1,25 @@
+---
+- name: Run the vmauth role with {{ rejected.name }}
+  block:
+    - name: Run the vmauth config tasks
+      ansible.builtin.include_role:
+        name: vmauth
+        tasks_from: config.yml
+      vars:
+        vmauth_config: >-
+          {{ rejected.config | default({'users': [{'username': 'admin', 'password': 'molecule-secret',
+                                                   'url_prefix': 'http://127.0.0.1:9428'}]}) }}
+        vmauth_extra_args: "{{ rejected.extra_args | default([]) }}"
+        vmauth_env: "{{ rejected.env | default({}) }}"
+
+    - name: Report that the role accepted the settings
+      ansible.builtin.fail:
+        msg: The vmauth role accepted settings that vmauth does not start with.
+  rescue:
+    - name: Check where the role stopped
+      ansible.builtin.assert:
+        that:
+          - ansible_failed_task.name == 'Stop when vmauth does not accept the new config'
+          - "'molecule-secret' not in ansible_failed_result.msg"
+        fail_msg: "Stopped at '{{ ansible_failed_task.name }}'"
+        quiet: true

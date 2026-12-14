@@ -1,4 +1,56 @@
 ---
+- name: Check that a config that vmauth does not accept changes nothing
+  hosts: victorialogs
+  gather_facts: true
+  become: true
+  vars:
+    vmauth_dir: /etc/observability/vmauth
+    engine: "{{ observability_container_runtime }}"
+  tasks:
+    - name: Read the vmauth config before the run
+      ansible.builtin.stat:
+        path: "{{ vmauth_dir }}/auth.yml"
+      register: config_before
+
+    - name: Read the vmauth container before the run
+      ansible.builtin.command: "{{ engine }} inspect --format {{ '{{.Id}} {{.State.StartedAt}}' | quote }} vmauth"
+      register: container_before
+      changed_when: false
+
+    - name: Run the vmauth role with settings that vmauth does not accept
+      ansible.builtin.include_tasks: tasks/rejected_vmauth.yml
+      loop:
+        - name: an invalid regular expression
+          config:
+            users:
+              - username: admin
+                password: molecule-secret
+                url_map: [{ src_paths: ["("], url_prefix: "http://127.0.0.1:9428" }]
+        # vmauth reads the flag from the second variable, so this fails only when the whole environment reaches the check.
+        - name: an invalid flag in the environment
+          extra_args: [-envflag.enable]
+          env: { MOLECULE_FIRST: "a b", responseTimeout: invalid }
+      loop_control:
+        loop_var: rejected
+        label: "{{ rejected.name }}"
+
+    - name: Read the vmauth config after the run
+      ansible.builtin.stat:
+        path: "{{ vmauth_dir }}/auth.yml"
+      register: config_after
+
+    - name: Read the vmauth container after the run
+      ansible.builtin.command: "{{ engine }} inspect --format {{ '{{.Id}} {{.State.StartedAt}}' | quote }} vmauth"
+      register: container_after
+      changed_when: false
+
+    - name: Check that the config and the container are the same
+      ansible.builtin.assert:
+        that:
+          - config_after.stat.checksum == config_before.stat.checksum
+          - container_after.stdout == container_before.stdout
+        quiet: true
+
 # Simulates a run that wrote new vmauth, vmalert, and Fluent Bit config files and failed before the containers picked
 # them up. The next run finds the files unchanged, so only the checksum labels can make it recreate the containers.
 - name: Write new config files without touching the containers

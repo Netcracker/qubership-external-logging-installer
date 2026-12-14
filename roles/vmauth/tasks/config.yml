@@ -200,6 +200,56 @@
     - vmauth_sso_env | length > 0
     - not (ansible_check_mode and (vmauth_config_dir_result is changed or vmauth_sso_ca_dir_result is changed))
 
+# vmauth does not start with a mistake in auth.yml, and the log agents that send through it then lose their access. Let
+# vmauth read the new config before it replaces the current one.
+- name: Check the new vmauth config
+  when: not ansible_check_mode
+  block:
+    - name: Write the new vmauth config next to the current one
+      ansible.builtin.template:
+        src: auth.yml.j2
+        dest: "{{ vmauth_config_dir }}/auth.yml.new"
+        mode: "0640"
+      changed_when: false
+      no_log: true
+
+    # The flags and the environment are those of the container, because both can change how vmauth reads the config. The
+    # environment goes through stdin, which keeps secrets out of the process list. A value on several lines becomes one
+    # line: an env file cannot hold line breaks.
+    - name: Run vmauth with the new config in dry-run mode
+      ansible.builtin.command:
+        argv: >-
+          {{ [vmauth_engine, 'run', '--rm', '--env-file', '/dev/stdin', '-v', vmauth_container.volumes[0], vmauth_image_ref]
+             + vmauth_container.command | reject('match', '-{1,2}auth[.]config=') | list
+             + ['-auth.config=' ~ vmauth_container_config_dir ~ '/auth.yml.new', '-dryRun'] }}
+        # Double quotes, because a block scalar would pass \n to Jinja as two characters.
+        stdin: "{{ vmauth_container.env if vmauth_container.env is string
+          else vmauth_container.env | dict2items | map(attribute='value') | map('string')
+            | map('regex_replace', '[\r\n]+', ' ')
+            | zip(vmauth_container.env.keys()) | map('reverse') | map('join', '=') | join('\n') }}"
+      register: vmauth_dry_run
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    # The errors of vmauth can quote passwords, so the message names the command that prints them instead.
+    - name: Stop when vmauth does not accept the new config
+      ansible.builtin.fail:
+        msg: >-
+          {{ vmauth_image_ref }} does not accept the new config (exit code {{ vmauth_dry_run.rc }}), so the role left
+          {{ vmauth_config_dir }}/auth.yml and the vmauth container as they were. The new config is in
+          {{ vmauth_config_dir }}/auth.yml.new. The command below prints the reason on the host, and its output can hold
+          passwords. When the command succeeds, check vmauth_extra_args and vmauth_env.
+          {{ vmauth_engine }} run --rm -v {{ vmauth_container.volumes[0] }} {{ vmauth_image_ref }}
+          -auth.config={{ vmauth_container_config_dir }}/auth.yml.new -dryRun
+      when: vmauth_dry_run.rc != 0
+
+    - name: Remove the new vmauth config after the check
+      ansible.builtin.file:
+        path: "{{ vmauth_config_dir }}/auth.yml.new"
+        state: absent
+      changed_when: false
+
 # The file holds passwords.
 - name: Write the vmauth config
   ansible.builtin.template:

@@ -8,6 +8,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Fixed
+
+- A mistake in `vmauth_config` or `vmauth_extra_args` no longer takes down a running vmauth, which cut off the log
+  agents that send through it. The `vmauth` role checks the new config with `vmauth -dryRun` first, and stops without
+  a change when vmauth does not accept it.
+
 ## [0.30.0] - 2026-12-11
 
 ### Added
