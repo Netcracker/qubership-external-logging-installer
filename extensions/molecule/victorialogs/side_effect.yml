@@ -121,10 +121,13 @@
         content: done
         mode: "0644"
 
+    # The trailing `--` guards the flag order of the check: vmauth reads no flags after it, so -dryRun must come first.
     - name: Write the vmauth config only
       ansible.builtin.include_role:
         name: vmauth
         tasks_from: config.yml
+      vars:
+        vmauth_extra_args: ['-responseTimeout=15s', '--']
 
     - name: Read the staged vmauth config after the accepted run
       ansible.builtin.stat:
