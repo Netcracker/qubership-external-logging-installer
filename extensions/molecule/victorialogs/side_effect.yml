@@ -41,6 +41,29 @@
         loop_var: rejected
         label: "{{ rejected.name }}"
 
+    # Docker and Podman exit with 125 when they cannot pull the image, before vmauth reads the config.
+    - name: Run the vmauth role with an image that the engine cannot pull
+      block:
+        - name: Run the vmauth config tasks
+          ansible.builtin.include_role:
+            name: vmauth
+            tasks_from: config.yml
+          vars:
+            vmauth_image_ref: localhost:1/molecule/missing-vmauth:none
+            vmauth_tls: "{{ observability_tls_cert_source | default('none') != 'none' }}"
+
+        - name: Report that the role ran the check without the image
+          ansible.builtin.fail:
+            msg: The vmauth role did not report that the container engine could not run the config check.
+      rescue:
+        - name: Check that the role reported an engine failure
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Stop when the container engine cannot run the config check'
+              - ansible_failed_result.msg is search('exit code 125')
+            fail_msg: "Stopped at '{{ ansible_failed_task.name }}'"
+            quiet: true
+
     - name: Read the vmauth config and certificate after the run
       ansible.builtin.stat:
         path: "{{ vmauth_dir }}/{{ item }}"
@@ -102,6 +125,16 @@
       ansible.builtin.include_role:
         name: vmauth
         tasks_from: config.yml
+
+    - name: Read the staged vmauth config after the accepted run
+      ansible.builtin.stat:
+        path: /etc/observability/vmauth/auth.yml.new
+      register: staged_config_after
+
+    - name: Check that the accepted run removed the staged vmauth config
+      ansible.builtin.assert:
+        that: not staged_config_after.stat.exists
+        quiet: true
 
     - name: Write the vmalert rules only
       ansible.builtin.include_role:
