@@ -1,124 +1,67 @@
 ---
-- name: Set docker image with registry
-  ansible.builtin.set_fact:
-    mongo_image: "{{ docker_registry }}/{{ mongo_image }}"
-  when:
-    - docker_registry is defined
-    - docker_registry != 0
+# On an empty data directory, the image entrypoint creates the root user from MONGO_INITDB_ROOT_USERNAME and
+# MONGO_INITDB_ROOT_PASSWORD. Installations from earlier versions already have that user.
+- name: Run the MongoDB container
+  ansible.builtin.include_role:
+    name: container_runtime
+    tasks_from: run_container
+  vars:
+    container_runtime_engine: docker
+    container_runtime_container:
+      name: graylog_mongo_1
+      image: "{{ mongodb_image_ref }}"
+      read_only: true
+      tmpfs:
+        - /tmp
+      ports:
+        - 27017:27017
+      env:
+        MONGO_INITDB_ROOT_USERNAME: "{{ mongodb_root_username }}"
+        MONGO_INITDB_ROOT_PASSWORD: "{{ mongodb_root_password }}"
+      volumes:
+        - "{{ graylog_volume }}/mongodb/data/db:/data/db:z"
+      networks:
+        - name: logging
+          aliases:
+            - mongo
+      command:
+        - mongod
+        - --wiredTigerEngineConfigString=cache_size=512M
+        - --auth
+      no_log: true
 
-- name: Pull mongo image
-  community.docker.docker_image:
-    name: "{{ mongo_image }}"
-    timeout: "{{ docker_container_timeout }}"
-    source: pull
-  when:
-    - not docker_registry_validate_certs|bool
+# The script reaches the shell through stdin, so the passwords stay out of process arguments. The first start of an
+# empty database restarts mongod after the entrypoint creates the root user, so the task retries until it can log in.
+- name: Create the MongoDB user of Graylog
+  ansible.builtin.command:
+    argv: [timeout, "30", docker, exec, -i, graylog_mongo_1, mongo, --quiet, --nodb]
+    stdin: |
+      var admin = new Mongo("127.0.0.1:27017").getDB("admin");
+      if (admin.auth({{ mongodb_root_username | to_json }}, {{ mongodb_root_password | to_json }})) {
+        var graylog = admin.getSiblingDB("graylog");
+        if (graylog.getUser({{ mongodb_graylog_username | to_json }}) === null) {
+          graylog.createUser({
+            user: {{ mongodb_graylog_username | to_json }},
+            pwd: {{ mongodb_graylog_password | to_json }},
+            roles: [{ role: "readWrite", db: "graylog" }]
+          });
+          print("graylog_user=created");
+        } else {
+          print("graylog_user=present");
+        }
+      }
+  register: mongodb_graylog_user
+  changed_when: "'graylog_user=created' in mongodb_graylog_user.stdout"
+  failed_when: false
+  no_log: true
+  until: mongodb_graylog_user.stdout is search('graylog_user=(created|present)')
+  retries: 10
+  delay: 3
 
-- name: Pull mongo image with local CA
-  community.docker.docker_image:
-    name: "{{ mongo_image }}"
-    timeout: "{{ docker_container_timeout }}"
-    source: pull
-    ca_cert: "{{ ssl_data_host_path }}/{{ docker_registry_ca_cert_file }}"
-    validate_certs: true
-  when:
-    - docker_registry_validate_certs|bool
-    - docker_registry_ca_cert_file is defined
-    - docker_registry_username is not defined
-    - docker_registry_password is not defined
-
-- name: Pull mongo image without local CA
-  community.docker.docker_image:
-    name: "{{ mongo_image }}"
-    timeout: "{{ docker_container_timeout }}"
-    source: pull
-    validate_certs: true
-  when:
-    - docker_registry_validate_certs|bool
-    - docker_registry_ca_cert_file is not defined
-    - docker_registry_username is not defined
-    - docker_registry_password is not defined
-
-- name: Create and start a 'mongo' container
-  community.docker.docker_container:
-    name: graylog_mongo_1
-    image: "{{ mongo_image }}"
-    state: started
-    comparisons:
-      networks: strict
-    recreate: true
-    restart_policy: always
-    security_opts:
-      - no-new-privileges
-    tmpfs:
-      - /tmp
-    read_only: true
-    ports:
-      - 27017:27017
-    volumes:
-      - "{{ graylog_volume }}/mongodb/data/db:/data/db:z"
-    networks:
-      - name: logging
-        aliases:
-          - mongo
-    command: mongod --wiredTigerEngineConfigString="cache_size=512M"
-
-- name: Wait for container will be started
-  ansible.builtin.command: docker inspect --format={{ '{{.State.Status}}' }} graylog_mongo_1  # noqa: jinja[spacing]
-  register: result
-  until: result.stdout == 'running'
-  retries: 5
-  delay: 2
-
-- name: Pause for 5 seconds
-  ansible.builtin.pause:
-    seconds: 5
-
-- name: Create MongoDB admin user if not exists
-  ansible.builtin.shell: |
-    docker exec graylog_mongo_1 mongo admin --eval '
-    db.createUser({
-      user: "{{ mongodb_root_username }}",
-      pwd: "{{ mongodb_root_password }}",
-      roles: [{ role: "root", db: "admin" }]
-    });
-    '
-  ignore_errors: true
-
-- name: Create MongoDB graylog user if not exists
-  ansible.builtin.shell: |
-    docker exec graylog_mongo_1 mongo graylog --eval '
-    db.createUser({
-      user: "{{ mongodb_graylog_username }}",
-      pwd: "{{ mongodb_graylog_password }}",
-      roles: [{ role: "readWrite", db: "graylog" }]
-    });
-    '
-  ignore_errors: true
-
-- name: Restart MongoDB container with --auth enabled
-  community.docker.docker_container:
-    name: graylog_mongo_1
-    image: "{{ mongo_image }}"
-    state: started
-    comparisons:
-      networks: strict
-    recreate: true
-    restart_policy: always
-    security_opts:
-      - no-new-privileges
-    tmpfs:
-      - /tmp
-    read_only: true
-    ports:
-      - 27017:27017
-    env:
-      MONGO_INITDB_ROOT_USERNAME: "{{ mongodb_root_username }}"
-      MONGO_INITDB_ROOT_PASSWORD: "{{ mongodb_root_password }}"
-    volumes:
-      - "{{ graylog_volume }}/mongodb/data/db:/data/db:z"
-    networks:
-      - name: logging
-        aliases:
-          - mongo
-    command: mongod --wiredTigerEngineConfigString="cache_size=512M" --auth
+- name: Stop when the MongoDB user of Graylog is missing
+  ansible.builtin.fail:
+    msg: >-
+      Cannot log in to the MongoDB container graylog_mongo_1 as {{ mongodb_root_username }} to create the user
+      {{ mongodb_graylog_username }} (exit code {{ mongodb_graylog_user.rc | default('unknown') }}). Check that the
+      container runs and that mongodb_root_username and mongodb_root_password match the admin user of the database.
+  when: mongodb_graylog_user.stdout is not search('graylog_user=(created|present)')

@@ -14,7 +14,7 @@ Run the role once per play, before any role that starts containers:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `observability_container_runtime` | `docker` | `docker` or `podman`, for this role's setup and its `network` and `run_container` entry points. The role reads it as `container_runtime_engine`. The Graylog roles still run Docker directly. |
+| `observability_container_runtime` | `docker` | `docker` or `podman`, for this role's setup and its `network` and `run_container` entry points. The role reads it as `container_runtime_engine`. The Graylog roles run their containers through `run_container` on Docker, whatever this setting says. |
 | `container_runtime_install` | `false` | Install the engine from distribution packages: Docker on Ubuntu and Debian, Podman on Ubuntu 22.04 and later and on RHEL-like hosts. See [Installing the engine](#installing-the-engine). |
 | `container_runtime_docker_configure` | `true` | Write `/etc/docker/daemon.json` and enable Docker at boot, also when Docker was installed outside this role. Turn it off when another tool manages the daemon. |
 | `container_runtime_docker_log_max_size` | `50m` | Size at which Docker rotates a container's json-file log. |

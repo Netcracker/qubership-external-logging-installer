@@ -21,11 +21,13 @@ These parameters can be changed during deployment.
 
 ## User details
 
-To enable access control in MongoDB container, it is necessary to have an `admin` user in `admin` database
-which is also considered as `authenticationDatabase`. During fresh installation of MongoDB container, this can be
-achieved by supplying `MONGO_INITDB_ROOT_USERNAME` and `MONGO_INITDB_ROOT_PASSWORD` environment variables.
-However if the MongoDB container was already running, MongoDB ignores these environment variables. In this case,
-we create the admin user by using the credentials as explained above.
+MongoDB runs with access control, which needs an admin user in the `admin` database, the
+`authenticationDatabase`. On an empty data directory, the MongoDB image creates that user from the
+`MONGO_INITDB_ROOT_USERNAME` and `MONGO_INITDB_ROOT_PASSWORD` environment variables, which the playbook sets from
+`mongodb_root_username` and `mongodb_root_password`. On an existing data directory, MongoDB ignores these variables
+and keeps its users. The playbook no longer starts MongoDB without access control, so when the database has no admin
+user, the run stops: create the user in the `admin` database first.
 
-Next, we create another user `graylog` in `graylog` database of MongoDB with `readWrite` role. We use this user
-for connection between Graylog and MongoDB
+The playbook then logs in as the admin user and creates the `graylog` user in the `graylog` database with the
+`readWrite` role, unless it exists. Graylog connects to MongoDB as this user. The playbook does not change the
+password of an existing user.
