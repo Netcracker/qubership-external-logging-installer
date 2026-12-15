@@ -3,14 +3,16 @@
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
-    mode: "{{ item.mode }}"
+    mode: "{{ item.mode | default(omit) }}"
     owner: "{{ item.owner }}"
     group: "{{ item.group }}"
+  # Docker copies the mode of the image's logs directory into the empty opensearch-logs volume, so the task leaves the
+  # mode of that directory alone.
   with_items:
     - { path: "{{ graylog_volume }}/opensearch/", mode: "0700", owner: "{{ opensearch_uid }}", group: "{{ opensearch_gid }}" }
     - { path: "{{ graylog_volume }}/opensearch/snapshots", mode: "0766", owner: "{{ opensearch_uid }}", group: "{{ opensearch_gid }}" }
     - { path: "{{ graylog_volume }}/opensearch/snapshots/graylog", mode: "0766", owner: "{{ opensearch_uid }}", group: "{{ opensearch_gid }}" }
-    - { path: "{{ graylog_volume }}/opensearch/logs/", mode: "0775", owner: "{{ opensearch_uid }}", group: "{{ opensearch_gid }}" }
+    - { path: "{{ graylog_volume }}/opensearch/logs/", owner: "{{ opensearch_uid }}", group: "{{ opensearch_gid }}" }
     - { path: "{{ graylog_volume }}/opensearch/config/", mode: "0700", owner: "{{ opensearch_uid }}", group: "{{ opensearch_gid }}" }
     - { path: "{{ graylog_volume }}/opensearch/config/jvm.options.d/", mode: "0700", owner: "{{ opensearch_uid }}", group: "{{ opensearch_gid }}" }
     - { path: "{{ graylog_volume }}/opensearch/config/opensearch-observability/", mode: "0700", owner: "{{ opensearch_uid }}", group: "{{ opensearch_gid }}" }
@@ -52,7 +54,7 @@
   vars:
     opensearch_existing_salt: >-
       {{ (opensearch_existing_config.content | default('') | b64decode)
-         | regex_findall('(?m)^plugins\\.security\\.compliance\\.salt:\\s*(\\S+)') }}
+         | regex_findall('(?m)^plugins\.security\.compliance\.salt:\s*(\S+)') }}
 
 - name: Prepare Opensearch config files
   ansible.builtin.template:
