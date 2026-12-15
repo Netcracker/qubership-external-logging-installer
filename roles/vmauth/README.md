@@ -64,8 +64,9 @@ the same passwords and mode, until the next successful run.
 
 The role does not print the reason, because vmauth can quote passwords in it. The error message of the role has a
 command that checks `auth.yml.new` on the host with the default flags and environment and prints the reason. When that
-command succeeds, the mistake is in `vmauth_extra_args` or `vmauth_env`. When the container engine cannot start the
-check and exits with code 125 to 127, the role reports an engine failure instead.
+command succeeds, the mistake is in a flag that the role builds from its settings, such as `vmauth_max_queue_duration`,
+or in `vmauth_extra_args` or `vmauth_env`. When the container engine cannot start the check and exits with code 125 to
+127, the role reports an engine failure instead.
 
 The dry run finds the mistakes that vmauth reports while it reads its flags and `auth.yml`. vmauth checks the settings
 of its listeners, such as `-tlsMinVersion`, only when it starts. The dry run also does not check that backends, a
