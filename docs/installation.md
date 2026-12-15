@@ -675,6 +675,24 @@ Graylog parameters:
 | `passwd_rotation_interval` | integer | no        | `3`                                                                                | Interval in days between password rotation for non-pre-created users                       |
 <!-- markdownlint-enable line-length -->
 
+Session, CORS, and technical user parameters:
+
+<!-- markdownlint-disable line-length -->
+| Parameter                                          | Type    | Mandatory | Default value | Description                                                                                                         |
+| -------------------------------------------------- | ------- | --------- | ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `graylog_auth_proxy_domain`                        | string  | no        | `*`           | Value of the `Access-Control-Allow-Origin` header. `*` allows every origin                                          |
+| `graylog_auth_proxy_access_control_max_age`        | integer | no        | `86400`       | How long, in seconds, browsers cache the answer to a CORS preflight request                                         |
+| `graylog_auth_proxy_cookie_max_age`                | integer | no        | `86400`       | Max age of the session cookie, in seconds                                                                           |
+| `graylog_auth_proxy_cookie_expires_hours`          | float   | no        | `24.0`        | Expiration time of the session cookie, in hours                                                                     |
+| `graylog_auth_proxy_session_expiration_time`       | integer | no        | `86400`       | Session lifetime in the proxy, in seconds                                                                           |
+| `graylog_auth_proxy_technical_users_basic_auth`    | string  | no        | `-`           | Technical users that log in with Basic authentication, as `user:password,user2:password2`. They skip LDAP and OAuth |
+| `graylog_auth_proxy_technical_users_static_tokens` | string  | no        | `-`           | Technical users that log in with `Authorization: Bearer <token>`, as `user:token,user2:token2`                      |
+| `graylog_auth_proxy_technical_users_roles`         | string  | no        | `-`           | Graylog roles of the technical users, as `user:role1,role2;user2:role3`                                             |
+<!-- markdownlint-enable line-length -->
+
+The technical user settings hold credentials: keep them in Ansible Vault or another secret store. The proxy config
+file on the host is readable by the proxy user only.
+
 If you want to use the proxy, please be ensure that you set each parameter for the correct work.
 
 Examples:

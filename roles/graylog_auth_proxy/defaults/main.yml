@@ -43,6 +43,19 @@ role_mapping: '[]'
 stream_mapping: ''
 realm: "Restricted"
 cookie_name: "authproxy"
+# The value of the Access-Control-Allow-Origin header; "*" allows every origin. The proxy does not read a domain
+# variable: the name is too common in inventories.
+graylog_auth_proxy_domain: "*"
+# Sessions and CORS, in seconds unless the name says otherwise. The defaults are the defaults of the proxy.
+graylog_auth_proxy_access_control_max_age: "{{ access_control_max_age | default(86400) }}"
+graylog_auth_proxy_cookie_max_age: "{{ cookie_max_age | default(86400) }}"
+graylog_auth_proxy_cookie_expires_hours: "{{ cookie_expires_hours | default(24.0) }}"
+graylog_auth_proxy_session_expiration_time: "{{ session_expiration_time | default(86400) }}"
+# Technical users log in with Basic authentication or a static bearer token, for LDAP and OAuth alike, and get their
+# Graylog roles from graylog_auth_proxy_technical_users_roles. Empty values add no technical users.
+graylog_auth_proxy_technical_users_basic_auth: "{{ technical_users_basic_auth | default('') }}"
+graylog_auth_proxy_technical_users_static_tokens: "{{ technical_users_static_tokens | default('') }}"
+graylog_auth_proxy_technical_users_roles: "{{ technical_users_roles | default('') }}"
 # SSL certificates for LDAP or OAuth providers
 graylog_auth_proxy_skip_verify: false
 graylog_auth_proxy_ca_file: ""

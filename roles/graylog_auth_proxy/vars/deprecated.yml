@@ -1,0 +1,10 @@
+---
+# Old variable names that defaults/main.yml still reads. host_prepare warns when the inventory sets one.
+graylog_auth_proxy_deprecated_variables:
+  access_control_max_age: { new: graylog_auth_proxy_access_control_max_age, source: "L" }
+  cookie_max_age: { new: graylog_auth_proxy_cookie_max_age, source: "L" }
+  cookie_expires_hours: { new: graylog_auth_proxy_cookie_expires_hours, source: "L" }
+  session_expiration_time: { new: graylog_auth_proxy_session_expiration_time, source: "L" }
+  technical_users_basic_auth: { new: graylog_auth_proxy_technical_users_basic_auth, source: "L" }
+  technical_users_static_tokens: { new: graylog_auth_proxy_technical_users_static_tokens, source: "L" }
+  technical_users_roles: { new: graylog_auth_proxy_technical_users_roles, source: "L" }

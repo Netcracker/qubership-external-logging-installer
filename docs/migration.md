@@ -306,6 +306,25 @@ to connect without a client certificate. Fluentd now checks the Graylog certific
 the image trusts the CA that signed it. For a CA that the image does not trust, put the CA certificate in
 `fluentd_certs_dir` and set `fluentd_tls_ca_file` to its filename.
 
+### graylog_auth_proxy
+
+The role reads the session, CORS, and technical user settings of the internal logging installer under new names.
+Their defaults are the defaults of graylog-auth-proxy, so an inventory without them keeps the same behavior. The
+first run after the upgrade restarts graylog-auth-proxy once, because its config file gets the new keys.
+
+The role does not read `domain`: the name is too common in inventories. Set `graylog_auth_proxy_domain` instead.
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `domain` | `graylog_auth_proxy_domain`; the old name is not read | L |
+| `access_control_max_age` | `graylog_auth_proxy_access_control_max_age` | L |
+| `cookie_max_age` | `graylog_auth_proxy_cookie_max_age` | L |
+| `cookie_expires_hours` | `graylog_auth_proxy_cookie_expires_hours` | L |
+| `session_expiration_time` | `graylog_auth_proxy_session_expiration_time` | L |
+| `technical_users_basic_auth` | `graylog_auth_proxy_technical_users_basic_auth` | L |
+| `technical_users_static_tokens` | `graylog_auth_proxy_technical_users_static_tokens` | L |
+| `technical_users_roles` | `graylog_auth_proxy_technical_users_roles` | L |
+
 ### haproxy_exporter
 
 The role runs haproxy_exporter 0.15.0 instead of 0.12.0. `haproxy_exporter_flags` now holds only extra flags: the role

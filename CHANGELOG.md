@@ -15,6 +15,9 @@ All notable changes to this project are documented in this file. The format foll
   that vmauth requests. See `docs/victorialogs.md` for the Keycloak setup and examples.
 - `vmauth_sso_auth_params` adds parameters to the login request of the single sign-on, such as `kc_idp_hint`, and
   `vmauth_sso_default_redirect_url` sets the page after a login from an unsafe address.
+- graylog-auth-proxy takes `graylog_auth_proxy_domain` for CORS, session and cookie lifetimes, and technical users
+  that log in with Basic authentication or a static bearer token (`graylog_auth_proxy_technical_users_*`). The
+  defaults keep the earlier behavior.
 - `docs/victorialogs.md` describes how to combine authentication methods, such as Keycloak for the UI and a write-only
   user or token for log agents.
 
