@@ -6,7 +6,7 @@
 ####################################################### Common #########################################################
 
 validate_certs: false
-ssl_cert_file:
+ssl_cert_file: ~
 
 ## Allow to turn on a new stage message processing, which replace "/" symbols to "_" inside "labels" field
 # default: true

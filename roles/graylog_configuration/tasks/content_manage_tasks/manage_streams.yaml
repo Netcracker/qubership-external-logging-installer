@@ -1,12 +1,12 @@
 ---
 - name: Get stream ids
   ansible.builtin.set_fact:
-    audit_logs_stream_id: "{{ streams_list | json_query(jq_audit_logs_stream_id) | default(omit) }}"
-    system_logs_stream_id: "{{ streams_list | json_query(jq_system_logs_stream_id) | default(omit) }}"
-    int_logs_stream_id: "{{ streams_list | json_query(jq_int_logs_stream_id) | default(omit) }}"
-    access_logs_stream_id: "{{ streams_list | json_query(jq_access_logs_stream_id) | default(omit) }}"
-    nginx_logs_stream_id: "{{ streams_list | json_query(jq_nginx_logs_stream_id) | default(omit) }}"
-    k8s_events_stream_id: "{{ streams_list | json_query(jq_k8s_events_stream_id) | default(omit) }}"
+    audit_logs_stream_id: "{{ streams_list | json_query(jq_audit_logs_stream_id) | default('', true) }}"
+    system_logs_stream_id: "{{ streams_list | json_query(jq_system_logs_stream_id) | default('', true) }}"
+    int_logs_stream_id: "{{ streams_list | json_query(jq_int_logs_stream_id) | default('', true) }}"
+    access_logs_stream_id: "{{ streams_list | json_query(jq_access_logs_stream_id) | default('', true) }}"
+    nginx_logs_stream_id: "{{ streams_list | json_query(jq_nginx_logs_stream_id) | default('', true) }}"
+    k8s_events_stream_id: "{{ streams_list | json_query(jq_k8s_events_stream_id) | default('', true) }}"
   vars:
     jq_audit_logs_stream_id: "json.streams[?title==`Audit logs`].id | [0]"
     jq_system_logs_stream_id: "json.streams[?title==`System logs`].id | [0]"
@@ -35,9 +35,7 @@
         body_format: json
       when:
         - audit_logs_install | lower | trim == 'true'
-        - audit_logs_stream_id is defined
-        - audit_logs_stream_id is not none
-        - audit_logs_stream_id | trim | length > 0
+        - audit_logs_stream_id | length > 0
       vars:
         template_vars:
           description: Audit log messages from OC nodes sent through fluent bit
@@ -60,9 +58,7 @@
         body_format: json
       when:
         - system_logs_install | lower | trim == 'true'
-        - system_logs_stream_id is defined
-        - system_logs_stream_id is not none
-        - system_logs_stream_id | trim | length > 0
+        - system_logs_stream_id | length > 0
       vars:
         template_vars:
           description: System log messages from OC nodes sent through fluent bit
@@ -85,9 +81,7 @@
         body_format: json
       when:
         - integration_logs_install | lower | trim == 'true'
-        - int_logs_stream_id is defined
-        - int_logs_stream_id is not none
-        - int_logs_stream_id | trim | length > 0
+        - int_logs_stream_id | length > 0
       vars:
         template_vars:
           description: Integration log messages from OC nodes sent through fluent bit
@@ -110,9 +104,7 @@
         body_format: json
       when:
         - access_logs_install | lower | trim == 'true'
-        - access_logs_stream_id is defined
-        - access_logs_stream_id is not none
-        - access_logs_stream_id | trim | length > 0
+        - access_logs_stream_id | length > 0
       vars:
         template_vars:
           description: Access log messages from OC nodes sent through fluent bit
@@ -135,9 +127,7 @@
         body_format: json
       when:
         - nginx_logs_install | lower | trim == 'true'
-        - nginx_logs_stream_id is defined
-        - nginx_logs_stream_id is not none
-        - nginx_logs_stream_id | trim | length > 0
+        - nginx_logs_stream_id | length > 0
       vars:
         template_vars:
           description: Nginx log messages from OC nodes sent through fluent bit
@@ -160,9 +150,7 @@
         body_format: json
       when:
         - k8s_events_install | lower | trim == 'true'
-        - k8s_events_stream_id is defined
-        - k8s_events_stream_id is not none
-        - k8s_events_stream_id | trim | length > 0
+        - k8s_events_stream_id | length > 0
       vars:
         template_vars:
           description: Kubernetes events from Cloud sent through fluent bit
@@ -172,8 +160,7 @@
 - name: Create the 'Audit logs' stream
   when:
     - audit_logs_install | lower | trim == 'true'
-    - (audit_logs_stream_id is undefined) or (audit_logs_stream_id is none)
-      or (audit_logs_stream_id | trim | length == 0)
+    - audit_logs_stream_id | length == 0
   block:
     - name: Create the 'Audit logs' stream
       ansible.builtin.uri:
@@ -203,8 +190,7 @@
 - name: Create the 'System logs' stream
   when:
     - system_logs_install | lower | trim == 'true'
-    - (system_logs_stream_id is undefined) or (system_logs_stream_id is none)
-      or (system_logs_stream_id | trim | length == 0)
+    - system_logs_stream_id | length == 0
   block:
     - name: Create the 'System logs' stream
       ansible.builtin.uri:
@@ -234,7 +220,7 @@
 - name: Create the 'Integration logs' stream
   when:
     - integration_logs_install | lower | trim == 'true'
-    - (int_logs_stream_id is undefined) or (int_logs_stream_id is none) or (int_logs_stream_id | trim | length == 0)
+    - int_logs_stream_id | length == 0
   block:
     - name: Create the 'Integration logs' stream
       ansible.builtin.uri:
@@ -264,8 +250,7 @@
 - name: Create the 'Access logs' stream
   when:
     - access_logs_install | lower | trim == 'true'
-    - (access_logs_stream_id is undefined) or (access_logs_stream_id is none)
-      or (access_logs_stream_id | trim | length == 0)
+    - access_logs_stream_id | length == 0
   block:
     - name: Create the 'Access logs' stream
       ansible.builtin.uri:
@@ -295,9 +280,7 @@
 - name: Create the 'Nginx logs' stream
   when:
     - nginx_logs_install | lower | trim == 'true'
-    - (nginx_logs_stream_id is undefined)
-      or (nginx_logs_stream_id is none)
-      or (nginx_logs_stream_id | trim | length == 0)
+    - nginx_logs_stream_id | length == 0
   block:
     - name: Create the 'Nginx logs' stream
       ansible.builtin.uri:
@@ -327,9 +310,7 @@
 - name: Create the 'Kubernetes events' stream
   when:
     - k8s_events_install | lower | trim == 'true'
-    - (k8s_events_stream_id is undefined)
-      or (k8s_events_stream_id is none)
-      or (k8s_events_stream_id | trim | length == 0)
+    - k8s_events_stream_id | length == 0
   block:
     - name: Create the 'Kubernetes events' stream
       ansible.builtin.uri:
@@ -469,15 +450,15 @@
 
 - name: Get processing rule ids
   ansible.builtin.set_fact:
-    audit_logs_rule_id: "{{ rules_list | json_query(fetch_audit_logs_rule_id) | default(omit) }}"
-    system_logs_rule_id: "{{ rules_list | json_query(fetch_system_logs_rule_id) | default(omit) }}"
-    remove_kubernetes_rule_id: "{{ rules_list | json_query(fetch_remove_kubernetes_rule_id) | default(omit) }}"
-    remove_kubernetes_labels_rule_id: "{{ rules_list | json_query(fetch_remove_kubernetes_labels_rule_id) | default(omit) }}"
-    unsupported_symbols_rule_id: "{{ rules_list | json_query(fetch_unsupported_symbols_rule_id) | default(omit) }}"
-    int_logs_rule_id: "{{ rules_list | json_query(fetch_int_logs_rule_id) | default(omit) }}"
-    access_logs_rule_id: "{{ rules_list | json_query(fetch_access_logs_rule_id) | default(omit) }}"
-    nginx_logs_rule_id: "{{ rules_list | json_query(fetch_nginx_logs_rule_id) | default(omit) }}"
-    k8s_events_rule_id: "{{ rules_list | json_query(fetch_k8s_events_rule_id) | default(omit) }}"
+    audit_logs_rule_id: "{{ rules_list | json_query(fetch_audit_logs_rule_id) | default('', true) }}"
+    system_logs_rule_id: "{{ rules_list | json_query(fetch_system_logs_rule_id) | default('', true) }}"
+    remove_kubernetes_rule_id: "{{ rules_list | json_query(fetch_remove_kubernetes_rule_id) | default('', true) }}"
+    remove_kubernetes_labels_rule_id: "{{ rules_list | json_query(fetch_remove_kubernetes_labels_rule_id) | default('', true) }}"
+    unsupported_symbols_rule_id: "{{ rules_list | json_query(fetch_unsupported_symbols_rule_id) | default('', true) }}"
+    int_logs_rule_id: "{{ rules_list | json_query(fetch_int_logs_rule_id) | default('', true) }}"
+    access_logs_rule_id: "{{ rules_list | json_query(fetch_access_logs_rule_id) | default('', true) }}"
+    nginx_logs_rule_id: "{{ rules_list | json_query(fetch_nginx_logs_rule_id) | default('', true) }}"
+    k8s_events_rule_id: "{{ rules_list | json_query(fetch_k8s_events_rule_id) | default('', true) }}"
   vars:
     fetch_audit_logs_rule_id: "json[?title==`Route Audit logs`].id | [0]"
     fetch_system_logs_rule_id: "json[?title==`Route System logs`].id | [0]"
@@ -509,9 +490,7 @@
         body_format: json
       when:
         - audit_logs_install | lower | trim == 'true'
-        - audit_logs_rule_id is defined
-        - audit_logs_rule_id is not none
-        - audit_logs_rule_id | trim | length > 0
+        - audit_logs_rule_id | length > 0
       with_items:
         - "{{ audit_logs_rule_id }}"
       vars:
@@ -538,9 +517,7 @@
         body_format: json
       when:
         - system_logs_install | lower | trim == 'true'
-        - system_logs_rule_id is defined
-        - system_logs_rule_id is not none
-        - system_logs_rule_id | trim | length > 0
+        - system_logs_rule_id | length > 0
       with_items:
         - "{{ system_logs_rule_id }}"
       vars:
@@ -566,9 +543,7 @@
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
       when:
-        - remove_kubernetes_rule_id is defined
-        - remove_kubernetes_rule_id is not none
-        - remove_kubernetes_rule_id | trim | length > 0
+        - remove_kubernetes_rule_id | length > 0
       with_items:
         - "{{ remove_kubernetes_rule_id }}"
       vars:
@@ -593,9 +568,7 @@
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
       when:
-        - remove_kubernetes_labels_rule_id is defined
-        - remove_kubernetes_labels_rule_id is not none
-        - remove_kubernetes_labels_rule_id | trim | length > 0
+        - remove_kubernetes_labels_rule_id | length > 0
       with_items:
         - "{{ remove_kubernetes_labels_rule_id }}"
       vars:
@@ -620,9 +593,7 @@
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
       when:
-        - unsupported_symbols_rule_id is defined
-        - unsupported_symbols_rule_id is not none
-        - unsupported_symbols_rule_id | trim | length > 0
+        - unsupported_symbols_rule_id | length > 0
       with_items:
         - "{{ unsupported_symbols_rule_id }}"
       vars:
@@ -648,9 +619,7 @@
         body_format: json
       when:
         - integration_logs_install | lower | trim == 'true'
-        - int_logs_rule_id is defined
-        - int_logs_rule_id is not none
-        - int_logs_rule_id | trim | length > 0
+        - int_logs_rule_id | length > 0
       with_items:
         - "{{ int_logs_rule_id }}"
       vars:
@@ -677,9 +646,7 @@
         body_format: json
       when:
         - access_logs_install | lower | trim == 'true'
-        - access_logs_rule_id is defined
-        - access_logs_rule_id is not none
-        - access_logs_rule_id | trim | length > 0
+        - access_logs_rule_id | length > 0
       with_items:
         - "{{ access_logs_rule_id }}"
       vars:
@@ -706,9 +673,7 @@
         body_format: json
       when:
         - nginx_logs_install | lower | trim == 'true'
-        - nginx_logs_rule_id is defined
-        - nginx_logs_rule_id is not none
-        - nginx_logs_rule_id | trim | length > 0
+        - nginx_logs_rule_id | length > 0
       with_items:
         - "{{ nginx_logs_rule_id }}"
       vars:
@@ -735,9 +700,7 @@
         body_format: json
       when:
         - k8s_events_install | lower | trim == 'true'
-        - k8s_events_rule_id is defined
-        - k8s_events_rule_id is not none
-        - k8s_events_rule_id | trim | length > 0
+        - k8s_events_rule_id | length > 0
       with_items:
         - "{{ k8s_events_rule_id }}"
       vars:
@@ -751,7 +714,7 @@
 - name: Create the 'Route Audit logs' processing rule
   when:
     - audit_logs_install | lower | trim == 'true'
-    - (audit_logs_rule_id is undefined) or (audit_logs_rule_id is none) or (audit_logs_rule_id | trim | length == 0)
+    - audit_logs_rule_id | length == 0
   block:
     - name: Create an 'Route Audit logs' processing rule
       ansible.builtin.uri:
@@ -783,7 +746,7 @@
 - name: Create the 'Route System logs' processing rule
   when:
     - system_logs_install | lower | trim == 'true'
-    - (system_logs_rule_id is undefined) or (system_logs_rule_id is none) or (system_logs_rule_id | trim | length == 0)
+    - system_logs_rule_id | length == 0
   block:
     - name: Create an 'Route System logs' processing rule
       ansible.builtin.uri:
@@ -814,8 +777,7 @@
 
 - name: Create the 'Remove kubernetes field' processing rule
   when:
-    - ((remove_kubernetes_rule_id is undefined) or (remove_kubernetes_rule_id is none)
-      or (remove_kubernetes_rule_id | trim | length == 0))
+    - remove_kubernetes_rule_id | length == 0
   block:
     - name: Create an 'Remove kubernetes field' processing rule
       ansible.builtin.uri:
@@ -845,8 +807,7 @@
 
 - name: Create the 'Remove kubernetes labels field' processing rule
   when:
-    - ((remove_kubernetes_labels_rule_id is undefined) or (remove_kubernetes_labels_rule_id is none)
-      or (remove_kubernetes_labels_rule_id | trim | length == 0))
+    - remove_kubernetes_labels_rule_id | length == 0
   block:
     - name: Create an 'Remove kubernetes labels field' processing rule
       ansible.builtin.uri:
@@ -877,8 +838,7 @@
 - name: Create the 'Processing unsupported symbols' processing rule
   when:
     - (unsupported_symbols_enabled | lower | trim != 'false')
-      and ((unsupported_symbols_rule_id is undefined) or (unsupported_symbols_rule_id is none)
-      or (unsupported_symbols_rule_id | trim | length == 0))
+      and (unsupported_symbols_rule_id | length == 0)
   block:
     - name: Create an 'Processing unsupported symbols' processing rule
       ansible.builtin.uri:
@@ -909,7 +869,7 @@
 - name: Create the 'Route Integration logs' processing rule
   when:
     - integration_logs_install | lower | trim == 'true'
-    - (int_logs_rule_id is undefined) or (int_logs_rule_id is none) or (int_logs_rule_id | trim | length == 0)
+    - int_logs_rule_id | length == 0
   block:
     - name: Create an 'Route Integration logs' processing rule
       ansible.builtin.uri:
@@ -941,7 +901,7 @@
 - name: Create the 'Route Access logs' processing rule
   when:
     - access_logs_install | lower | trim == 'true'
-    - (access_logs_rule_id is undefined) or (access_logs_rule_id is none) or (access_logs_rule_id | trim | length == 0)
+    - access_logs_rule_id | length == 0
   block:
     - name: Create an 'Route Access logs' processing rule
       ansible.builtin.uri:
@@ -973,9 +933,7 @@
 - name: Create the 'Route Nginx logs' processing rule
   when:
     - nginx_logs_install | lower | trim == 'true'
-    - ((nginx_logs_rule_id is undefined)
-      or (nginx_logs_rule_id is none)
-      or (nginx_logs_rule_id | trim | length == 0))
+    - nginx_logs_rule_id | length == 0
   block:
     - name: Create an 'Route Nginx logs' processing rule
       ansible.builtin.uri:
@@ -1007,9 +965,7 @@
 - name: Create the 'Route Kubernetes events' processing rule
   when:
     - k8s_events_install | lower | trim == 'true'
-    - ((k8s_events_rule_id is undefined)
-      or (k8s_events_rule_id is none)
-      or (k8s_events_rule_id | trim | length == 0))
+    - k8s_events_rule_id | length == 0
   block:
     - name: Create an 'Route Kubernetes events' processing rule
       ansible.builtin.uri:
@@ -1040,14 +996,14 @@
 
 - name: Set 'default_stream_id' as Default Stream ID
   ansible.builtin.set_fact:
-    default_stream_id: "{{ streams_list | json_query(fetch_default_stream_id) }}"
+    default_stream_id: "{{ streams_list | json_query(fetch_default_stream_id) | default('', true) }}"
   vars:
     fetch_default_stream_id: "json.streams[?title==`Default Stream`].id | [0]"
 
 - name: Set 'default_stream_id' as All messages stream ID
   ansible.builtin.set_fact:
-    default_stream_id: "{{ streams_list | json_query(fetch_all_messages_stream_id) }}"
+    default_stream_id: "{{ streams_list | json_query(fetch_all_messages_stream_id) | default('', true) }}"
   vars:
     fetch_all_messages_stream_id: "json.streams[?title==`All messages`].id | [0]"
   when:
-    - (default_stream_id is undefined) or (default_stream_id is none) or (default_stream_id | trim | length == 0)
+    - default_stream_id | length == 0

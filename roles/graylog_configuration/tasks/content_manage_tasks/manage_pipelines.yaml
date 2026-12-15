@@ -1,7 +1,7 @@
 ---
 - name: Get 'Logs routing' pipeline id
   ansible.builtin.set_fact:
-    logs_routing_pipeline_id: "{{ pipelines_list | json_query(jq_logs_routing_pipeline_stages) | default(omit) }}"
+    logs_routing_pipeline_id: "{{ pipelines_list | json_query(jq_logs_routing_pipeline_stages) | default('', true) }}"
   vars:
     jq_logs_routing_pipeline_stages: "json[?title==`Logs routing`].id | [0]"
 
@@ -24,15 +24,13 @@
         body: "{{ lookup('template', role_path ~ '/files/pipeline.json.j2') }}"
         body_format: json
       when:
-        - logs_routing_pipeline_id is defined
-        - logs_routing_pipeline_id is not none
-        - logs_routing_pipeline_id | trim | length > 0
+        - logs_routing_pipeline_id | length > 0
       with_items:
         - "{{ logs_routing_pipeline_id }}"
 
 - name: Create a processing pipeline
   when:
-    - (logs_routing_pipeline_id is undefined) or (logs_routing_pipeline_id is none) or (logs_routing_pipeline_id | trim | length == 0)
+    - logs_routing_pipeline_id | length == 0
   block:
     - name: Create a processing pipeline
       ansible.builtin.uri:

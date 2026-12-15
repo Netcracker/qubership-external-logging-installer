@@ -16,11 +16,11 @@
 
 - name: Get stream ids
   ansible.builtin.set_fact:
-    all_events_stream_id: "{{ streams_list | json_query(jq_all_events_stream_id) | default(omit) }}"
-    all_system_events_stream_id: "{{ streams_list | json_query(jq_all_system_events_stream_id) | default(omit) }}"
-    audit_logs_stream_id: "{{ streams_list | json_query(jq_audit_logs_stream_id) | default(omit) }}"
-    system_logs_stream_id: "{{ streams_list | json_query(jq_system_logs_stream_id) | default(omit) }}"
-    other_site_logs_stream_id: "{{ streams_list | json_query(jq_other_site_logs_stream_id) | default(omit) }}"
+    all_events_stream_id: "{{ streams_list | json_query(jq_all_events_stream_id) | default('', true) }}"
+    all_system_events_stream_id: "{{ streams_list | json_query(jq_all_system_events_stream_id) | default('', true) }}"
+    audit_logs_stream_id: "{{ streams_list | json_query(jq_audit_logs_stream_id) | default('', true) }}"
+    system_logs_stream_id: "{{ streams_list | json_query(jq_system_logs_stream_id) | default('', true) }}"
+    other_site_logs_stream_id: "{{ streams_list | json_query(jq_other_site_logs_stream_id) | default('', true) }}"
   vars:
     jq_all_events_stream_id: "json.streams[?title==`All events`].id | [0]"
     jq_all_system_events_stream_id: "json.streams[?title==`All system events`].id | [0]"
@@ -30,17 +30,17 @@
 
 - name: Get Default Stream ID
   ansible.builtin.set_fact:
-    default_stream_id: "{{ streams_list | json_query(jq_default_stream_id) | default(omit) }}"
+    default_stream_id: "{{ streams_list | json_query(jq_default_stream_id) | default('', true) }}"
   vars:
     jq_default_stream_id: "json.streams[?title==`Default Stream`].id | [0]"
 
 - name: Get All messages stream ID
   ansible.builtin.set_fact:
-    default_stream_id: "{{ streams_list | json_query(jq_all_messages_stream_id) | default(omit) }}"
+    default_stream_id: "{{ streams_list | json_query(jq_all_messages_stream_id) | default('', true) }}"
   vars:
     jq_all_messages_stream_id: "json.streams[?title==`All messages`].id | [0]"
   when:
-    - (default_stream_id is undefined) or (default_stream_id is none) or (default_stream_id | trim | length == 0)
+    - default_stream_id | length == 0
 
 - name: Get a list of all users
   ansible.builtin.uri:
@@ -59,10 +59,10 @@
 
 - name: Get users ids
   ansible.builtin.set_fact:
-    audit_user_id: "{{ users_list | json_query(jq_audit_user_id) | default(omit) }}"
-    operator_user_id: "{{ users_list | json_query(jq_operator_user_id) | default(omit) }}"
-    telegraf_operator_user_id: "{{ users_list | json_query(jq_telegraf_operator_user_id) | default(omit) }}"
-    api_th_user_id: "{{ users_list | json_query(jq_api_th_user_id) | default(omit) }}"
+    audit_user_id: "{{ users_list | json_query(jq_audit_user_id) | default('', true) }}"
+    operator_user_id: "{{ users_list | json_query(jq_operator_user_id) | default('', true) }}"
+    telegraf_operator_user_id: "{{ users_list | json_query(jq_telegraf_operator_user_id) | default('', true) }}"
+    api_th_user_id: "{{ users_list | json_query(jq_api_th_user_id) | default('', true) }}"
   vars:
     jq_audit_user_id: "json.users[?username==`auditViewer`].id | [0]"
     jq_operator_user_id: "json.users[?username==`operator`].id | [0]"
@@ -86,13 +86,13 @@
 
 - name: Get 'Sources' dashboard id
   ansible.builtin.set_fact:
-    sources_dashboard_id: "{{ dashboards_list | json_query(jq_sources_dashboard_id) | default(omit) }}"
+    sources_dashboard_id: "{{ dashboards_list | json_query(jq_sources_dashboard_id) | default('', true) }}"
   vars:
     jq_sources_dashboard_id: "json.elements[?title==`Sources`].id | [0]"
 
 - name: Get 'Kubernetes Events' dashboard id
   ansible.builtin.set_fact:
-    k8s_events_dashboard_id: "{{ dashboards_list | json_query(jq_k8s_events_dashboard_id) | default(omit) }}"
+    k8s_events_dashboard_id: "{{ dashboards_list | json_query(jq_k8s_events_dashboard_id) | default('', true) }}"
   vars:
     jq_k8s_events_dashboard_id: "json.elements[?title==`Kubernetes Events`].id | [0]"
 

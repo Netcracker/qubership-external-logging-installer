@@ -1,27 +1,9 @@
 ---
-- name: Set empty tls_cert_file var if it is not exist
+- name: Set empty TLS settings for the inputs when they are not set
   ansible.builtin.set_fact:
-    tls_cert_file: ""
-  when:
-    - ((tls_cert_file is not defined)
-      or (tls_cert_file is none)
-      or (tls_cert_file | trim | length == 0))
-
-- name: Set empty tls_key_file var if it is not exist
-  ansible.builtin.set_fact:
-    tls_key_file: ""
-  when:
-    - ((tls_key_file is not defined)
-      or (tls_key_file is none)
-      or (tls_key_file | trim | length == 0))
-
-- name: Set empty tls_key_password var if it is not exist
-  ansible.builtin.set_fact:
-    tls_key_password: ""
-  when:
-    - ((tls_key_password is not defined)
-      or (tls_key_password is none)
-      or (tls_key_password | trim | length == 0))
+    tls_cert_file: "{{ tls_cert_file | default('', true) }}"
+    tls_key_file: "{{ tls_key_file | default('', true) }}"
+    tls_key_password: "{{ tls_key_password | default('', true) }}"
 
 - name: Inputs management tasks
   vars:
