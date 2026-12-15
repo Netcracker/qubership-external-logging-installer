@@ -23,7 +23,7 @@
       ansible.builtin.include_role:
         name: container_runtime
       vars:
-        # The Graylog roles run Docker directly, whatever observability_container_runtime says.
+        # The Graylog roles run their containers on Docker, whatever observability_container_runtime says.
         container_runtime_engine: docker
         container_runtime_networks: [logging]
 
@@ -52,3 +52,12 @@
     - role: mongodb_exporter
     - role: opensearch_exporter
     - role: cadvisor
+
+  post_tasks:
+    - name: Remove the unpacked certificates archive from the controller
+      ansible.builtin.file:
+        path: "{{ graylog_certificates_dir.path }}"
+        state: absent
+      delegate_to: localhost
+      become: false
+      when: (graylog_certificates_dir | default({})).path is defined
