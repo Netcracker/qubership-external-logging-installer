@@ -115,7 +115,8 @@ volume.
 
 ## Sending logs
 
-Agents send logs to vmauth with the vmauth credentials. `playbooks/log_agents.yml` runs Fluent Bit on the hosts of
+Agents send logs to vmauth with the vmauth credentials. To give them a user that can only write, see
+[Authentication methods](#authentication-methods). `playbooks/log_agents.yml` runs Fluent Bit on the hosts of
 the `log_agents` group, or of the group or pattern in `log_agents_target_hosts`; its `victorialogs` output sends every
 record to each target in `fluentbit_victorialogs_targets`. See [the `fluentbit` role](../roles/fluentbit/README.md)
 for the other settings.
@@ -656,10 +657,244 @@ the old containers:
 - With Docker CE on Ubuntu, `compose_stack_install: true` installs `docker-compose-plugin` from the Docker repository
   instead of `docker-compose-v2`, which can pull in the conflicting `docker.io` package.
 
+## Authentication methods
+
+vmauth accepts several authentication methods at the same time, and each client uses the one that suits it:
+
+| Client | Method | Where to set it |
+| --- | --- | --- |
+| People in the UI | Single sign-on through Keycloak | `vmauth_sso_*`, see [Single sign-on](#single-sign-on) |
+| People in the UI, without Keycloak | Username and password | `vmauth_username` and `vmauth_password`, or a user in `vmauth_config` |
+| Log agents | Username and password, or a bearer token | The same, or `bearer_token` of a user in `vmauth_config` |
+| Grafana and scripts | Bearer token, or username and password | A user in `vmauth_config` |
+| Services with a Keycloak client | Access token from Keycloak | `jwt` of a user in `vmauth_config` |
+
+Log agents cannot use single sign-on, because it needs a browser. When you turn it on for the UI, keep a user with a
+password or a token for the agents.
+
+`vmauth_config` is the whole `auth.yml`, so it takes every
+[authentication method of vmauth](https://docs.victoriametrics.com/victoriametrics/vmauth/#authorization). Client
+certificates (mTLS) and IP filters need the Enterprise version.
+
+### Single sign-on for the UI and a password for log agents
+
+With `vmauth_sso_enabled: true` and `vmauth_password`, both already work: people log in through Keycloak, and agents use
+the default user `admin`. That user can also read and delete logs, so its password on every agent host gives more access
+than an agent needs. Give the agents a user that can only write:
+
+```yaml
+# group_vars/victorialogs/auth.yml
+vmauth_sso_enabled: true
+vmauth_sso_issuer: https://keycloak.example.com/realms/logs
+vmauth_sso_client_id: victorialogs
+vmauth_sso_client_secret: "{{ vault_vmauth_sso_client_secret }}"
+vmauth_sso_cookie_secret: "{{ vault_vmauth_sso_cookie_secret }}"
+vmauth_sso_match_claims:
+  roles: viewer
+vmauth_config:
+  users:
+    - name: ingest
+      username: ingest
+      password: "{{ vault_ingest_password }}"
+      url_map: ["{{ vmauth_insert_route }}"]
+```
+
+```yaml
+# group_vars/log_agents.yml
+fluentbit_output: victorialogs
+fluentbit_victorialogs_user: ingest
+fluentbit_victorialogs_password: "{{ vault_ingest_password }}"
+fluentbit_victorialogs_targets:
+  - host: 10.0.0.10
+    tls: true
+    ca_file: /etc/pki/victorialogs/10.0.0.10.crt
+```
+
+For Fluentd, set `fluentd_install: true`, which is off by default, and `fluentd_output`, `fluentd_victorialogs_user`,
+`fluentd_victorialogs_password`, and `fluentd_victorialogs_targets` in the same way. Both vars files need
+`vault_ingest_password`, so keep it in `group_vars/all/vault.yml`. Ansible ignores `group_vars/victorialogs.yml` when the
+directory `group_vars/victorialogs/` exists, as it does after the [quick start](#quick-start), so keep the settings of
+the group in that directory.
+
+In the `ha` topology, list every host in the targets of either agent. Each vmauth writes only to its own VictoriaLogs, so
+a host that is not a target misses the new logs.
+
+The `roles: viewer` rule needs a client role and a mapper in Keycloak. Set them up first, as in
+[What to configure in Keycloak](#what-to-configure-in-keycloak), or every SSO user gets **Access Denied**.
+
+`vmauth_config` replaces the default user, so in this example `admin` no longer exists. On a running installation, add
+the default user to the list until every agent has switched, or the agents that still use it lose access:
+
+```yaml
+    - "{{ {'username': vmauth_username, 'password': vmauth_password} | combine(vmauth_backend_route) }}"
+```
+
+If a target in the inventory has its own `user` or `password`, change it there too: the values of a target win over the
+shared ones. Check that each target gets logs with the new user before you remove the old one.
+
+On a running Fluentd agent, check that `<fluentd_data_dir>/buffer` holds no backlog before you change the user or switch
+to a token. The role puts the user into the name of the buffer directory, so after the change Fluentd does not send the
+logs that are left in the old one.
+
+The role has three routes to give to a user. They follow the topology and carry the backend credentials, except that
+`vmauth_insert_route` leaves them out when you set your own `vmauth_insert_backend_urls`. If those backends need a
+login, write the route of the user yourself, with an `Authorization` header in `headers`:
+
+| Route | Access | Use in a user |
+| --- | --- | --- |
+| `vmauth_insert_route` | Write logs: `/insert/` | `url_map: ["{{ vmauth_insert_route }}"]` |
+| `vmauth_query_route` | UI and queries: `/` and `/select/` | `url_map: ["{{ vmauth_query_route }}"]` |
+| `vmauth_backend_route` | Everything, deletion included | `combine(vmauth_backend_route)`, as for the default user |
+
+When `vmauth_backend_ca_file` is set, also add `tls_ca_file: /etc/vmauth/backend-ca.crt` to each user with one of the
+first two routes. `victorialogs_tls_ca_file` sets it by default, as in `ha` or `cluster` with TLS.
+`vmauth_backend_route` includes the CA.
+
+### Tokens for log agents and API clients
+
+A bearer token works like a password without a username. This example has one token that writes logs and one that
+reads them. Add the users to the ones that you have in `vmauth_config`, or to the default user as
+[above](#single-sign-on-for-the-ui-and-a-password-for-log-agents), because `vmauth_config` replaces it:
+
+```yaml
+vmauth_config:
+  users:
+    - name: ingest-token
+      bearer_token: "{{ vault_ingest_token }}"
+      url_map: ["{{ vmauth_insert_route }}"]
+    - name: grafana
+      bearer_token: "{{ vault_grafana_token }}"
+      url_map: ["{{ vmauth_query_route }}"]
+```
+
+Generate each token with `openssl rand -hex 32`. Check the read token with a query. `--cacert` names a local copy of the
+self-signed vmauth certificate from [Sending logs](#sending-logs); leave it out when your system trusts the CA:
+
+```bash
+# -H @- reads the header from standard input, so the token does not show in the process list.
+printf 'Authorization: Bearer %s\n' "$TOKEN" |
+  curl --cacert 10.0.0.10.crt -H @- 'https://10.0.0.10:8427/select/logsql/query?query=*&limit=1'
+```
+
+The VictoriaLogs outputs of the `fluentbit` and `fluentd` roles send a username and password. Prefer those, because the
+roles also manage the buffers, retries, and CA files. In the `ha` topology, stay with the password: the agents must send
+every log to each host, and the examples below send to one. When the agents must send a token, write the output
+yourself. The examples take the settings of the managed outputs from your inventory, such as the URI with its stream
+fields, the retries, and the size of the queue; only the address and the token are new. For Fluent Bit:
+
+```yaml
+fluentbit_output: custom
+fluentbit_custom_output_conf: |
+  [OUTPUT]
+      Name              http
+      Match             {{ fluentbit_victorialogs_match }}
+      Host              10.0.0.10
+      Port              8427
+      URI               {{ fluentbit_victorialogs_uri }}
+      Format            json_lines
+      Json_Date_Key     date
+      Json_Date_Format  iso8601
+      Compress          {{ fluentbit_victorialogs_compress }}
+      Workers           {{ fluentbit_victorialogs_workers }}
+      net.keepalive     {{ fluentbit_victorialogs_keepalive }}
+      net.keepalive_idle_timeout {{ fluentbit_victorialogs_keepalive_idle_timeout }}
+      net.keepalive_max_recycle {{ fluentbit_victorialogs_keepalive_max_recycle }}
+      Retry_Limit       {{ fluentbit_victorialogs_retry_limit | string | lower }}
+      storage.total_limit_size {{ fluentbit_victorialogs_total_limit_size }}
+      Header            Authorization Bearer {{ vault_ingest_token }}
+      tls               On
+      tls.verify        On
+      tls.verify_hostname On
+```
+
+For Fluentd, keep `fluentd_log_level` at `warn`, the default, or higher: at `info` and lower levels, Fluentd writes its
+whole config, the token included, to its log at startup. The filter adds the event time, which the `http` output leaves
+out. As in the managed output, `ignore_error` makes a full queue a warning in the log, so the HTTP input still answers
+senders with success:
+
+```yaml
+fluentd_install: true
+fluentd_output: custom
+fluentd_custom_output_conf: |
+  <filter {{ fluentd_match }}>
+    @type record_transformer
+    enable_ruby true
+    <record>
+      date ${Time.at(time).utc.strftime('%Y-%m-%dT%H:%M:%S.%NZ')}
+    </record>
+  </filter>
+  <match {{ fluentd_match }}>
+    @type copy
+    <store ignore_error>
+      @type http
+      @id victorialogs_token
+      endpoint https://10.0.0.10:8427{{ fluentd_victorialogs_uri }}
+      headers {"Authorization":"Bearer {{ vault_ingest_token }}"}
+      content_type application/stream+json
+      json_array false
+      compress {{ fluentd_victorialogs_compress }}
+      open_timeout 10
+      read_timeout {{ fluentd_victorialogs_read_timeout }}
+      retryable_response_codes [429, 500, 502, 503, 504]
+      <format>
+        @type json
+      </format>
+      <buffer>
+        @type file
+        path /fluentd/buffer/victorialogs-token
+        # Drop the logs that vmauth rejects, as with an old token, instead of copying them to the disk without a limit.
+        disable_chunk_backup true
+        flush_interval {{ fluentd_victorialogs_flush_interval }}
+        total_limit_size {{ fluentd_victorialogs_total_limit_size }}
+        retry_forever {{ fluentd_victorialogs_retry_forever | bool | lower }}
+        retry_max_times {{ fluentd_victorialogs_retry_max_times }}
+        evacuate_limit_size {{ fluentd_victorialogs_total_limit_size }}
+        retry_max_interval {{ fluentd_victorialogs_retry_max_interval }}
+      </buffer>
+    </store>
+  </match>
+```
+
+Both examples check that the vmauth certificate comes from a CA that the image trusts and covers the host in the output.
+For a certificate of another CA, put the CA file on the agent host and name its path in the container:
+
+- Fluent Bit: put it in `fluentbit_certs_dir`, and add `tls.ca_file /fluent-bit/etc/certs/<file>`.
+- Fluentd: put it in `fluentd_certs_dir`, and add `tls_ca_cert_path /fluentd/etc/certs/<file>`.
+
+### Keycloak tokens for services
+
+A service can log in with its own Keycloak client instead of a fixed token. In Keycloak, create a client such as
+`log-reader` with client authentication and service accounts on, and the standard flow off. Then add a user that accepts
+the tokens of that client. Set `vmauth_sso_issuer` to the URL of the realm even when `vmauth_sso_enabled` is `false`:
+vmauth does not start with an empty issuer. The role applies `vmauth_sso_ca_file` only when `vmauth_sso_enabled` is
+`true`. Without it, the vmauth container must already trust the CA of Keycloak, or vmauth rejects the tokens.
+
+Add the user to the ones that you have in `vmauth_config`, or to the default user, because `vmauth_config` replaces it:
+
+```yaml
+vmauth_config:
+  users:
+    - name: log-reader
+      jwt:
+        oidc:
+          issuer: "{{ vmauth_sso_issuer }}"
+        default_vm_access_claim:
+          logs_account_id: 0
+          logs_project_id: 0
+        match_claims:
+          iss: "{{ vmauth_sso_issuer | regex_escape }}"
+          azp: log-reader
+      url_map: ["{{ vmauth_query_route }}"]
+```
+
+The service gets an access token from Keycloak with the `client_credentials` grant, and sends it as a bearer token. It
+must request a new one before the old one expires, after 5 minutes by default. Always match `azp`: with only `iss`,
+every user and client of the realm gets in.
+
 ## Single sign-on
 
 vmauth can log users in to the UI through Keycloak or another OpenID Connect provider. Log agents still log in with
-the password of the default user.
+a password or a token; see [Authentication methods](#authentication-methods) for a setup with both.
 
 1. In the realm, create a client with client authentication on and the standard flow enabled.
 2. Add `https://<vmauth host>:8427/_vmauth/sso/callback` to the valid redirect URIs of the client. The host and port
@@ -694,11 +929,179 @@ the password of the default user.
 5. Run the playbook. Open `/select/vmui/` at the scheme, host, and port of the redirect URI from step 2, such as
    `https://<vmauth host>:8427/select/vmui/`, and select **Login with SSO**.
 
-Every user that the realm lets log in to the client gets the UI, with no roles or groups checked. A session lasts
+With these settings, every user who can log in to the client gets the UI. To let in only some of them, see
+[Restricting access by role, group, or attribute](#restricting-access-by-role-group-or-attribute). A session lasts
 `vmauth_sso_session_duration`, 1 hour by default, or less when the ID token expires sooner; a value under `1s`, such as
 `0s`, leaves the session to the ID token. Then the UI shows the login page again. vmauth has no logout. The
 [vmauth role](../roles/vmauth/README.md#single-sign-on) describes what the role generates, how it changes requests
 without credentials, and how vmauth handles provider outages.
+
+### Restricting access by role, group, or attribute
+
+Set `vmauth_sso_match_claims` to the claims that the ID token of a user must have. A user without them logs in to
+Keycloak but then gets the vmauth login page with **Access Denied**. The setting does not affect log agents and other
+users with a password.
+
+#### What to configure in Keycloak
+
+vmauth reads only the ID token, and Keycloak leaves roles, groups, and custom attributes out of it by default. Without a
+mapper, a rule on them denies everyone.
+
+1. Give users something to check:
+
+   - *Client role, recommended:* in **Clients** > `victorialogs` > **Roles**, create a role such as `viewer`. Assign it
+     to users, or to a group whose members inherit it, on the **Role mapping** tab.
+   - *Realm role:* create it in **Realm roles**, and assign it in the same way.
+   - *Group:* create it in **Groups**, and add the users on the **Members** tab.
+   - *Attribute:* add it in **Realm settings** > **User profile**, then set it on the users. Let only admins edit it, or
+     users can grant themselves access.
+
+2. Open **Clients** > `victorialogs` > **Client scopes** > `victorialogs-dedicated`, and add a mapper by configuration.
+   Turn on **Add to ID token** in each mapper.
+
+   | Check | Mapper type | Mapper settings | Claim to match |
+   | ----- | ----------- | --------------- | -------------- |
+   | Client role | User Client Role | Client ID `victorialogs`, Token Claim Name `roles`, Multivalued on | `roles` |
+   | Realm role | User Realm Role | Token Claim Name `realm_access.roles`, Multivalued on | `realm_access.roles` |
+   | Group | Group Membership | Token Claim Name `groups`, Full group path on | `groups` |
+   | Attribute | User Attribute | User Attribute `department`, Token Claim Name `department` | `department` |
+
+   Keep **Full group path** on and match the whole path, such as `/logs-team`. Groups under different parents can have
+   the same name, and without the path a member of any of them gets in.
+
+3. Check the result in **Clients** > `victorialogs` > **Client scopes** > **Evaluate**: select a user and open
+   **Generated ID token**. The claim must be there.
+
+Add only the claims that you match. vmauth keeps the ID token in one cookie, and browsers drop a cookie over about
+4 KB, so the login fails for a user whose token lists many roles or groups. The client role mapper above keeps the
+token small, because it adds the roles of one client only.
+
+#### Examples
+
+Allow the users with one client role:
+
+```yaml
+vmauth_sso_match_claims:
+  roles: viewer
+```
+
+Allow the users with any of several roles. The value is a regular expression for the whole role name, so `viewer` does
+not match `payments-viewer`:
+
+```yaml
+vmauth_sso_match_claims:
+  roles: viewer|admin
+```
+
+Allow the users with a realm role. A dot in the claim name separates nested levels:
+
+```yaml
+vmauth_sso_match_claims:
+  realm_access.roles: logs-viewer
+```
+
+Allow the members of a group who also have one of two values in an attribute. All claims must match:
+
+```yaml
+vmauth_sso_match_claims:
+  groups: /logs-team
+  department: sre|support
+```
+
+Allow the users with a verified email address in one domain. Keycloak sends both claims by default; other providers can
+need the `email` scope in `vmauth_sso_scopes`:
+
+```yaml
+vmauth_sso_match_claims:
+  email: '[^@]+@example\.com'
+  email_verified: true
+```
+
+#### Scopes
+
+vmauth requests the `openid` scope, and Keycloak adds the default client scopes of the client, such as `email`,
+`profile`, and the dedicated scope. Set `vmauth_sso_scopes` only when the mapper is in an *optional* client scope. For
+example, with the group mapper in an optional client scope named `groups`:
+
+```yaml
+vmauth_sso_scopes:
+  - groups
+vmauth_sso_match_claims:
+  groups: /logs-team
+```
+
+Keycloak rejects the login with `invalid_scope` when the client does not have a scope in the list.
+
+#### Login options
+
+`vmauth_sso_auth_params` adds query parameters to the login request. For example, to skip the Keycloak login page and go
+straight to an identity provider that the realm has under the alias `github`:
+
+```yaml
+vmauth_sso_auth_params:
+  kc_idp_hint: github
+```
+
+Users can change these parameters in the browser, so they do not restrict access; `vmauth_sso_match_claims` does.
+
+After the login, vmauth sends users back to the page that they opened. When that address is not a safe path on vmauth,
+they land on `/`, or on `vmauth_sso_default_redirect_url` when it is set, such as `/select/vmui/`.
+
+#### Different access for different roles
+
+`vmauth_sso_match_claims` lets a user in to all logs. To show the users with another role only some of the logs, add a
+JWT user to `vmauth_config`. This example is for the `single` topology in bridge mode with the default
+`vmauth_backend_url`. The client roles `viewer` and `admin` see all logs, and `payments-viewer` sees only the log
+streams with `namespace="payments"`:
+
+```yaml
+vmauth_sso_match_claims:
+  roles: viewer|admin
+vmauth_config:
+  users:
+    # The default user. Log agents need this one or a user of their own.
+    - "{{ {'username': vmauth_username, 'password': vmauth_password} | combine(vmauth_backend_route) }}"
+    - name: sso-payments
+      jwt:
+        oidc:
+          issuer: "{{ vmauth_sso_issuer }}"
+        default_vm_access_claim:
+          logs_account_id: 0
+          logs_project_id: 0
+        match_claims:
+          iss: "{{ vmauth_sso_issuer | regex_escape }}"
+          aud: "{{ vmauth_sso_client_id | regex_escape }}"
+          azp: "{{ vmauth_sso_client_id | regex_escape }}"
+          roles: payments-viewer
+      url_map:
+        - src_paths: ["", "/select/.*"]
+          # {namespace="payments"}, percent-encoded. A client cannot override it.
+          url_prefix: "http://victorialogs:9428/?extra_stream_filters=%7Bnamespace%3D%22payments%22%7D"
+          # The headers of the query route keep the tokens away from VictoriaLogs and send the backend credentials when
+          # victorialogs_http_auth_password is set. The other two pin the tenant.
+          headers: "{{ vmauth_query_route.headers + ['AccountID: 0', 'ProjectID: 0'] }}"
+```
+
+Give each person only one of these roles. A token can match several users: the one with the most claims wins, and vmauth
+does not define the order of users with the same number of claims. Each claim in `vmauth_sso_match_claims` counts, so
+adding one to an existing setup can give all logs to people whom a user in `vmauth_config` limited to some of them.
+Before you add a claim, make sure that no token matches two users with different access.
+
+`namespace` must be a stream field; for another field, use `extra_filters` with a
+[LogsQL filter](https://docs.victoriametrics.com/victorialogs/querying/#extra-filters).
+
+#### Checking the rules
+
+Log in once as a user with the role and once as a user without it. When something is off:
+
+- **Access Denied for everyone:** the claim is missing from the ID token or has another name or value. Compare it with
+  the token from **Evaluate**.
+- **Access for everyone:** look for a JWT user in `vmauth_config` that matches the same tokens, such as one that checks
+  only `iss`. A token that `vmauth_sso_match_claims` denies falls through to that user.
+- **Access after the role is removed:** vmauth reads the roles from the ID token, so a change in Keycloak applies at the
+  next login. `vmauth_sso_session_duration` limits the delay.
+- **Access Denied after switching users:** Keycloak still has the session of the first user. Log out of Keycloak, then
+  log in again.
 
 ## Upgrading from the VictoriaLogs playbooks
 
