@@ -59,8 +59,9 @@ recreates vmauth, also on a later run when the run that changed it failed earlie
 
 Before the role replaces `auth.yml`, it runs `vmauth -dryRun` with the new config, the image, the flags, and the
 environment of the container. When vmauth does not accept them, the role stops and leaves the current `auth.yml` and the
-container as they were, so log agents keep sending. The new config stays in `vmauth_config_dir` as `auth.yml.new`, with
-the same passwords and mode, until the next successful run.
+container as they were, so log agents keep sending. The rejected config stays in `vmauth_config_dir` as `auth.yml.new`,
+with the same passwords and mode. Read it before the next run: every check writes its own config to that path, and the
+role removes the file as soon as vmauth accepts a config.
 
 The role does not print the reason, because vmauth can quote passwords in it. The error message of the role has a
 command that checks `auth.yml.new` on the host with the default flags and environment and prints the reason. When that
