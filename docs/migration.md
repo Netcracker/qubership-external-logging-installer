@@ -150,6 +150,18 @@ sets it when `graylog_volume` is not set. What changes on an upgrade:
   directory is set to another path. It does not look anywhere else. If your data is in another directory, keep
   `graylog_volume` set to it. Otherwise the stack can start with empty data.
 
+The `graylog_configuration` role no longer manages content packs. What you lose on an upgrade:
+
+- The "Sources by Service" and "Kubernetes Events" dashboards of the "Qubership dashboard" content pack. A run no
+  longer installs, reinstalls, or removes them, also with `content_deploy_policy: force-update`. An existing
+  installation keeps the dashboards and the content pack in Graylog; a new one gets no dashboards. Build dashboards in
+  Graylog, or upload a content pack through **System > Content Packs**. The `operator` and `auditViewer` roles still
+  get read access to a dashboard titled "Sources" or "Kubernetes Events" when Graylog has one.
+- `content_pack_paths`. The playbook no longer downloads that archive into `/tmp/downloaded-logging-packs` and
+  `/tmp/logging-packs` on the controller, and no longer installs the content packs, saved searches, and OpenSearch
+  requests that it held. The saved searches that the collection ships still install.
+- `graylog_dashboard_id`, which named the content pack to install. It has no effect.
+
 ## Exporters
 
 `playbooks/exporters.yml` replaces the exporter roles of the monitoring installer, and `playbooks/graylog.yml` keeps
@@ -293,6 +305,25 @@ work as named: before, Fluentd read `false` as true, so it skipped the check of 
 to connect without a client certificate. Fluentd now checks the Graylog certificate, so check before you upgrade that
 the image trusts the CA that signed it. For a CA that the image does not trust, put the CA certificate in
 `fluentd_certs_dir` and set `fluentd_tls_ca_file` to its filename.
+
+### graylog_auth_proxy
+
+The role reads the session, CORS, and technical user settings of the internal logging installer under new names.
+Their defaults are the defaults of graylog-auth-proxy, so an inventory without them keeps the same behavior. The
+first run after the upgrade restarts graylog-auth-proxy once, because its config file gets the new keys.
+
+The role does not read `domain`: the name is too common in inventories. Set `graylog_auth_proxy_domain` instead.
+
+| Old name | New name | Used by |
+| --- | --- | --- |
+| `domain` | `graylog_auth_proxy_domain`; the old name is not read | L |
+| `access_control_max_age` | `graylog_auth_proxy_access_control_max_age` | L |
+| `cookie_max_age` | `graylog_auth_proxy_cookie_max_age` | L |
+| `cookie_expires_hours` | `graylog_auth_proxy_cookie_expires_hours` | L |
+| `session_expiration_time` | `graylog_auth_proxy_session_expiration_time` | L |
+| `technical_users_basic_auth` | `graylog_auth_proxy_technical_users_basic_auth` | L |
+| `technical_users_static_tokens` | `graylog_auth_proxy_technical_users_static_tokens` | L |
+| `technical_users_roles` | `graylog_auth_proxy_technical_users_roles` | L |
 
 ### haproxy_exporter
 

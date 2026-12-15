@@ -73,7 +73,12 @@ root_password_sha2 = {{ root_password_sha2 }}
 
 # The time zone setting of the root user. See http://www.joda.org/joda-time/timezones.html for a list of valid time zones.
 # Default is UTC
+{# UTC keeps the line commented out, so that an upgrade does not rewrite graylog.conf and restart Graylog. #}
+{% if graylog_config_root_timezone | default('UTC', true) != 'UTC' %}
+root_timezone = {{ graylog_config_root_timezone }}
+{% else %}
 #root_timezone = UTC
+{% endif %}
 
 # Set the bin directory here (relative or absolute)
 # This directory contains binaries that are used by the Graylog server.

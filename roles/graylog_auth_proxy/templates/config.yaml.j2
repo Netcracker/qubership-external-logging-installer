@@ -9,6 +9,7 @@ log-level: "INFO"
 {% endif %}
 
 cookie: "{{ cookie_name }}"
+domain: {{ graylog_auth_proxy_domain | default('*', true) | to_json }}
 
 {% if graylog_auth_proxy_requests_timeout is defined and ((graylog_auth_proxy_requests_timeout | int) > 0) %}
 requests-timeout: {{ graylog_auth_proxy_requests_timeout }}
@@ -154,6 +155,21 @@ role-mapping: '[]'
 stream-mapping: '{{ stream_mapping }}'
 {% else %}
 stream-mapping: ''
+{% endif %}
+
+access-control-max-age: {{ graylog_auth_proxy_access_control_max_age | int }}
+cookie-max-age: {{ graylog_auth_proxy_cookie_max_age | int }}
+cookie-expires-hours: {{ graylog_auth_proxy_cookie_expires_hours | float }}
+session-expiration-time: {{ graylog_auth_proxy_session_expiration_time | int }}
+
+{% if graylog_auth_proxy_technical_users_basic_auth | default('', true) | length > 0 %}
+technical-users-basic-auth: {{ graylog_auth_proxy_technical_users_basic_auth | to_json }}
+{% endif %}
+{% if graylog_auth_proxy_technical_users_static_tokens | default('', true) | length > 0 %}
+technical-users-static-tokens: {{ graylog_auth_proxy_technical_users_static_tokens | to_json }}
+{% endif %}
+{% if graylog_auth_proxy_technical_users_roles | default('', true) | length > 0 %}
+technical-users-roles: {{ graylog_auth_proxy_technical_users_roles | to_json }}
 {% endif %}
 
 auth-tls-insecure-skip-verify: {{ graylog_auth_proxy_skip_verify }}

@@ -6,7 +6,7 @@
 ####################################################### Common #########################################################
 
 validate_certs: false
-ssl_cert_file:
+ssl_cert_file: ~
 
 ## Allow to turn on a new stage message processing, which replace "/" symbols to "_" inside "labels" field
 # default: true
@@ -47,8 +47,6 @@ k8s_events_rotation_strategy: "timeBased"
 k8s_events_rotation_period: "P1M"
 k8s_events_max_size: 1073741824
 k8s_events_max_number_of_indices: 5
-
-graylog_dashboard_id: "0fac53ed-df74-4ba6-88c2-aa16b4b8542d"
 
 ## The maximum amount of time in seconds to wait for a response from the Graylog API.
 # default: 60

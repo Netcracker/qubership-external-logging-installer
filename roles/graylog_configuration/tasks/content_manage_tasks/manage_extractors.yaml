@@ -12,17 +12,17 @@
     headers:
       Accept: application/json
     return_content: true
-  register: inputs_list
+  register: graylog_configuration_inputs_list
 
 - name: Get the ids of the inputs created/updated
   ansible.builtin.set_fact:
-    inputs_ids: "{{ inputs_ids + input_id }}"
+    graylog_configuration_inputs_ids: "{{ graylog_configuration_inputs_ids + input_id }}"
   with_items:
     - "{{ docker_ports }}"
   vars:
-    input_id: "{{ inputs_list | json_query(jq_input_id) }}"
+    input_id: "{{ graylog_configuration_inputs_list | json_query(jq_input_id) }}"
     jq_input_id: "json.inputs[?attributes.port==`{{ item }}` && name=='GELF TCP'].id"
-    inputs_ids: []
+    graylog_configuration_inputs_ids: []
 
 - name: Get all extractors of an input
   ansible.builtin.uri:
@@ -37,13 +37,13 @@
     headers:
       Accept: application/json
     return_content: true
-  register: extractors_list_from_inputs
+  register: graylog_configuration_extractors_list_from_inputs
   with_items:
-    - "{{ inputs_ids }}"
+    - "{{ graylog_configuration_inputs_ids }}"
 
-- name: Set 'content_extractors_dir' fact to divide API for Graylog 4 and 5
+- name: Set 'graylog_configuration_content_extractors_dir' fact to divide API for Graylog 4 and 5
   ansible.builtin.set_fact:
-    content_extractors_dir: "files/extractors/graylog_5"
+    graylog_configuration_content_extractors_dir: "files/extractors/graylog_5"
 
 - name: Update the extractors
   when:
@@ -61,12 +61,12 @@
         status_code: 200
         headers:
           X-Requested-By: Graylog API Browser
-        body: "{{ lookup('file', role_path ~ '/' ~ content_extractors_dir ~ '/replace_timestamp_extractor.json') }}"
+        body: "{{ lookup('file', role_path ~ '/' ~ graylog_configuration_content_extractors_dir ~ '/replace_timestamp_extractor.json') }}"
         body_format: json
       when:
         - extractor_id | trim | length != 0
       with_items:
-        - "{{ extractors_list_from_inputs.results }}"
+        - "{{ graylog_configuration_extractors_list_from_inputs.results }}"
       vars:
         extractor_id: "{{ item | json_query(jq_extractor_id) | default('', true) }}"
         input_id: "{{ item.url.split('/')[-2] }}"
@@ -86,12 +86,12 @@
         status_code: 200
         headers:
           X-Requested-By: Graylog API Browser
-        body: "{{ lookup('file', role_path ~ '/' ~ content_extractors_dir ~ '/kubernetes_extractor.json') }}"
+        body: "{{ lookup('file', role_path ~ '/' ~ graylog_configuration_content_extractors_dir ~ '/kubernetes_extractor.json') }}"
         body_format: json
       when:
         - extractor_id | trim | length != 0
       with_items:
-        - "{{ extractors_list_from_inputs.results }}"
+        - "{{ graylog_configuration_extractors_list_from_inputs.results }}"
       vars:
         extractor_id: "{{ item | json_query(jq_extractor_id) | default('', true) }}"
         input_id: "{{ item.url.split('/')[-2] }}"
@@ -111,12 +111,12 @@
         status_code: 200
         headers:
           X-Requested-By: Graylog API Browser
-        body: "{{ lookup('file', role_path ~ '/' ~ content_extractors_dir ~ '/kubernetes_labels_extractor.json') }}"
+        body: "{{ lookup('file', role_path ~ '/' ~ graylog_configuration_content_extractors_dir ~ '/kubernetes_labels_extractor.json') }}"
         body_format: json
       when:
         - extractor_id | trim | length != 0
       with_items:
-        - "{{ extractors_list_from_inputs.results }}"
+        - "{{ graylog_configuration_extractors_list_from_inputs.results }}"
       vars:
         extractor_id: "{{ item | json_query(jq_extractor_id) | default('', true) }}"
         input_id: "{{ item.url.split('/')[-2] }}"
@@ -136,12 +136,12 @@
         status_code: 200
         headers:
           X-Requested-By: Graylog API Browser
-        body: "{{ lookup('file', role_path ~ '/' ~ content_extractors_dir ~ '/docker_extractor.json') }}"
+        body: "{{ lookup('file', role_path ~ '/' ~ graylog_configuration_content_extractors_dir ~ '/docker_extractor.json') }}"
         body_format: json
       when:
         - extractor_id | trim | length != 0
       with_items:
-        - "{{ extractors_list_from_inputs.results }}"
+        - "{{ graylog_configuration_extractors_list_from_inputs.results }}"
       vars:
         extractor_id: "{{ item | json_query(jq_extractor_id) | default('', true) }}"
         input_id: "{{ item.url.split('/')[-2] }}"
@@ -161,12 +161,12 @@
         status_code: 200
         headers:
           X-Requested-By: Graylog API Browser
-        body: "{{ lookup('file', role_path ~ '/' ~ content_extractors_dir ~ '/microservice_framework_extractor.json') }}"
+        body: "{{ lookup('file', role_path ~ '/' ~ graylog_configuration_content_extractors_dir ~ '/microservice_framework_extractor.json') }}"
         body_format: json
       when:
         - extractor_id | trim | length != 0
       with_items:
-        - "{{ extractors_list_from_inputs.results }}"
+        - "{{ graylog_configuration_extractors_list_from_inputs.results }}"
       vars:
         extractor_id: "{{ item | json_query(jq_extractor_id) | default('', true) }}"
         input_id: "{{ item.url.split('/')[-2] }}"
@@ -186,12 +186,12 @@
     status_code: 201
     headers:
       X-Requested-By: Graylog API Browser
-    body: "{{ lookup('file', role_path ~ '/' ~ content_extractors_dir ~ '/replace_timestamp_extractor.json') }}"
+    body: "{{ lookup('file', role_path ~ '/' ~ graylog_configuration_content_extractors_dir ~ '/replace_timestamp_extractor.json') }}"
     body_format: json
   when:
     - extractor_id | trim | length == 0
   with_items:
-    - "{{ extractors_list_from_inputs.results }}"
+    - "{{ graylog_configuration_extractors_list_from_inputs.results }}"
   vars:
     extractor_id: "{{ item | json_query(jq_extractor_id) | default('', true) }}"
     input_id: "{{ item.url.split('/')[-2] }}"
@@ -211,12 +211,12 @@
     status_code: 201
     headers:
       X-Requested-By: Graylog API Browser
-    body: "{{ lookup('file', role_path ~ '/' ~ content_extractors_dir ~ '/kubernetes_extractor.json') }}"
+    body: "{{ lookup('file', role_path ~ '/' ~ graylog_configuration_content_extractors_dir ~ '/kubernetes_extractor.json') }}"
     body_format: json
   when:
     - extractor_id | trim | length == 0
   with_items:
-    - "{{ extractors_list_from_inputs.results }}"
+    - "{{ graylog_configuration_extractors_list_from_inputs.results }}"
   vars:
     extractor_id: "{{ item | json_query(jq_extractor_id) | default('', true) }}"
     input_id: "{{ item.url.split('/')[-2] }}"
@@ -236,12 +236,12 @@
     status_code: 201
     headers:
       X-Requested-By: Graylog API Browser
-    body: "{{ lookup('file', role_path ~ '/' ~ content_extractors_dir ~ '/kubernetes_labels_extractor.json') }}"
+    body: "{{ lookup('file', role_path ~ '/' ~ graylog_configuration_content_extractors_dir ~ '/kubernetes_labels_extractor.json') }}"
     body_format: json
   when:
     - extractor_id | trim | length == 0
   with_items:
-    - "{{ extractors_list_from_inputs.results }}"
+    - "{{ graylog_configuration_extractors_list_from_inputs.results }}"
   vars:
     extractor_id: "{{ item | json_query(jq_extractor_id) | default('', true) }}"
     input_id: "{{ item.url.split('/')[-2] }}"
@@ -261,12 +261,12 @@
     status_code: 201
     headers:
       X-Requested-By: Graylog API Browser
-    body: "{{ lookup('file', role_path ~ '/' ~ content_extractors_dir ~ '/docker_extractor.json') }}"
+    body: "{{ lookup('file', role_path ~ '/' ~ graylog_configuration_content_extractors_dir ~ '/docker_extractor.json') }}"
     body_format: json
   when:
     - extractor_id | trim | length == 0
   with_items:
-    - "{{ extractors_list_from_inputs.results }}"
+    - "{{ graylog_configuration_extractors_list_from_inputs.results }}"
   vars:
     extractor_id: "{{ item | json_query(jq_extractor_id) | default('', true) }}"
     input_id: "{{ item.url.split('/')[-2] }}"
@@ -286,12 +286,12 @@
     status_code: 201
     headers:
       X-Requested-By: Graylog API Browser
-    body: "{{ lookup('file', role_path ~ '/' ~ content_extractors_dir ~ '/microservice_framework_extractor.json') }}"
+    body: "{{ lookup('file', role_path ~ '/' ~ graylog_configuration_content_extractors_dir ~ '/microservice_framework_extractor.json') }}"
     body_format: json
   when:
     - extractor_id | trim | length == 0
   with_items:
-    - "{{ extractors_list_from_inputs.results }}"
+    - "{{ graylog_configuration_extractors_list_from_inputs.results }}"
   vars:
     extractor_id: "{{ item | json_query(jq_extractor_id) | default('', true) }}"
     input_id: "{{ item.url.split('/')[-2] }}"

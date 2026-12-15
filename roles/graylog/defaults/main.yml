@@ -30,7 +30,7 @@ graylog_default_volume: /var/lib
 ssl_data_host_path: /etc/logging/ssl
 # ssl_module_files_path: /path/on/the/controller
 
-## Raw artifact registry, for the plugins, the content packs, and the certificates archive.
+## Raw artifact registry, for the plugins and the certificates archive.
 raw_artifacts_registry_validate_certs: false
 raw_artifacts_registry_ca_cert_file: ~
 
@@ -126,6 +126,9 @@ elasticsearch_max_total_connections_per_route: 20
 # Default index parameters
 max_size: 1073741824 # 1 GB
 max_number_of_indices: 20
+
+# Time zone of the root user, as a Joda-Time zone ID such as Europe/Berlin. Graylog uses UTC when it is not set.
+graylog_config_root_timezone: UTC
 
 # Replicas and shards for default indices
 graylog_config_elasticsearch_replicas: 0

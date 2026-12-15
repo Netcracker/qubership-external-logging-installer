@@ -1,7 +1,7 @@
 ---
 - name: Get duplicator output id
   ansible.builtin.set_fact:
-    output_duplicator_id: "{{ outputs_list | json_query(fetch_output_duplicator_id) | default(omit) }}"
+    output_duplicator_id: "{{ graylog_configuration_outputs_list | json_query(fetch_output_duplicator_id) | default(omit) }}"
   vars:
     fetch_output_duplicator_id: "json.outputs[?title==`output-duplicator`].id | [0]"
 
@@ -57,7 +57,7 @@
 
 - name: Get duplicator input id
   ansible.builtin.set_fact:
-    input_duplicator_id: "{{ inputs_list | json_query(fetch_input_duplicator_id) | default(omit) }}"
+    input_duplicator_id: "{{ graylog_configuration_inputs_list | json_query(fetch_input_duplicator_id) | default(omit) }}"
   vars:
     fetch_input_duplicator_id: "json.inputs[?attributes.port==`{{ duplicator_default_port }}`].id | [0]"
 
@@ -111,13 +111,13 @@
 
 - name: Get 'Other site logs' stream id
   ansible.builtin.set_fact:
-    other_site_logs_stream_id: "{{ streams_list | json_query(jq_other_site_logs_stream_id) | default(omit) }}"
+    other_site_logs_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_other_site_logs_stream_id) | default(omit) }}"
   vars:
     jq_other_site_logs_stream_id: "json.streams[?title==`Other site logs`].id | [0]"
 
 - name: Get 'default_index_id'
   ansible.builtin.set_fact:
-    default_index_set_id: "{{ indexes_list | json_query(jq_default_index_set_id) }}"
+    default_index_set_id: "{{ graylog_configuration_indexes_list | json_query(jq_default_index_set_id) }}"
   vars:
     jq_default_index_set_id: "json.index_sets[?default==`true`].id | [0]"
 
@@ -175,7 +175,7 @@
 
 - name: Get 'Route Other site logs' processing rule id
   ansible.builtin.set_fact:
-    other_site_logs_rule_id: "{{ rules_list | json_query(fetch_other_site_logs_rule_id) | default(omit) }}"
+    other_site_logs_rule_id: "{{ graylog_configuration_rules_list | json_query(fetch_other_site_logs_rule_id) | default(omit) }}"
   vars:
     fetch_other_site_logs_rule_id: "json[?title==`Route Other site logs`].id | [0]"
 
@@ -258,45 +258,39 @@
 
 - name: Get audit logs stream id
   ansible.builtin.set_fact:
-    audit_logs_stream_id: "{{ streams_list | json_query(fetch_audit_logs_stream_id) | default(omit) }}"
+    audit_logs_stream_id: "{{ graylog_configuration_audit_logs_stream_id | default(graylog_configuration_streams_list | json_query(fetch_audit_logs_stream_id)) }}"
   vars:
     fetch_audit_logs_stream_id: "json.outputs[?title==`Audit logs`].id | [0]"
-  when: audit_logs_stream_id is undefined
 
 - name: Get audit logs rule ids
   ansible.builtin.set_fact:
-    audit_logs_rule_id: "{{ rules_list | json_query(fetch_audit_logs_rule_id) | default(omit) }}"
+    audit_logs_rule_id: "{{ graylog_configuration_audit_logs_rule_id | default(graylog_configuration_rules_list | json_query(fetch_audit_logs_rule_id)) }}"
   vars:
     fetch_audit_logs_rule_id: "json[?title==`Route Audit logs`].id | [0]"
-  when: audit_logs_rule_id is undefined
 
 - name: Get system logs rule ids
   ansible.builtin.set_fact:
-    system_logs_rule_id: "{{ rules_list | json_query(fetch_system_logs_rule_id) | default(omit) }}"
+    system_logs_rule_id: "{{ graylog_configuration_system_logs_rule_id | default(graylog_configuration_rules_list | json_query(fetch_system_logs_rule_id)) }}"
   vars:
     fetch_system_logs_rule_id: "json[?title==`Route System logs`].id | [0]"
-  when: system_logs_rule_id is undefined
 
 - name: Get remove kubernetes rule ids
   ansible.builtin.set_fact:
-    remove_kubernetes_rule_id: "{{ rules_list | json_query(fetch_remove_kubernetes_rule_id) | default(omit) }}"
+    remove_kubernetes_rule_id: "{{ graylog_configuration_remove_kubernetes_rule_id | default(graylog_configuration_rules_list | json_query(fetch_remove_kubernetes_rule_id)) }}"
   vars:
     fetch_remove_kubernetes_rule_id: "json[?title==`Remove kubernetes field`].id | [0]"
-  when: remove_kubernetes_rule_id is undefined
 
 - name: Get remove kubernetes labels rule ids
   ansible.builtin.set_fact:
-    remove_kubernetes_labels_rule_id: "{{ rules_list | json_query(fetch_remove_kubernetes_labels_rule_id) | default(omit) }}"
+    remove_kubernetes_labels_rule_id: "{{ graylog_configuration_remove_kubernetes_labels_rule_id | default(graylog_configuration_rules_list | json_query(fetch_remove_kubernetes_labels_rule_id)) }}"
   vars:
     fetch_remove_kubernetes_labels_rule_id: "json[?title==`Remove kubernetes labels field`].id | [0]"
-  when: remove_kubernetes_labels_rule_id is undefined
 
 - name: Get unsupported symbols logs rule ids
   ansible.builtin.set_fact:
-    unsupported_symbols_rule_id: "{{ rules_list | json_query(fetch_unsupported_symbols_rule_id) | default(omit) }}"
+    unsupported_symbols_rule_id: "{{ graylog_configuration_unsupported_symbols_rule_id | default(graylog_configuration_rules_list | json_query(fetch_unsupported_symbols_rule_id)) }}"
   vars:
     fetch_unsupported_symbols_rule_id: "json[?title==`Processing unsupported symbols`].id | [0]"
-  when: unsupported_symbols_rule_id is undefined
 
 - name: Configure Audit logs rule
   ansible.builtin.set_fact:
@@ -336,10 +330,9 @@
 
 - name: Get system logs stream id
   ansible.builtin.set_fact:
-    system_logs_stream_id: "{{ streams_list | json_query(fetch_system_logs_stream_id) | default(omit) }}"
+    system_logs_stream_id: "{{ graylog_configuration_system_logs_stream_id | default(graylog_configuration_streams_list | json_query(fetch_system_logs_stream_id)) }}"
   vars:
     fetch_system_logs_stream_id: "json.outputs[?title==`System logs`].id | [0]"
-  when: system_logs_stream_id is undefined
 
 - name: Configure System logs rule
   ansible.builtin.set_fact:
@@ -382,10 +375,9 @@
 
 - name: Get 'Logs routing' pipeline id
   ansible.builtin.set_fact:
-    logs_routing_pipeline_id: "{{ pipelines_list | json_query(jq_logs_routing_pipeline_stages) | default(omit) }}"
+    logs_routing_pipeline_id: "{{ graylog_configuration_logs_routing_pipeline_id | default(graylog_configuration_pipelines_list | json_query(jq_logs_routing_pipeline_stages)) }}"
   vars:
     jq_logs_routing_pipeline_stages: "json[?title==`Logs routing`].id | [0]"
-  when: logs_routing_pipeline_id is undefined
 
 - name: Update stages in the 'Logs routing' pipeline
   ansible.builtin.uri:
@@ -408,7 +400,7 @@
 
 - name: Set 'default_stream_id'
   ansible.builtin.set_fact:
-    default_stream_id: "{{ streams_list | json_query(fetch_default_stream_id) }}"
+    default_stream_id: "{{ graylog_configuration_streams_list | json_query(fetch_default_stream_id) }}"
   vars:
     fetch_default_stream_id: "json.streams[?title==`Default Stream`].id | [0]"
   when:
@@ -416,7 +408,7 @@
 
 - name: Set 'default_stream_id' as All messages stream ID
   ansible.builtin.set_fact:
-    default_stream_id: "{{ streams_list | json_query(fetch_all_messages_stream_id) }}"
+    default_stream_id: "{{ graylog_configuration_streams_list | json_query(fetch_all_messages_stream_id) }}"
   vars:
     fetch_all_messages_stream_id: "json.streams[?title==`All messages`].id | [0]"
   when:

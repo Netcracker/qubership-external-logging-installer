@@ -1,7 +1,4 @@
 ---
-- ansible.builtin.include_tasks: manage_content_packs.yaml
-  tags: [graylog_provisioning]
-  when: content_pack_paths is defined and content_pack_paths is not none
-
-- ansible.builtin.include_tasks: content_tasks_aggregator.yaml
+- name: Configure the Graylog content
+  ansible.builtin.include_tasks: content_tasks_aggregator.yaml
   tags: [graylog_provisioning]

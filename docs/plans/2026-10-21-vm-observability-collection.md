@@ -212,15 +212,21 @@ Each stage ends with a tagged release and updated docs.
 
 ### Stage 3: Graylog fixes from L
 
-- [ ] `graylog_configuration`: remaining `is not none` guards, remove all content packs. Grok pattern order, `\r` in
-      rule sources, nested templates, boolean `tls_enable`, and empty lookup results were fixed in stage 1.
-- [ ] `graylog_configuration`: prefix registered and `set_fact` variables with `graylog_configuration_`, then remove
-      the 114 `var-naming[no-role-prefix]` entries that ansible-lint 26 added to `.ansible-lint-ignore`.
-- [ ] `graylog_auth_proxy`: `domain`, `access_control_max_age`, cookie and session settings, and `technical_users_*`.
-- [ ] `mongodb`: idempotent user creation without `ignore_errors`.
-- [ ] `graylog`: `graylog_config_root_timezone`.
-- [ ] Rename internal identifiers while porting (`NC_*` grok patterns to `QS_*`, `com.netcracker` to `org.qubership`).
-- [ ] Leave the Bill Cycle content and internal plugins for the overlay.
+- [x] `graylog_configuration`: remaining `is not none` guards, remove all content packs. Grok pattern order, `\r` in
+      rule sources, nested templates, boolean `tls_enabled`, and empty lookup results were fixed in stage 1. The ID
+      lookups default to an empty string, so the conditions check only the length. `content_pack_paths` and
+      `graylog_dashboard_id` have no effect; `docs/migration.md` lists what users lose.
+- [x] `graylog_configuration`: prefix registered and `set_fact` variables with `graylog_configuration_`, then remove
+      the 114 `var-naming[no-role-prefix]` entries that ansible-lint 26 added to `.ansible-lint-ignore`. The defaults
+      keep their names and their baseline entry; `graylog_output_duplicator` reads the prefixed lists and IDs.
+- [x] `graylog_auth_proxy`: `domain`, `access_control_max_age`, cookie and session settings, and `technical_users_*`.
+      The new names carry the `graylog_auth_proxy_` prefix and fall back to the L names, except `domain`.
+- [x] `mongodb`: idempotent user creation without `ignore_errors`. Done in stage 2: the image creates the admin user,
+      and the role creates the Graylog user only when `getUser` finds none.
+- [x] `graylog`: `graylog_config_root_timezone`.
+- [x] Rename internal identifiers while porting (`NC_*` grok patterns to `QS_*`, `com.netcracker` to `org.qubership`).
+      The collection already had `QS_*` and `org.qubership`, and this stage ported none of the renamed content.
+- [x] Leave the Bill Cycle content and internal plugins for the overlay.
 
 ### Stage 4: log agents and exporters
 
