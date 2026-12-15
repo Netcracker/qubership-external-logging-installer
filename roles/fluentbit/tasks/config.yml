@@ -152,12 +152,11 @@
 
     - name: Remove the custom config files that are not set
       ansible.builtin.file:
-        path: "{{ fluentbit_config_dir }}/{{ item.key }}"
+        path: "{{ fluentbit_config_dir }}/{{ item }}"
         state: absent
-      loop: "{{ fluentbit_custom_files | dict2items }}"
-      loop_control:
-        label: "{{ item.key }}"
-      when: item.value | trim | length == 0
+      # Only the file names reach the loop, so no callback can print the config of a set file.
+      loop: >-
+        {{ fluentbit_custom_files | dict2items | selectattr('value', 'match', '^\s*$') | map(attribute='key') | list }}
 
     # Fluent Bit gets copies in its own config directory, so the mount relabels no shared directory on SELinux hosts.
     - name: Copy the CA files of the VictoriaLogs targets

@@ -1,0 +1,37 @@
+---
+# Runs the config tasks of the vmauth role with one set of SSO settings. With preflight.check, they must stop at the
+# assertion that contains this text. Without it, they must pass the assertions and stop at the provider, because nothing
+# listens on the issuer port. Both stops come before the role writes a file.
+- name: Run the role with {{ preflight.name }}
+  vars:
+    vmauth_sso_enabled: true
+    vmauth_sso_issuer: http://127.0.0.1:1/realms/logs
+    vmauth_sso_client_id: victorialogs
+    vmauth_sso_client_secret: client-secret
+    vmauth_sso_cookie_secret: cookie-secret-0123456789
+    vmauth_password: admin-password
+    vmauth_sso_match_claims: "{{ preflight.claims | default({}) }}"
+    vmauth_sso_scopes: "{{ preflight.scopes | default([]) }}"
+    vmauth_sso_auth_params: "{{ preflight.auth_params | default({}) }}"
+    vmauth_sso_default_redirect_url: "{{ preflight.redirect | default('') }}"
+  block:
+    - name: Run the vmauth config tasks
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../../roles/vmauth/tasks/config.yml"
+
+    - name: Stop when the role reaches the end of the config tasks
+      ansible.builtin.fail:
+        msg: "The vmauth role did not stop with {{ preflight.name }}."
+  rescue:
+    - name: Check that the role stopped at the expected place
+      ansible.builtin.assert:
+        that:
+          - ansible_failed_task.name == expected_task
+          - preflight.check | default('') in ansible_failed_result.assertion | default('') | string
+        fail_msg: >-
+          Stopped at '{{ ansible_failed_task.name }}', assertion '{{ ansible_failed_result.assertion | default('') }}':
+          {{ ansible_failed_result.msg | default('') }}
+        quiet: true
+      vars:
+        expected_task: >-
+          {{ 'Check the vmauth SSO claims and login request' if preflight.check is defined
+             else 'Stop when the discovery document of the SSO provider is unreadable or names another issuer' }}

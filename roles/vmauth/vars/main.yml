@@ -79,17 +79,22 @@ vmauth_backend_route: >-
 # once the user has a role of that client, and azp names the client that got the token. match_claims values are regular
 # expressions. vmauth tries the JWT users with the most claims first and stops at the first match whose issuer differs,
 # so iss keeps a token of another provider away from this user and lets it reach a JWT user in vmauth_config.
+# vmauth_sso_match_claims adds the authorization rules. The claims of the role win over it, so it can only narrow access.
 # The browser sends the session cookie with a form that a page of the same site submits, so the user reaches only the
 # VictoriaLogs start page, UI, and queries, not the ingestion and deletion paths. vmauth cleans the path before it
 # matches src_paths and turns / into an empty path. The route follows vmauth_backend_route: the fallback backends and
 # their load balancing policy, the backend credentials, and the CA. An empty Cookie header drops the session cookie
 # from the requests to the backend, and the Authorization header carries the backend credentials or, without them, is
-# empty to drop the bearer token.
-vmauth_sso_route:
+# empty to drop the bearer token. Users in vmauth_config can take the route too, to get the UI and queries only.
+vmauth_query_route:
   src_paths: ["", "/select/.*"]
   url_prefix: "{{ vmauth_backend_urls }}"
   load_balancing_policy: "{{ vmauth_backend_load_balancing_policy }}"
   headers: "{{ ['Cookie:'] + (vmauth_backend_headers if vmauth_backend_headers | length > 0 else ['Authorization:']) }}"
+vmauth_sso_client_claims:
+  iss: "{{ vmauth_sso_issuer | regex_escape }}"
+  aud: "{{ vmauth_sso_client_id | regex_escape }}"
+  azp: "{{ vmauth_sso_client_id | regex_escape }}"
 vmauth_sso_user:
   name: sso
   jwt:
@@ -98,11 +103,8 @@ vmauth_sso_user:
     default_vm_access_claim:
       logs_account_id: 0
       logs_project_id: 0
-    match_claims:
-      iss: "{{ vmauth_sso_issuer | regex_escape }}"
-      aud: "{{ vmauth_sso_client_id | regex_escape }}"
-      azp: "{{ vmauth_sso_client_id | regex_escape }}"
-  url_map: ["{{ vmauth_sso_route }}"]
+    match_claims: "{{ vmauth_sso_match_claims | combine(vmauth_sso_client_claims) }}"
+  url_map: ["{{ vmauth_query_route }}"]
 
 # The auth.yml content: vmauth_config, plus the SSO section and the SSO user when vmauth_sso_enabled is on.
 vmauth_auth_config: >-
@@ -116,7 +118,10 @@ vmauth_auth_config: >-
            'cookie_secret': vmauth_sso_cookie_secret,
            'session_duration': vmauth_sso_session_duration,
            'insecure': vmauth_sso_insecure | bool,
-         },
+         } | combine({'scopes': vmauth_sso_scopes} if vmauth_sso_scopes | length > 0 else {})
+           | combine({'auth_params': vmauth_sso_auth_params} if vmauth_sso_auth_params | length > 0 else {})
+           | combine({'default_redirect_url': vmauth_sso_default_redirect_url}
+                     if vmauth_sso_default_redirect_url | length > 0 else {}),
        }],
        'users': vmauth_config.users | default([], true) + [vmauth_sso_user | combine(vmauth_backend_route
                    | dict2items | rejectattr('key', 'in', ['url_prefix', 'url_map']) | items2dict)],
