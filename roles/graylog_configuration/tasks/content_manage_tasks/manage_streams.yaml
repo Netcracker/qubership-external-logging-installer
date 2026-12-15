@@ -1,12 +1,12 @@
 ---
 - name: Get stream ids
   ansible.builtin.set_fact:
-    audit_logs_stream_id: "{{ streams_list | json_query(jq_audit_logs_stream_id) | default('', true) }}"
-    system_logs_stream_id: "{{ streams_list | json_query(jq_system_logs_stream_id) | default('', true) }}"
-    int_logs_stream_id: "{{ streams_list | json_query(jq_int_logs_stream_id) | default('', true) }}"
-    access_logs_stream_id: "{{ streams_list | json_query(jq_access_logs_stream_id) | default('', true) }}"
-    nginx_logs_stream_id: "{{ streams_list | json_query(jq_nginx_logs_stream_id) | default('', true) }}"
-    k8s_events_stream_id: "{{ streams_list | json_query(jq_k8s_events_stream_id) | default('', true) }}"
+    graylog_configuration_audit_logs_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_audit_logs_stream_id) | default('', true) }}"
+    graylog_configuration_system_logs_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_system_logs_stream_id) | default('', true) }}"
+    graylog_configuration_int_logs_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_int_logs_stream_id) | default('', true) }}"
+    graylog_configuration_access_logs_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_access_logs_stream_id) | default('', true) }}"
+    graylog_configuration_nginx_logs_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_nginx_logs_stream_id) | default('', true) }}"
+    graylog_configuration_k8s_events_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_k8s_events_stream_id) | default('', true) }}"
   vars:
     jq_audit_logs_stream_id: "json.streams[?title==`Audit logs`].id | [0]"
     jq_system_logs_stream_id: "json.streams[?title==`System logs`].id | [0]"
@@ -21,7 +21,7 @@
   block:
     - name: Update the 'Audit logs' stream
       ansible.builtin.uri:
-        url: https://localhost/api/streams/{{ audit_logs_stream_id }}
+        url: https://localhost/api/streams/{{ graylog_configuration_audit_logs_stream_id }}
         validate_certs: false
         user: admin
         password: "{{ root_password }}"
@@ -35,16 +35,16 @@
         body_format: json
       when:
         - audit_logs_install | lower | trim == 'true'
-        - audit_logs_stream_id | length > 0
+        - graylog_configuration_audit_logs_stream_id | length > 0
       vars:
         template_vars:
           description: Audit log messages from OC nodes sent through fluent bit
           title: Audit logs
-          index_set_id: "{{ audit_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_audit_index_set_id }}"
 
     - name: Update the 'System logs' stream
       ansible.builtin.uri:
-        url: https://localhost/api/streams/{{ system_logs_stream_id }}
+        url: https://localhost/api/streams/{{ graylog_configuration_system_logs_stream_id }}
         validate_certs: false
         user: admin
         password: "{{ root_password }}"
@@ -58,16 +58,16 @@
         body_format: json
       when:
         - system_logs_install | lower | trim == 'true'
-        - system_logs_stream_id | length > 0
+        - graylog_configuration_system_logs_stream_id | length > 0
       vars:
         template_vars:
           description: System log messages from OC nodes sent through fluent bit
           title: System logs
-          index_set_id: "{{ default_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_default_index_set_id }}"
 
     - name: Update the 'Integration logs' stream
       ansible.builtin.uri:
-        url: https://localhost/api/streams/{{ int_logs_stream_id }}
+        url: https://localhost/api/streams/{{ graylog_configuration_int_logs_stream_id }}
         validate_certs: false
         user: admin
         password: "{{ root_password }}"
@@ -81,16 +81,16 @@
         body_format: json
       when:
         - integration_logs_install | lower | trim == 'true'
-        - int_logs_stream_id | length > 0
+        - graylog_configuration_int_logs_stream_id | length > 0
       vars:
         template_vars:
           description: Integration log messages from OC nodes sent through fluent bit
           title: Integration logs
-          index_set_id: "{{ int_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_int_index_set_id }}"
 
     - name: Update the 'Access logs' stream
       ansible.builtin.uri:
-        url: https://localhost/api/streams/{{ access_logs_stream_id }}
+        url: https://localhost/api/streams/{{ graylog_configuration_access_logs_stream_id }}
         validate_certs: false
         user: admin
         password: "{{ root_password }}"
@@ -104,16 +104,16 @@
         body_format: json
       when:
         - access_logs_install | lower | trim == 'true'
-        - access_logs_stream_id | length > 0
+        - graylog_configuration_access_logs_stream_id | length > 0
       vars:
         template_vars:
           description: Access log messages from OC nodes sent through fluent bit
           title: Access logs
-          index_set_id: "{{ access_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_access_index_set_id }}"
 
     - name: Update the 'Nginx logs' stream
       ansible.builtin.uri:
-        url: https://localhost/api/streams/{{ nginx_logs_stream_id }}
+        url: https://localhost/api/streams/{{ graylog_configuration_nginx_logs_stream_id }}
         validate_certs: false
         user: admin
         password: "{{ root_password }}"
@@ -127,16 +127,16 @@
         body_format: json
       when:
         - nginx_logs_install | lower | trim == 'true'
-        - nginx_logs_stream_id | length > 0
+        - graylog_configuration_nginx_logs_stream_id | length > 0
       vars:
         template_vars:
           description: Nginx log messages from OC nodes sent through fluent bit
           title: Nginx logs
-          index_set_id: "{{ nginx_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_nginx_index_set_id }}"
 
     - name: Update the 'Kubernetes events' stream
       ansible.builtin.uri:
-        url: https://localhost/api/streams/{{ k8s_events_stream_id }}
+        url: https://localhost/api/streams/{{ graylog_configuration_k8s_events_stream_id }}
         validate_certs: false
         user: admin
         password: "{{ root_password }}"
@@ -150,17 +150,17 @@
         body_format: json
       when:
         - k8s_events_install | lower | trim == 'true'
-        - k8s_events_stream_id | length > 0
+        - graylog_configuration_k8s_events_stream_id | length > 0
       vars:
         template_vars:
           description: Kubernetes events from Cloud sent through fluent bit
           title: Kubernetes events
-          index_set_id: "{{ k8s_events_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_k8s_events_index_set_id }}"
 
 - name: Create the 'Audit logs' stream
   when:
     - audit_logs_install | lower | trim == 'true'
-    - audit_logs_stream_id | length == 0
+    - graylog_configuration_audit_logs_stream_id | length == 0
   block:
     - name: Create the 'Audit logs' stream
       ansible.builtin.uri:
@@ -176,21 +176,21 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/stream.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: audit_logs_stream_response
+      register: graylog_configuration_audit_logs_stream_response
       vars:
         template_vars:
           description: Audit log messages from OC nodes sent through fluent bit
           title: Audit logs
-          index_set_id: "{{ audit_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_audit_index_set_id }}"
 
-    - name: Set 'audit_logs_stream_id'
+    - name: Set 'graylog_configuration_audit_logs_stream_id'
       ansible.builtin.set_fact:
-        audit_logs_stream_id: "{{ audit_logs_stream_response.json.stream_id }}"
+        graylog_configuration_audit_logs_stream_id: "{{ graylog_configuration_audit_logs_stream_response.json.stream_id }}"
 
 - name: Create the 'System logs' stream
   when:
     - system_logs_install | lower | trim == 'true'
-    - system_logs_stream_id | length == 0
+    - graylog_configuration_system_logs_stream_id | length == 0
   block:
     - name: Create the 'System logs' stream
       ansible.builtin.uri:
@@ -206,21 +206,21 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/stream.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: system_logs_stream_response
+      register: graylog_configuration_system_logs_stream_response
       vars:
         template_vars:
           description: System log messages from OC nodes sent through fluent bit
           title: System logs
-          index_set_id: "{{ default_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_default_index_set_id }}"
 
-    - name: Set 'system_logs_stream_id'
+    - name: Set 'graylog_configuration_system_logs_stream_id'
       ansible.builtin.set_fact:
-        system_logs_stream_id: "{{ system_logs_stream_response.json.stream_id }}"
+        graylog_configuration_system_logs_stream_id: "{{ graylog_configuration_system_logs_stream_response.json.stream_id }}"
 
 - name: Create the 'Integration logs' stream
   when:
     - integration_logs_install | lower | trim == 'true'
-    - int_logs_stream_id | length == 0
+    - graylog_configuration_int_logs_stream_id | length == 0
   block:
     - name: Create the 'Integration logs' stream
       ansible.builtin.uri:
@@ -236,21 +236,21 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/stream.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: int_logs_stream_response
+      register: graylog_configuration_int_logs_stream_response
       vars:
         template_vars:
           description: Integration log messages from OC nodes sent through fluent bit
           title: Integration logs
-          index_set_id: "{{ int_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_int_index_set_id }}"
 
-    - name: Set 'int_logs_stream_id'
+    - name: Set 'graylog_configuration_int_logs_stream_id'
       ansible.builtin.set_fact:
-        int_logs_stream_id: "{{ int_logs_stream_response.json.stream_id }}"
+        graylog_configuration_int_logs_stream_id: "{{ graylog_configuration_int_logs_stream_response.json.stream_id }}"
 
 - name: Create the 'Access logs' stream
   when:
     - access_logs_install | lower | trim == 'true'
-    - access_logs_stream_id | length == 0
+    - graylog_configuration_access_logs_stream_id | length == 0
   block:
     - name: Create the 'Access logs' stream
       ansible.builtin.uri:
@@ -266,21 +266,21 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/stream.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: access_logs_stream_response
+      register: graylog_configuration_access_logs_stream_response
       vars:
         template_vars:
           description: Access log messages from OC nodes sent through fluent bit
           title: Access logs
-          index_set_id: "{{ access_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_access_index_set_id }}"
 
-    - name: Set 'access_logs_stream_id'
+    - name: Set 'graylog_configuration_access_logs_stream_id'
       ansible.builtin.set_fact:
-        access_logs_stream_id: "{{ access_logs_stream_response.json.stream_id }}"
+        graylog_configuration_access_logs_stream_id: "{{ graylog_configuration_access_logs_stream_response.json.stream_id }}"
 
 - name: Create the 'Nginx logs' stream
   when:
     - nginx_logs_install | lower | trim == 'true'
-    - nginx_logs_stream_id | length == 0
+    - graylog_configuration_nginx_logs_stream_id | length == 0
   block:
     - name: Create the 'Nginx logs' stream
       ansible.builtin.uri:
@@ -296,21 +296,21 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/stream.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: nginx_logs_stream_response
+      register: graylog_configuration_nginx_logs_stream_response
       vars:
         template_vars:
           description: Nginx log messages from OC nodes sent through fluent bit
           title: Nginx logs
-          index_set_id: "{{ nginx_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_nginx_index_set_id }}"
 
-    - name: Set 'nginx_logs_stream_id'
+    - name: Set 'graylog_configuration_nginx_logs_stream_id'
       ansible.builtin.set_fact:
-        nginx_logs_stream_id: "{{ nginx_logs_stream_response.json.stream_id }}"
+        graylog_configuration_nginx_logs_stream_id: "{{ graylog_configuration_nginx_logs_stream_response.json.stream_id }}"
 
 - name: Create the 'Kubernetes events' stream
   when:
     - k8s_events_install | lower | trim == 'true'
-    - k8s_events_stream_id | length == 0
+    - graylog_configuration_k8s_events_stream_id | length == 0
   block:
     - name: Create the 'Kubernetes events' stream
       ansible.builtin.uri:
@@ -326,16 +326,16 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/stream.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: k8s_events_stream_response
+      register: graylog_configuration_k8s_events_stream_response
       vars:
         template_vars:
           description: Kubernetes events from Cloud sent through fluent bit
           title: Kubernetes events
-          index_set_id: "{{ k8s_events_index_set_id }}"
+          index_set_id: "{{ graylog_configuration_k8s_events_index_set_id }}"
 
-    - name: Set 'k8s_events_stream_id'
+    - name: Set 'graylog_configuration_k8s_events_stream_id'
       ansible.builtin.set_fact:
-        k8s_events_stream_id: "{{ k8s_events_stream_response.json.stream_id }}"
+        graylog_configuration_k8s_events_stream_id: "{{ graylog_configuration_k8s_events_stream_response.json.stream_id }}"
 
 
 - name: Resume the streams
@@ -356,7 +356,7 @@
           X-Requested-By: Graylog API Browser
         body_format: json
       with_items:
-        - "{{ audit_logs_stream_id }}"
+        - "{{ graylog_configuration_audit_logs_stream_id }}"
 
     - name: Resume 'System logs' stream
       when: system_logs_install | lower | trim == 'true'
@@ -374,7 +374,7 @@
           X-Requested-By: Graylog API Browser
         body_format: json
       with_items:
-        - "{{ system_logs_stream_id }}"
+        - "{{ graylog_configuration_system_logs_stream_id }}"
 
     - name: Resume 'Integration logs' stream
       when: integration_logs_install | lower | trim == 'true'
@@ -392,7 +392,7 @@
           X-Requested-By: Graylog API Browser
         body_format: json
       with_items:
-        - "{{ int_logs_stream_id }}"
+        - "{{ graylog_configuration_int_logs_stream_id }}"
 
     - name: Resume 'Access logs' stream
       when: access_logs_install | lower | trim == 'true'
@@ -410,7 +410,7 @@
           X-Requested-By: Graylog API Browser
         body_format: json
       with_items:
-        - "{{ access_logs_stream_id }}"
+        - "{{ graylog_configuration_access_logs_stream_id }}"
 
     - name: Resume 'Nginx logs' stream
       when: nginx_logs_install | lower | trim == 'true'
@@ -428,7 +428,7 @@
           X-Requested-By: Graylog API Browser
         body_format: json
       with_items:
-        - "{{ nginx_logs_stream_id }}"
+        - "{{ graylog_configuration_nginx_logs_stream_id }}"
 
     - name: Resume 'Kubernetes events' stream
       when: k8s_events_install | lower | trim == 'true'
@@ -446,19 +446,19 @@
           X-Requested-By: Graylog API Browser
         body_format: json
       with_items:
-        - "{{ k8s_events_stream_id }}"
+        - "{{ graylog_configuration_k8s_events_stream_id }}"
 
 - name: Get processing rule ids
   ansible.builtin.set_fact:
-    audit_logs_rule_id: "{{ rules_list | json_query(fetch_audit_logs_rule_id) | default('', true) }}"
-    system_logs_rule_id: "{{ rules_list | json_query(fetch_system_logs_rule_id) | default('', true) }}"
-    remove_kubernetes_rule_id: "{{ rules_list | json_query(fetch_remove_kubernetes_rule_id) | default('', true) }}"
-    remove_kubernetes_labels_rule_id: "{{ rules_list | json_query(fetch_remove_kubernetes_labels_rule_id) | default('', true) }}"
-    unsupported_symbols_rule_id: "{{ rules_list | json_query(fetch_unsupported_symbols_rule_id) | default('', true) }}"
-    int_logs_rule_id: "{{ rules_list | json_query(fetch_int_logs_rule_id) | default('', true) }}"
-    access_logs_rule_id: "{{ rules_list | json_query(fetch_access_logs_rule_id) | default('', true) }}"
-    nginx_logs_rule_id: "{{ rules_list | json_query(fetch_nginx_logs_rule_id) | default('', true) }}"
-    k8s_events_rule_id: "{{ rules_list | json_query(fetch_k8s_events_rule_id) | default('', true) }}"
+    graylog_configuration_audit_logs_rule_id: "{{ graylog_configuration_rules_list | json_query(fetch_audit_logs_rule_id) | default('', true) }}"
+    graylog_configuration_system_logs_rule_id: "{{ graylog_configuration_rules_list | json_query(fetch_system_logs_rule_id) | default('', true) }}"
+    graylog_configuration_remove_kubernetes_rule_id: "{{ graylog_configuration_rules_list | json_query(fetch_remove_kubernetes_rule_id) | default('', true) }}"
+    graylog_configuration_remove_kubernetes_labels_rule_id: "{{ graylog_configuration_rules_list | json_query(fetch_remove_kubernetes_labels_rule_id) | default('', true) }}"
+    graylog_configuration_unsupported_symbols_rule_id: "{{ graylog_configuration_rules_list | json_query(fetch_unsupported_symbols_rule_id) | default('', true) }}"
+    graylog_configuration_int_logs_rule_id: "{{ graylog_configuration_rules_list | json_query(fetch_int_logs_rule_id) | default('', true) }}"
+    graylog_configuration_access_logs_rule_id: "{{ graylog_configuration_rules_list | json_query(fetch_access_logs_rule_id) | default('', true) }}"
+    graylog_configuration_nginx_logs_rule_id: "{{ graylog_configuration_rules_list | json_query(fetch_nginx_logs_rule_id) | default('', true) }}"
+    graylog_configuration_k8s_events_rule_id: "{{ graylog_configuration_rules_list | json_query(fetch_k8s_events_rule_id) | default('', true) }}"
   vars:
     fetch_audit_logs_rule_id: "json[?title==`Route Audit logs`].id | [0]"
     fetch_system_logs_rule_id: "json[?title==`Route System logs`].id | [0]"
@@ -490,11 +490,11 @@
         body_format: json
       when:
         - audit_logs_install | lower | trim == 'true'
-        - audit_logs_rule_id | length > 0
+        - graylog_configuration_audit_logs_rule_id | length > 0
       with_items:
-        - "{{ audit_logs_rule_id }}"
+        - "{{ graylog_configuration_audit_logs_rule_id }}"
       vars:
-        route_to_stream_id: "{{ audit_logs_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_audit_logs_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/audit_logs.rule.j2"
         template_vars:
           rule_description: Route Audit logs to the appropriate stream
@@ -517,11 +517,11 @@
         body_format: json
       when:
         - system_logs_install | lower | trim == 'true'
-        - system_logs_rule_id | length > 0
+        - graylog_configuration_system_logs_rule_id | length > 0
       with_items:
-        - "{{ system_logs_rule_id }}"
+        - "{{ graylog_configuration_system_logs_rule_id }}"
       vars:
-        route_to_stream_id: "{{ system_logs_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_system_logs_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/system_logs.rule.j2"
         template_vars:
           rule_description: Route System logs to the appropriate stream
@@ -543,9 +543,9 @@
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
       when:
-        - remove_kubernetes_rule_id | length > 0
+        - graylog_configuration_remove_kubernetes_rule_id | length > 0
       with_items:
-        - "{{ remove_kubernetes_rule_id }}"
+        - "{{ graylog_configuration_remove_kubernetes_rule_id }}"
       vars:
         processing_rule_source: "{{ role_path }}/files/processing_rules/remove_kubernetes.rule.j2"
         template_vars:
@@ -568,9 +568,9 @@
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
       when:
-        - remove_kubernetes_labels_rule_id | length > 0
+        - graylog_configuration_remove_kubernetes_labels_rule_id | length > 0
       with_items:
-        - "{{ remove_kubernetes_labels_rule_id }}"
+        - "{{ graylog_configuration_remove_kubernetes_labels_rule_id }}"
       vars:
         processing_rule_source: "{{ role_path }}/files/processing_rules/remove_kubernetes_labels.rule.j2"
         template_vars:
@@ -593,9 +593,9 @@
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
       when:
-        - unsupported_symbols_rule_id | length > 0
+        - graylog_configuration_unsupported_symbols_rule_id | length > 0
       with_items:
-        - "{{ unsupported_symbols_rule_id }}"
+        - "{{ graylog_configuration_unsupported_symbols_rule_id }}"
       vars:
         processing_rule_source: "{{ role_path }}/files/processing_rules/unsupported_symbol.rule.j2"
         template_vars:
@@ -619,11 +619,11 @@
         body_format: json
       when:
         - integration_logs_install | lower | trim == 'true'
-        - int_logs_rule_id | length > 0
+        - graylog_configuration_int_logs_rule_id | length > 0
       with_items:
-        - "{{ int_logs_rule_id }}"
+        - "{{ graylog_configuration_int_logs_rule_id }}"
       vars:
-        route_to_stream_id: "{{ int_logs_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_int_logs_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/int_logs.rule.j2"
         template_vars:
           rule_description: Route Integration logs to the appropriate stream
@@ -646,11 +646,11 @@
         body_format: json
       when:
         - access_logs_install | lower | trim == 'true'
-        - access_logs_rule_id | length > 0
+        - graylog_configuration_access_logs_rule_id | length > 0
       with_items:
-        - "{{ access_logs_rule_id }}"
+        - "{{ graylog_configuration_access_logs_rule_id }}"
       vars:
-        route_to_stream_id: "{{ access_logs_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_access_logs_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/access_logs.rule.j2"
         template_vars:
           rule_description: Route Access logs to the appropriate stream
@@ -673,11 +673,11 @@
         body_format: json
       when:
         - nginx_logs_install | lower | trim == 'true'
-        - nginx_logs_rule_id | length > 0
+        - graylog_configuration_nginx_logs_rule_id | length > 0
       with_items:
-        - "{{ nginx_logs_rule_id }}"
+        - "{{ graylog_configuration_nginx_logs_rule_id }}"
       vars:
-        route_to_stream_id: "{{ nginx_logs_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_nginx_logs_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/nginx_logs.rule.j2"
         template_vars:
           rule_description: Route Nginx logs to the appropriate stream
@@ -700,11 +700,11 @@
         body_format: json
       when:
         - k8s_events_install | lower | trim == 'true'
-        - k8s_events_rule_id | length > 0
+        - graylog_configuration_k8s_events_rule_id | length > 0
       with_items:
-        - "{{ k8s_events_rule_id }}"
+        - "{{ graylog_configuration_k8s_events_rule_id }}"
       vars:
-        route_to_stream_id: "{{ k8s_events_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_k8s_events_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/k8s_events.rule.j2"
         template_vars:
           rule_description: Route Kubernetes events to the appropriate stream
@@ -714,7 +714,7 @@
 - name: Create the 'Route Audit logs' processing rule
   when:
     - audit_logs_install | lower | trim == 'true'
-    - audit_logs_rule_id | length == 0
+    - graylog_configuration_audit_logs_rule_id | length == 0
   block:
     - name: Create an 'Route Audit logs' processing rule
       ansible.builtin.uri:
@@ -730,23 +730,23 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: audit_logs_rule_response
+      register: graylog_configuration_audit_logs_rule_response
       vars:
-        route_to_stream_id: "{{ audit_logs_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_audit_logs_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/audit_logs.rule.j2"
         template_vars:
           rule_description: Route Audit logs to the appropriate stream
           rule_title: Route Audit logs
           rule_source: "{{ lookup('template', processing_rule_source) }}"
 
-    - name: Set 'audit_logs_rule_id'
+    - name: Set 'graylog_configuration_audit_logs_rule_id'
       ansible.builtin.set_fact:
-        audit_logs_rule_id: "{{ audit_logs_rule_response.json.id }}"
+        graylog_configuration_audit_logs_rule_id: "{{ graylog_configuration_audit_logs_rule_response.json.id }}"
 
 - name: Create the 'Route System logs' processing rule
   when:
     - system_logs_install | lower | trim == 'true'
-    - system_logs_rule_id | length == 0
+    - graylog_configuration_system_logs_rule_id | length == 0
   block:
     - name: Create an 'Route System logs' processing rule
       ansible.builtin.uri:
@@ -762,22 +762,22 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: system_logs_rule_response
+      register: graylog_configuration_system_logs_rule_response
       vars:
-        route_to_stream_id: "{{ system_logs_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_system_logs_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/system_logs.rule.j2"
         template_vars:
           rule_description: Route System logs to the appropriate stream
           rule_title: Route System logs
           rule_source: "{{ lookup('template', processing_rule_source) }}"
 
-    - name: Set 'audit_logs_rule_id'
+    - name: Set 'graylog_configuration_audit_logs_rule_id'
       ansible.builtin.set_fact:
-        system_logs_rule_id: "{{ system_logs_rule_response.json.id }}"
+        graylog_configuration_system_logs_rule_id: "{{ graylog_configuration_system_logs_rule_response.json.id }}"
 
 - name: Create the 'Remove kubernetes field' processing rule
   when:
-    - remove_kubernetes_rule_id | length == 0
+    - graylog_configuration_remove_kubernetes_rule_id | length == 0
   block:
     - name: Create an 'Remove kubernetes field' processing rule
       ansible.builtin.uri:
@@ -793,7 +793,7 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: remove_kubernetes_rule_response
+      register: graylog_configuration_remove_kubernetes_rule_response
       vars:
         processing_rule_source: "{{ role_path }}/files/processing_rules/remove_kubernetes.rule.j2"
         template_vars:
@@ -801,13 +801,13 @@
           rule_title: Remove kubernetes field
           rule_source: "{{ lookup('template', processing_rule_source) }}"
 
-    - name: Set 'remove_kubernetes_rule_id'
+    - name: Set 'graylog_configuration_remove_kubernetes_rule_id'
       ansible.builtin.set_fact:
-        remove_kubernetes_rule_id: "{{ remove_kubernetes_rule_response.json.id }}"
+        graylog_configuration_remove_kubernetes_rule_id: "{{ graylog_configuration_remove_kubernetes_rule_response.json.id }}"
 
 - name: Create the 'Remove kubernetes labels field' processing rule
   when:
-    - remove_kubernetes_labels_rule_id | length == 0
+    - graylog_configuration_remove_kubernetes_labels_rule_id | length == 0
   block:
     - name: Create an 'Remove kubernetes labels field' processing rule
       ansible.builtin.uri:
@@ -823,7 +823,7 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: remove_kubernetes_labels_rule_response
+      register: graylog_configuration_remove_kubernetes_labels_rule_response
       vars:
         processing_rule_source: "{{ role_path }}/files/processing_rules/remove_kubernetes_labels.rule.j2"
         template_vars:
@@ -831,14 +831,14 @@
           rule_title: Remove kubernetes labels field
           rule_source: "{{ lookup('template', processing_rule_source) }}"
 
-    - name: Set 'remove_kubernetes_labels_rule_id'
+    - name: Set 'graylog_configuration_remove_kubernetes_labels_rule_id'
       ansible.builtin.set_fact:
-        remove_kubernetes_labels_rule_id: "{{ remove_kubernetes_labels_rule_response.json.id }}"
+        graylog_configuration_remove_kubernetes_labels_rule_id: "{{ graylog_configuration_remove_kubernetes_labels_rule_response.json.id }}"
 
 - name: Create the 'Processing unsupported symbols' processing rule
   when:
     - (unsupported_symbols_enabled | lower | trim != 'false')
-      and (unsupported_symbols_rule_id | length == 0)
+      and (graylog_configuration_unsupported_symbols_rule_id | length == 0)
   block:
     - name: Create an 'Processing unsupported symbols' processing rule
       ansible.builtin.uri:
@@ -854,7 +854,7 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: unsupported_symbols_rule_response
+      register: graylog_configuration_unsupported_symbols_rule_response
       vars:
         processing_rule_source: "{{ role_path }}/files/processing_rules/unsupported_symbol.rule.j2"
         template_vars:
@@ -862,14 +862,14 @@
           rule_title: Processing unsupported symbols
           rule_source: "{{ lookup('template', processing_rule_source) }}"
 
-    - name: Set 'unsupported_symbols_rule_id'
+    - name: Set 'graylog_configuration_unsupported_symbols_rule_id'
       ansible.builtin.set_fact:
-        unsupported_symbols_rule_id: "{{ unsupported_symbols_rule_response.json.id }}"
+        graylog_configuration_unsupported_symbols_rule_id: "{{ graylog_configuration_unsupported_symbols_rule_response.json.id }}"
 
 - name: Create the 'Route Integration logs' processing rule
   when:
     - integration_logs_install | lower | trim == 'true'
-    - int_logs_rule_id | length == 0
+    - graylog_configuration_int_logs_rule_id | length == 0
   block:
     - name: Create an 'Route Integration logs' processing rule
       ansible.builtin.uri:
@@ -885,23 +885,23 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: int_logs_rule_response
+      register: graylog_configuration_int_logs_rule_response
       vars:
-        route_to_stream_id: "{{ int_logs_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_int_logs_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/int_logs.rule.j2"
         template_vars:
           rule_description: Route Integration logs to the appropriate stream
           rule_title: Route Integration logs
           rule_source: "{{ lookup('template', processing_rule_source) }}"
 
-    - name: Set 'int_logs_rule_id'
+    - name: Set 'graylog_configuration_int_logs_rule_id'
       ansible.builtin.set_fact:
-        int_logs_rule_id: "{{ int_logs_rule_response.json.id }}"
+        graylog_configuration_int_logs_rule_id: "{{ graylog_configuration_int_logs_rule_response.json.id }}"
 
 - name: Create the 'Route Access logs' processing rule
   when:
     - access_logs_install | lower | trim == 'true'
-    - access_logs_rule_id | length == 0
+    - graylog_configuration_access_logs_rule_id | length == 0
   block:
     - name: Create an 'Route Access logs' processing rule
       ansible.builtin.uri:
@@ -917,23 +917,23 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: access_logs_rule_response
+      register: graylog_configuration_access_logs_rule_response
       vars:
-        route_to_stream_id: "{{ access_logs_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_access_logs_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/access_logs.rule.j2"
         template_vars:
           rule_description: Route Access logs to the appropriate stream
           rule_title: Route Access logs
           rule_source: "{{ lookup('template', processing_rule_source) }}"
 
-    - name: Set 'access_logs_rule_id'
+    - name: Set 'graylog_configuration_access_logs_rule_id'
       ansible.builtin.set_fact:
-        access_logs_rule_id: "{{ access_logs_rule_response.json.id }}"
+        graylog_configuration_access_logs_rule_id: "{{ graylog_configuration_access_logs_rule_response.json.id }}"
 
 - name: Create the 'Route Nginx logs' processing rule
   when:
     - nginx_logs_install | lower | trim == 'true'
-    - nginx_logs_rule_id | length == 0
+    - graylog_configuration_nginx_logs_rule_id | length == 0
   block:
     - name: Create an 'Route Nginx logs' processing rule
       ansible.builtin.uri:
@@ -949,23 +949,23 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: nginx_logs_rule_response
+      register: graylog_configuration_nginx_logs_rule_response
       vars:
-        route_to_stream_id: "{{ nginx_logs_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_nginx_logs_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/nginx_logs.rule.j2"
         template_vars:
           rule_description: Route Nginx logs to the appropriate stream
           rule_title: Route Nginx logs
           rule_source: "{{ lookup('template', processing_rule_source) }}"
 
-    - name: Set 'nginx_logs_rule_id'
+    - name: Set 'graylog_configuration_nginx_logs_rule_id'
       ansible.builtin.set_fact:
-        nginx_logs_rule_id: "{{ nginx_logs_rule_response.json.id }}"
+        graylog_configuration_nginx_logs_rule_id: "{{ graylog_configuration_nginx_logs_rule_response.json.id }}"
 
 - name: Create the 'Route Kubernetes events' processing rule
   when:
     - k8s_events_install | lower | trim == 'true'
-    - k8s_events_rule_id | length == 0
+    - graylog_configuration_k8s_events_rule_id | length == 0
   block:
     - name: Create an 'Route Kubernetes events' processing rule
       ansible.builtin.uri:
@@ -981,29 +981,29 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/processing_rule.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: k8s_events_rule_response
+      register: graylog_configuration_k8s_events_rule_response
       vars:
-        route_to_stream_id: "{{ k8s_events_stream_id }}"
+        route_to_stream_id: "{{ graylog_configuration_k8s_events_stream_id }}"
         processing_rule_source: "{{ role_path }}/files/processing_rules/k8s_events.rule.j2"
         template_vars:
           rule_description: Route Kubernetes events to the appropriate stream
           rule_title: Route Kubernetes events
           rule_source: "{{ lookup('template', processing_rule_source) }}"
 
-    - name: Set 'k8s_events_rule_id'
+    - name: Set 'graylog_configuration_k8s_events_rule_id'
       ansible.builtin.set_fact:
-        k8s_events_rule_id: "{{ k8s_events_rule_response.json.id }}"
+        graylog_configuration_k8s_events_rule_id: "{{ graylog_configuration_k8s_events_rule_response.json.id }}"
 
-- name: Set 'default_stream_id' as Default Stream ID
+- name: Set 'graylog_configuration_default_stream_id' as Default Stream ID
   ansible.builtin.set_fact:
-    default_stream_id: "{{ streams_list | json_query(fetch_default_stream_id) | default('', true) }}"
+    graylog_configuration_default_stream_id: "{{ graylog_configuration_streams_list | json_query(fetch_default_stream_id) | default('', true) }}"
   vars:
     fetch_default_stream_id: "json.streams[?title==`Default Stream`].id | [0]"
 
-- name: Set 'default_stream_id' as All messages stream ID
+- name: Set 'graylog_configuration_default_stream_id' as All messages stream ID
   ansible.builtin.set_fact:
-    default_stream_id: "{{ streams_list | json_query(fetch_all_messages_stream_id) | default('', true) }}"
+    graylog_configuration_default_stream_id: "{{ graylog_configuration_streams_list | json_query(fetch_all_messages_stream_id) | default('', true) }}"
   vars:
     fetch_all_messages_stream_id: "json.streams[?title==`All messages`].id | [0]"
   when:
-    - default_stream_id | length == 0
+    - graylog_configuration_default_stream_id | length == 0

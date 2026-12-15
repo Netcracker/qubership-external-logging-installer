@@ -16,8 +16,8 @@
     force_basic_auth: true
     # A short timeout keeps the whole wait near 20 minutes even when the endpoint accepts connections but never answers.
     timeout: 10
-  register: webpage
-  until: webpage.status == 200
+  register: graylog_configuration_webpage
+  until: graylog_configuration_webpage.status == 200
   delay: 1
   retries: 99
 

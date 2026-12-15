@@ -1,14 +1,14 @@
 ---
 - name: Collect opensearch configs
   ansible.builtin.set_fact:
-    opensearch_configs: "{{ opensearch_configs | default([]) + content.requests }}"
+    graylog_configuration_opensearch_configs: "{{ graylog_configuration_opensearch_configs | default([]) + content.requests }}"
   vars:
     content: "{{ lookup('file', item) | from_json }}"
   with_fileglob:
     - "{{ role_path }}/files/opensearch_configs/*.json"
 
 - name: Copy necessary files
-  when: opensearch_configs is defined
+  when: graylog_configuration_opensearch_configs is defined
   block:
     - name: Copy configuration into target machine
       ansible.builtin.copy:
@@ -17,7 +17,7 @@
       vars:
         body: "{{ item.1.body | default('{}') | to_json | string }}"
         file: "{{ graylog_volume }}/opensearch/config/request_body-{{ item.0 }}.json"
-      with_indexed_items: "{{ opensearch_configs }}"
+      with_indexed_items: "{{ graylog_configuration_opensearch_configs }}"
       loop_control:
         label: "{{ { 'method': item.1.method, 'url': item.1.url, 'file': file } }}"
 
@@ -26,7 +26,7 @@
       ansible.builtin.command: "chcon -t container_file_t {{ file }}"
       vars:
         file: "{{ graylog_volume }}/opensearch/config/request_body-{{ item.0 }}.json"
-      with_indexed_items: "{{ opensearch_configs }}"
+      with_indexed_items: "{{ graylog_configuration_opensearch_configs }}"
       loop_control:
         label: "{{ { 'method': item.1.method, 'url': item.1.url, 'file': file } }}"
       ignore_errors: true
@@ -43,10 +43,10 @@
           --header 'Content-Type: application/json' \
           --data '@/usr/share/opensearch/config/request_body-{{ item.0 }}.json' \
            http://admin:admin@localhost:9200/{{ item.1.url }}
-      with_indexed_items: "{{ opensearch_configs }}"
-      register: out
+      with_indexed_items: "{{ graylog_configuration_opensearch_configs }}"
+      register: graylog_configuration_opensearch_response
       loop_control:
-        label: "{{ { 'method': item.1.method, 'url': item.1.url, 'response': out.stdout_lines } }}"
+        label: "{{ { 'method': item.1.method, 'url': item.1.url, 'response': graylog_configuration_opensearch_response.stdout_lines } }}"
 
     - name: Remove configuration files from target machine
       ansible.builtin.file:
@@ -54,7 +54,7 @@
         path: "{{ file }}"
       vars:
         file: "{{ graylog_volume }}/opensearch/config/request_body-{{ item.0 }}.json"
-      with_indexed_items: "{{ opensearch_configs }}"
+      with_indexed_items: "{{ graylog_configuration_opensearch_configs }}"
       loop_control:
         label: "{{ { 'method': item.1.method, 'url': item.1.url, 'file': file} }}"
 

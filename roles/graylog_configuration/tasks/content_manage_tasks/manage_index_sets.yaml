@@ -1,7 +1,7 @@
 ---
-- name: Get 'default_index_set_id'
+- name: Get 'graylog_configuration_default_index_set_id'
   ansible.builtin.set_fact:
-    default_index_set_id: "{{ indexes_list | json_query(jq_default_index_set_id) | default('', true) }}"
+    graylog_configuration_default_index_set_id: "{{ graylog_configuration_indexes_list | json_query(jq_default_index_set_id) | default('', true) }}"
   vars:
     jq_default_index_set_id: "json.index_sets[?default==`true`].id | [0]"
 
@@ -19,9 +19,9 @@
       X-Requested-By: Graylog API Browser
       Accept: application/json
     return_content: true
-  register: default_index_set_stats
+  register: graylog_configuration_default_index_set_stats
   with_items:
-    - "{{ default_index_set_id }}"
+    - "{{ graylog_configuration_default_index_set_id }}"
 
 - name: Update the 'Default index set'
   ansible.builtin.uri:
@@ -38,9 +38,9 @@
     body: "{{ lookup('template', role_path ~ '/files/indexes/default_index.json.j2', template_vars=template_vars) }}"
     body_format: json
   when:
-    - (update_content | bool) or (default_index_set_stats | json_query(jq_documents_number) | int == 0)
+    - (update_content | bool) or (graylog_configuration_default_index_set_stats | json_query(jq_documents_number) | int == 0)
   with_items:
-    - "{{ default_index_set_id }}"
+    - "{{ graylog_configuration_default_index_set_id }}"
   vars:
     jq_documents_number: "results[].json.documents | [0]"
     template_vars:
@@ -51,11 +51,11 @@
 
 - name: Get index ids
   ansible.builtin.set_fact:
-    audit_index_set_id: "{{ indexes_list | json_query(jq_audit_index_set_id) | default('', true) }}"
-    access_index_set_id: "{{ indexes_list | json_query(jq_access_index_set_id) | default('', true) }}"
-    int_index_set_id: "{{ indexes_list | json_query(jq_int_index_set_id) | default('', true) }}"
-    nginx_index_set_id: "{{ indexes_list | json_query(jq_nginx_index_set_id) | default('', true) }}"
-    k8s_events_index_set_id: "{{ indexes_list | json_query(jq_k8s_events_index_set_id) | default('', true) }}"
+    graylog_configuration_audit_index_set_id: "{{ graylog_configuration_indexes_list | json_query(jq_audit_index_set_id) | default('', true) }}"
+    graylog_configuration_access_index_set_id: "{{ graylog_configuration_indexes_list | json_query(jq_access_index_set_id) | default('', true) }}"
+    graylog_configuration_int_index_set_id: "{{ graylog_configuration_indexes_list | json_query(jq_int_index_set_id) | default('', true) }}"
+    graylog_configuration_nginx_index_set_id: "{{ graylog_configuration_indexes_list | json_query(jq_nginx_index_set_id) | default('', true) }}"
+    graylog_configuration_k8s_events_index_set_id: "{{ graylog_configuration_indexes_list | json_query(jq_k8s_events_index_set_id) | default('', true) }}"
   vars:
     jq_audit_index_set_id: "json.index_sets[?index_prefix==`\"gray_audit\"`].id | [0]"
     jq_access_index_set_id: "json.index_sets[?index_prefix==`\"gray_access\"`].id | [0]"
@@ -65,12 +65,12 @@
 
 - name: Get current date time
   ansible.builtin.shell: "date +%Y-%m-%dT%H:%M:%S.%3NZ"
-  register: tstamp
+  register: graylog_configuration_tstamp
   changed_when: false
 
 - name: Define current date time
   ansible.builtin.set_fact:
-    current_date: "{{ tstamp.stdout }}"
+    graylog_configuration_current_date: "{{ graylog_configuration_tstamp.stdout }}"
 
 - name: Update the 'Audit index set'
   ansible.builtin.uri:
@@ -89,12 +89,12 @@
   when:
     - update_content | bool
     - audit_logs_install | lower | trim == 'true'
-    - audit_index_set_id | length > 0
+    - graylog_configuration_audit_index_set_id | length > 0
   with_items:
-    - "{{ audit_index_set_id }}"
+    - "{{ graylog_configuration_audit_index_set_id }}"
   vars:
     template_vars:
-      creation_date: "{{ current_date }}"
+      creation_date: "{{ graylog_configuration_current_date }}"
       rotation_period: "{{ audit_logs_rotation_period }}"
       rotation_strategy: "{{ audit_logs_rotation_strategy }}"
       shards: "{{ index_shards }}"
@@ -119,12 +119,12 @@
   when:
     - update_content | bool
     - access_logs_install | lower | trim == 'true'
-    - access_index_set_id | length > 0
+    - graylog_configuration_access_index_set_id | length > 0
   with_items:
-    - "{{ access_index_set_id }}"
+    - "{{ graylog_configuration_access_index_set_id }}"
   vars:
     template_vars:
-      creation_date: "{{ current_date }}"
+      creation_date: "{{ graylog_configuration_current_date }}"
       rotation_period: "{{ access_logs_rotation_period }}"
       rotation_strategy: "{{ access_logs_rotation_strategy }}"
       shards: "{{ index_shards }}"
@@ -149,12 +149,12 @@
   when:
     - update_content | bool
     - integration_logs_install | lower | trim == 'true'
-    - int_index_set_id | length > 0
+    - graylog_configuration_int_index_set_id | length > 0
   with_items:
-    - "{{ int_index_set_id }}"
+    - "{{ graylog_configuration_int_index_set_id }}"
   vars:
     template_vars:
-      creation_date: "{{ current_date }}"
+      creation_date: "{{ graylog_configuration_current_date }}"
       rotation_period: "{{ integration_logs_rotation_period }}"
       rotation_strategy: "{{ integration_logs_rotation_strategy }}"
       shards: "{{ index_shards }}"
@@ -179,12 +179,12 @@
   when:
     - update_content | bool
     - nginx_logs_install | lower | trim == 'true'
-    - nginx_index_set_id | length > 0
+    - graylog_configuration_nginx_index_set_id | length > 0
   with_items:
-    - "{{ nginx_index_set_id }}"
+    - "{{ graylog_configuration_nginx_index_set_id }}"
   vars:
     template_vars:
-      creation_date: "{{ current_date }}"
+      creation_date: "{{ graylog_configuration_current_date }}"
       rotation_period: "{{ nginx_logs_rotation_period }}"
       rotation_strategy: "{{ nginx_logs_rotation_strategy }}"
       shards: "{{ index_shards }}"
@@ -209,12 +209,12 @@
   when:
     - update_content | bool
     - k8s_events_install | lower | trim == 'true'
-    - k8s_events_index_set_id | length > 0
+    - graylog_configuration_k8s_events_index_set_id | length > 0
   with_items:
-    - "{{ k8s_events_index_set_id }}"
+    - "{{ graylog_configuration_k8s_events_index_set_id }}"
   vars:
     template_vars:
-      creation_date: "{{ current_date }}"
+      creation_date: "{{ graylog_configuration_current_date }}"
       rotation_period: "{{ k8s_events_rotation_period }}"
       rotation_strategy: "{{ k8s_events_rotation_strategy }}"
       shards: "{{ index_shards }}"
@@ -225,7 +225,7 @@
 - name: Create the 'Audit index set'
   when:
     - audit_logs_install | lower | trim == 'true'
-    - audit_index_set_id | length == 0
+    - graylog_configuration_audit_index_set_id | length == 0
   block:
     - name: Create Audit index
       ansible.builtin.uri:
@@ -241,10 +241,10 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/indexes/audit_index.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: index_response
+      register: graylog_configuration_index_response
       vars:
         template_vars:
-          creation_date: "{{ current_date }}"
+          creation_date: "{{ graylog_configuration_current_date }}"
           rotation_period: "{{ audit_logs_rotation_period }}"
           rotation_strategy: "{{ audit_logs_rotation_strategy }}"
           shards: "{{ index_shards }}"
@@ -252,14 +252,14 @@
           max_size: "{{ audit_logs_max_size }}"
           max_number_of_indices: "{{ audit_logs_max_number_of_indices }}"
 
-    - name: Set 'audit_index_set_id'
+    - name: Set 'graylog_configuration_audit_index_set_id'
       ansible.builtin.set_fact:
-        audit_index_set_id: "{{ index_response.json.id }}"
+        graylog_configuration_audit_index_set_id: "{{ graylog_configuration_index_response.json.id }}"
 
 - name: Create the 'Access index set'
   when:
     - access_logs_install | lower | trim == 'true'
-    - access_index_set_id | length == 0
+    - graylog_configuration_access_index_set_id | length == 0
   block:
     - name: Create Access index
       ansible.builtin.uri:
@@ -275,10 +275,10 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/indexes/access_index.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: index_response
+      register: graylog_configuration_index_response
       vars:
         template_vars:
-          creation_date: "{{ current_date }}"
+          creation_date: "{{ graylog_configuration_current_date }}"
           rotation_period: "{{ access_logs_rotation_period }}"
           rotation_strategy: "{{ access_logs_rotation_strategy }}"
           shards: "{{ index_shards }}"
@@ -286,14 +286,14 @@
           max_size: "{{ access_logs_max_size }}"
           max_number_of_indices: "{{ access_logs_max_number_of_indices }}"
 
-    - name: Set 'access_index_set_id'
+    - name: Set 'graylog_configuration_access_index_set_id'
       ansible.builtin.set_fact:
-        access_index_set_id: "{{ index_response.json.id }}"
+        graylog_configuration_access_index_set_id: "{{ graylog_configuration_index_response.json.id }}"
 
 - name: Create the 'Integration index set'
   when:
     - integration_logs_install | lower | trim == 'true'
-    - int_index_set_id | length == 0
+    - graylog_configuration_int_index_set_id | length == 0
   block:
     - name: Create Integration index
       ansible.builtin.uri:
@@ -309,10 +309,10 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/indexes/integration_index.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: index_response
+      register: graylog_configuration_index_response
       vars:
         template_vars:
-          creation_date: "{{ current_date }}"
+          creation_date: "{{ graylog_configuration_current_date }}"
           rotation_period: "{{ integration_logs_rotation_period }}"
           rotation_strategy: "{{ integration_logs_rotation_strategy }}"
           shards: "{{ index_shards }}"
@@ -320,14 +320,14 @@
           max_size: "{{ integration_logs_max_size }}"
           max_number_of_indices: "{{ integration_logs_max_number_of_indices }}"
 
-    - name: Set 'int_index_set_id'
+    - name: Set 'graylog_configuration_int_index_set_id'
       ansible.builtin.set_fact:
-        int_index_set_id: "{{ index_response.json.id }}"
+        graylog_configuration_int_index_set_id: "{{ graylog_configuration_index_response.json.id }}"
 
 - name: Create the 'Nginx index set'
   when:
     - nginx_logs_install | lower | trim == 'true'
-    - nginx_index_set_id | length == 0
+    - graylog_configuration_nginx_index_set_id | length == 0
   block:
     - name: Create Nginx index
       ansible.builtin.uri:
@@ -343,10 +343,10 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/indexes/nginx_index.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: index_response
+      register: graylog_configuration_index_response
       vars:
         template_vars:
-          creation_date: "{{ current_date }}"
+          creation_date: "{{ graylog_configuration_current_date }}"
           rotation_period: "{{ nginx_logs_rotation_period }}"
           rotation_strategy: "{{ nginx_logs_rotation_strategy }}"
           shards: "{{ index_shards }}"
@@ -354,14 +354,14 @@
           max_size: "{{ nginx_logs_max_size }}"
           max_number_of_indices: "{{ nginx_logs_max_number_of_indices }}"
 
-    - name: Set 'nginx_index_set_id'
+    - name: Set 'graylog_configuration_nginx_index_set_id'
       ansible.builtin.set_fact:
-        nginx_index_set_id: "{{ index_response.json.id }}"
+        graylog_configuration_nginx_index_set_id: "{{ graylog_configuration_index_response.json.id }}"
 
 - name: Create the 'Kubernetes events index set'
   when:
     - k8s_events_install | lower | trim == 'true'
-    - k8s_events_index_set_id | length == 0
+    - graylog_configuration_k8s_events_index_set_id | length == 0
   block:
     - name: Create Kubernetes events index
       ansible.builtin.uri:
@@ -377,10 +377,10 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/indexes/k8s_events_index.json.j2', template_vars=template_vars) }}"
         body_format: json
-      register: index_response
+      register: graylog_configuration_index_response
       vars:
         template_vars:
-          creation_date: "{{ current_date }}"
+          creation_date: "{{ graylog_configuration_current_date }}"
           rotation_period: "{{ k8s_events_rotation_period }}"
           rotation_strategy: "{{ k8s_events_rotation_strategy }}"
           shards: "{{ index_shards }}"
@@ -388,6 +388,6 @@
           max_size: "{{ k8s_events_max_size }}"
           max_number_of_indices: "{{ k8s_events_max_number_of_indices }}"
 
-    - name: Set 'k8s_events_index_set_id'
+    - name: Set 'graylog_configuration_k8s_events_index_set_id'
       ansible.builtin.set_fact:
-        k8s_events_index_set_id: "{{ index_response.json.id }}"
+        graylog_configuration_k8s_events_index_set_id: "{{ graylog_configuration_index_response.json.id }}"

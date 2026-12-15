@@ -12,15 +12,15 @@
     headers:
       Accept: application/json
     return_content: true
-  register: streams_list
+  register: graylog_configuration_streams_list
 
 - name: Get stream ids
   ansible.builtin.set_fact:
-    all_events_stream_id: "{{ streams_list | json_query(jq_all_events_stream_id) | default('', true) }}"
-    all_system_events_stream_id: "{{ streams_list | json_query(jq_all_system_events_stream_id) | default('', true) }}"
-    audit_logs_stream_id: "{{ streams_list | json_query(jq_audit_logs_stream_id) | default('', true) }}"
-    system_logs_stream_id: "{{ streams_list | json_query(jq_system_logs_stream_id) | default('', true) }}"
-    other_site_logs_stream_id: "{{ streams_list | json_query(jq_other_site_logs_stream_id) | default('', true) }}"
+    graylog_configuration_all_events_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_all_events_stream_id) | default('', true) }}"
+    graylog_configuration_all_system_events_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_all_system_events_stream_id) | default('', true) }}"
+    graylog_configuration_audit_logs_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_audit_logs_stream_id) | default('', true) }}"
+    graylog_configuration_system_logs_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_system_logs_stream_id) | default('', true) }}"
+    graylog_configuration_other_site_logs_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_other_site_logs_stream_id) | default('', true) }}"
   vars:
     jq_all_events_stream_id: "json.streams[?title==`All events`].id | [0]"
     jq_all_system_events_stream_id: "json.streams[?title==`All system events`].id | [0]"
@@ -30,17 +30,17 @@
 
 - name: Get Default Stream ID
   ansible.builtin.set_fact:
-    default_stream_id: "{{ streams_list | json_query(jq_default_stream_id) | default('', true) }}"
+    graylog_configuration_default_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_default_stream_id) | default('', true) }}"
   vars:
     jq_default_stream_id: "json.streams[?title==`Default Stream`].id | [0]"
 
 - name: Get All messages stream ID
   ansible.builtin.set_fact:
-    default_stream_id: "{{ streams_list | json_query(jq_all_messages_stream_id) | default('', true) }}"
+    graylog_configuration_default_stream_id: "{{ graylog_configuration_streams_list | json_query(jq_all_messages_stream_id) | default('', true) }}"
   vars:
     jq_all_messages_stream_id: "json.streams[?title==`All messages`].id | [0]"
   when:
-    - default_stream_id | length == 0
+    - graylog_configuration_default_stream_id | length == 0
 
 - name: Get a list of all users
   ansible.builtin.uri:
@@ -55,14 +55,14 @@
     headers:
       Accept: application/json
     return_content: true
-  register: users_list
+  register: graylog_configuration_users_list
 
 - name: Get users ids
   ansible.builtin.set_fact:
-    audit_user_id: "{{ users_list | json_query(jq_audit_user_id) | default('', true) }}"
-    operator_user_id: "{{ users_list | json_query(jq_operator_user_id) | default('', true) }}"
-    telegraf_operator_user_id: "{{ users_list | json_query(jq_telegraf_operator_user_id) | default('', true) }}"
-    api_th_user_id: "{{ users_list | json_query(jq_api_th_user_id) | default('', true) }}"
+    graylog_configuration_audit_user_id: "{{ graylog_configuration_users_list | json_query(jq_audit_user_id) | default('', true) }}"
+    graylog_configuration_operator_user_id: "{{ graylog_configuration_users_list | json_query(jq_operator_user_id) | default('', true) }}"
+    graylog_configuration_telegraf_operator_user_id: "{{ graylog_configuration_users_list | json_query(jq_telegraf_operator_user_id) | default('', true) }}"
+    graylog_configuration_api_th_user_id: "{{ graylog_configuration_users_list | json_query(jq_api_th_user_id) | default('', true) }}"
   vars:
     jq_audit_user_id: "json.users[?username==`auditViewer`].id | [0]"
     jq_operator_user_id: "json.users[?username==`operator`].id | [0]"
@@ -82,17 +82,17 @@
     headers:
       Accept: application/json
     return_content: true
-  register: dashboards_list
+  register: graylog_configuration_dashboards_list
 
 - name: Get 'Sources' dashboard id
   ansible.builtin.set_fact:
-    sources_dashboard_id: "{{ dashboards_list | json_query(jq_sources_dashboard_id) | default('', true) }}"
+    graylog_configuration_sources_dashboard_id: "{{ graylog_configuration_dashboards_list | json_query(jq_sources_dashboard_id) | default('', true) }}"
   vars:
     jq_sources_dashboard_id: "json.elements[?title==`Sources`].id | [0]"
 
 - name: Get 'Kubernetes Events' dashboard id
   ansible.builtin.set_fact:
-    k8s_events_dashboard_id: "{{ dashboards_list | json_query(jq_k8s_events_dashboard_id) | default('', true) }}"
+    graylog_configuration_k8s_events_dashboard_id: "{{ graylog_configuration_dashboards_list | json_query(jq_k8s_events_dashboard_id) | default('', true) }}"
   vars:
     jq_k8s_events_dashboard_id: "json.elements[?title==`Kubernetes Events`].id | [0]"
 
@@ -109,7 +109,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: operatorRole
+  register: graylog_configuration_operator_role
 
 - name: Create role 'Operator'
   ansible.builtin.uri:
@@ -126,7 +126,7 @@
     body: "{{ lookup('template', role_path ~ '/files/roles/operator.json.j2') }}"
     body_format: json
   when:
-    - operatorRole.status == 404
+    - graylog_configuration_operator_role.status == 404
 
 - name: Update role 'Operator'
   ansible.builtin.uri:
@@ -144,7 +144,7 @@
     body_format: json
   when:
     - update_content | bool
-    - operatorRole.status == 200
+    - graylog_configuration_operator_role.status == 200
 
 - name: Get role 'AuditViewer'
   ansible.builtin.uri:
@@ -159,7 +159,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: auditViewerRole
+  register: graylog_configuration_audit_viewer_role
 
 - name: Create role 'AuditViewer'
   ansible.builtin.uri:
@@ -176,7 +176,7 @@
     body: "{{ lookup('template', role_path ~ '/files/roles/auditViewer.json.j2') }}"
     body_format: json
   when:
-    - auditViewerRole.status == 404
+    - graylog_configuration_audit_viewer_role.status == 404
 
 - name: Update role 'AuditViewer'
   ansible.builtin.uri:
@@ -194,7 +194,7 @@
     body_format: json
   when:
     - update_content | bool
-    - auditViewerRole.status == 200
+    - graylog_configuration_audit_viewer_role.status == 200
 
 - name: Get user account 'operator'
   ansible.builtin.uri:
@@ -209,7 +209,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: operator
+  register: graylog_configuration_operator_user
 
 - name: Create 'operator' user
   ansible.builtin.uri:
@@ -226,14 +226,14 @@
     body: "{{ lookup('template', role_path ~ '/files/user_accounts/operator.json.j2', template_vars=template_vars) }}"
     body_format: json
   when:
-    - operator.status == 404
+    - graylog_configuration_operator_user.status == 404
   vars:
     template_vars:
       password: "{{ operator_password }}"
 
 - name: Update 'operator' user
   ansible.builtin.uri:
-    url: https://localhost/api/users/{{ operator_user_id }}
+    url: https://localhost/api/users/{{ graylog_configuration_operator_user_id }}
     validate_certs: false
     user: admin
     password: "{{ root_password }}"
@@ -247,7 +247,7 @@
     body_format: json
   when:
     - update_content | bool
-    - operator.status == 200
+    - graylog_configuration_operator_user.status == 200
   vars:
     template_vars:
       password: "{{ operator_password }}"
@@ -265,7 +265,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: auditViewer
+  register: graylog_configuration_audit_viewer_user
 
 - name: Create 'auditViewer' user
   ansible.builtin.uri:
@@ -282,14 +282,14 @@
     body: "{{ lookup('template', role_path ~ '/files/user_accounts/auditViewer.json.j2', template_vars=template_vars) }}"
     body_format: json
   when:
-    - auditViewer.status == 404
+    - graylog_configuration_audit_viewer_user.status == 404
   vars:
     template_vars:
       password: "{{ auditviewer_password }}"
 
 - name: Update 'auditViewer' user
   ansible.builtin.uri:
-    url: https://localhost/api/users/{{ audit_user_id }}
+    url: https://localhost/api/users/{{ graylog_configuration_audit_user_id }}
     validate_certs: false
     user: admin
     password: "{{ root_password }}"
@@ -303,7 +303,7 @@
     body_format: json
   when:
     - update_content | bool
-    - auditViewer.status == 200
+    - graylog_configuration_audit_viewer_user.status == 200
   vars:
     template_vars:
       password: "{{ auditviewer_password }}"
@@ -321,7 +321,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: telegraf_operator
+  register: graylog_configuration_telegraf_operator_user
 
 - name: Create 'telegraf_operator' user
   ansible.builtin.uri:
@@ -338,14 +338,14 @@
     body: "{{ lookup('template', role_path ~ '/files/user_accounts/telegraf_operator.json.j2', template_vars=template_vars) }}"
     body_format: json
   when:
-    - telegraf_operator.status == 404
+    - graylog_configuration_telegraf_operator_user.status == 404
   vars:
     template_vars:
       password: "{{ telegraf_operator_password }}"
 
 - name: Update 'telegraf_operator' user
   ansible.builtin.uri:
-    url: https://localhost/api/users/{{ telegraf_operator_user_id }}
+    url: https://localhost/api/users/{{ graylog_configuration_telegraf_operator_user_id }}
     validate_certs: false
     user: admin
     password: "{{ root_password }}"
@@ -359,7 +359,7 @@
     body_format: json
   when:
     - update_content | bool
-    - telegraf_operator.status == 200
+    - graylog_configuration_telegraf_operator_user.status == 200
   vars:
     template_vars:
       password: "{{ telegraf_operator_password }}"
@@ -377,7 +377,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: admin_with_trusted_header
+  register: graylog_configuration_trusted_header_admin_user
 
 - name: Create admin user with trusted header
   ansible.builtin.uri:
@@ -394,7 +394,7 @@
     body: "{{ lookup('template', role_path ~ '/files/user_accounts/admin_with_trusted_header.json.j2', template_vars=template_vars) }}"
     body_format: json
   when:
-    - admin_with_trusted_header.status == 404
+    - graylog_configuration_trusted_header_admin_user.status == 404
   vars:
     template_vars:
       password: "{{ root_password }}"
@@ -402,7 +402,7 @@
 
 - name: Update admin user with trusted header
   ansible.builtin.uri:
-    url: https://localhost/api/users/{{ api_th_user_id }}
+    url: https://localhost/api/users/{{ graylog_configuration_api_th_user_id }}
     validate_certs: false
     user: admin
     password: "{{ root_password }}"
@@ -416,7 +416,7 @@
     body_format: json
   when:
     - update_content | bool
-    - admin_with_trusted_header.status == 200
+    - graylog_configuration_trusted_header_admin_user.status == 200
   vars:
     template_vars:
       password: "{{ root_password }}"

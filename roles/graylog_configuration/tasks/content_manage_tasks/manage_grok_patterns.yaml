@@ -3,17 +3,17 @@
   vars:
     grok_pattern_file: "{{ lookup('file', role_path ~ '/files/grok_patterns.json') | from_json }}"
     grok_pattern_names: "{{ grok_pattern_file.patterns | map(attribute='name') | list }}"
-    grok_patterns_from_graylog: "{{ grok_patterns_list.json.patterns }}"
+    grok_patterns_from_graylog: "{{ graylog_configuration_grok_patterns_list.json.patterns }}"
     grok_pattern_names_from_graylog: "{{ grok_patterns_from_graylog | map(attribute='name') | list }}"
   block:
     - name: Update the grok patterns
       when:
         - update_content | bool
       block:
-        - name: Set 'grok_patterns_to_update'
+        - name: Set 'graylog_configuration_grok_patterns_to_update'
           ansible.builtin.set_fact:
             # select/reject keep the file order; intersect/difference may reorder the list
-            grok_patterns_to_update: "{{ grok_pattern_names | select('in', grok_pattern_names_from_graylog) | list }}"
+            graylog_configuration_grok_patterns_to_update: "{{ grok_pattern_names | select('in', grok_pattern_names_from_graylog) | list }}"
 
         - name: Update the required grok patterns
           ansible.builtin.uri:
@@ -30,7 +30,7 @@
             body: "{{ pattern_config }}"
             body_format: json
           with_items:
-            - "{{ grok_patterns_to_update }}"
+            - "{{ graylog_configuration_grok_patterns_to_update }}"
           vars:
             pattern_config: "{{ grok_pattern_file | json_query(fetch_grok_pattern_config) }}"
             fetch_grok_pattern_config: "patterns[?name=='{{ item }}'] | [0]"

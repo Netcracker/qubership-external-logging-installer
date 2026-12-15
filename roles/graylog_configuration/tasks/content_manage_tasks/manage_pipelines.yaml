@@ -1,7 +1,7 @@
 ---
 - name: Get 'Logs routing' pipeline id
   ansible.builtin.set_fact:
-    logs_routing_pipeline_id: "{{ pipelines_list | json_query(jq_logs_routing_pipeline_stages) | default('', true) }}"
+    graylog_configuration_logs_routing_pipeline_id: "{{ graylog_configuration_pipelines_list | json_query(jq_logs_routing_pipeline_stages) | default('', true) }}"
   vars:
     jq_logs_routing_pipeline_stages: "json[?title==`Logs routing`].id | [0]"
 
@@ -24,13 +24,13 @@
         body: "{{ lookup('template', role_path ~ '/files/pipeline.json.j2') }}"
         body_format: json
       when:
-        - logs_routing_pipeline_id | length > 0
+        - graylog_configuration_logs_routing_pipeline_id | length > 0
       with_items:
-        - "{{ logs_routing_pipeline_id }}"
+        - "{{ graylog_configuration_logs_routing_pipeline_id }}"
 
 - name: Create a processing pipeline
   when:
-    - logs_routing_pipeline_id | length == 0
+    - graylog_configuration_logs_routing_pipeline_id | length == 0
   block:
     - name: Create a processing pipeline
       ansible.builtin.uri:
@@ -46,11 +46,11 @@
           X-Requested-By: Graylog API Browser
         body: "{{ lookup('template', role_path ~ '/files/pipeline.json.j2') }}"
         body_format: json
-      register: processing_pipeline_response
+      register: graylog_configuration_processing_pipeline_response
 
-    - name: Set logs_routing_pipeline_id
+    - name: Set graylog_configuration_logs_routing_pipeline_id
       ansible.builtin.set_fact:
-        logs_routing_pipeline_id: "{{ processing_pipeline_response.json.id }}"
+        graylog_configuration_logs_routing_pipeline_id: "{{ graylog_configuration_processing_pipeline_response.json.id }}"
 
 - name: Connect processing pipelines to the Default Stream
   ansible.builtin.uri:
@@ -68,6 +68,6 @@
     body_format: json
   vars:
     template_vars:
-      pipeline_id: "{{ logs_routing_pipeline_id }}"
-      stream_id_to_connect: "{{ default_stream_id }}"
-  when: default_stream_id is defined
+      pipeline_id: "{{ graylog_configuration_logs_routing_pipeline_id }}"
+      stream_id_to_connect: "{{ graylog_configuration_default_stream_id }}"
+  when: graylog_configuration_default_stream_id is defined

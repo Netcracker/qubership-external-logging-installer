@@ -12,7 +12,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: outputs_list
+  register: graylog_configuration_outputs_list
 
 - name: Get a list of all inputs
   uri:
@@ -27,7 +27,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: inputs_list
+  register: graylog_configuration_inputs_list
 
 - name: Get a list of all streams
   uri:
@@ -42,7 +42,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: streams_list
+  register: graylog_configuration_streams_list
 
 - name: Get a list of all processing rules
   uri:
@@ -57,7 +57,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: rules_list
+  register: graylog_configuration_rules_list
 
 - name: Get all processing pipelines
   uri:
@@ -72,7 +72,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: pipelines_list
+  register: graylog_configuration_pipelines_list
 
 - name: Get a list of all index sets
   uri:
@@ -87,7 +87,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: indexes_list
+  register: graylog_configuration_indexes_list
 
 - name: Get all grok patterns
   uri:
@@ -102,7 +102,7 @@
     headers:
       Accept: application/json
     return_content: true
-  register: grok_patterns_list
+  register: graylog_configuration_grok_patterns_list
 
 - name: Get all saved searches
   uri:
@@ -117,4 +117,4 @@
     headers:
       Accept: application/json
     return_content: true
-  register: saved_searches_list
+  register: graylog_configuration_saved_searches_list
