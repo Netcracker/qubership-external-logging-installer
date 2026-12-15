@@ -224,6 +224,16 @@
       failed_when: false
       no_log: true
 
+    # docker run and podman run exit with 125 to 127 when they cannot start the container, before vmauth reads anything.
+    - name: Stop when the container engine cannot run the config check
+      ansible.builtin.fail:
+        msg: >-
+          {{ vmauth_engine }} could not run {{ vmauth_image_ref }} to check the new config (exit code
+          {{ vmauth_dry_run.rc }}), so the role left {{ vmauth_config_dir }}/auth.yml and the vmauth container as they
+          were. Check that the engine runs and that the image is available. The new config is in
+          {{ vmauth_config_dir }}/auth.yml.new.
+      when: vmauth_dry_run.rc in [125, 126, 127]
+
     # The errors of vmauth can quote passwords, so the message names the command that prints them instead.
     - name: Stop when vmauth does not accept the new config
       ansible.builtin.fail:
