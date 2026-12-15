@@ -157,6 +157,21 @@
           resource_access.logs\.ui.roles: viewer|admin
           email_verified: true
 
+    - name: Check that the SSO scopes reach the config without login parameters and a redirect
+      ansible.builtin.assert:
+        that:
+          - auth_yml.sso[0].oidc.scopes == ['groups']
+          - "'auth_params' not in auth_yml.sso[0].oidc"
+          - "'default_redirect_url' not in auth_yml.sso[0].oidc"
+        fail_msg: "Rendered SSO options: {{ auth_yml.sso[0].oidc | to_json }}"
+        quiet: true
+      vars:
+        vmauth_sso_enabled: true
+        vmauth_sso_issuer: https://keycloak.example.test/realms/logs
+        vmauth_sso_client_id: victorialogs
+        vmauth_password: admin-password
+        vmauth_sso_scopes: [groups]
+
     - name: Check which SSO claims and login parameters the role accepts
       ansible.builtin.include_tasks: preflight.yml
       loop:

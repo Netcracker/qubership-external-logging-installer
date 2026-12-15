@@ -809,7 +809,8 @@ fluentbit_custom_output_conf: |
 
 For Fluentd, keep `fluentd_log_level` at `warn`, the default, or higher: at `info` and lower levels, Fluentd writes its
 whole config, the token included, to its log at startup. The filter adds the event time, which the `http` output leaves
-out:
+out. As in the managed output, `ignore_error` makes a full queue a warning in the log, so the HTTP input still answers
+senders with success:
 
 ```yaml
 fluentd_install: true
@@ -823,31 +824,34 @@ fluentd_custom_output_conf: |
     </record>
   </filter>
   <match {{ fluentd_match }}>
-    @type http
-    @id victorialogs_token
-    endpoint https://10.0.0.10:8427{{ fluentd_victorialogs_uri }}
-    headers {"Authorization":"Bearer {{ vault_ingest_token }}"}
-    content_type application/stream+json
-    json_array false
-    compress {{ fluentd_victorialogs_compress }}
-    open_timeout 10
-    read_timeout {{ fluentd_victorialogs_read_timeout }}
-    retryable_response_codes [429, 500, 502, 503, 504]
-    <format>
-      @type json
-    </format>
-    <buffer>
-      @type file
-      path /fluentd/buffer/victorialogs-token
-      # Drop the logs that vmauth rejects, as with an old token, instead of copying them to the disk without a limit.
-      disable_chunk_backup true
-      flush_interval {{ fluentd_victorialogs_flush_interval }}
-      total_limit_size {{ fluentd_victorialogs_total_limit_size }}
-      retry_forever {{ fluentd_victorialogs_retry_forever | bool | lower }}
-      retry_max_times {{ fluentd_victorialogs_retry_max_times }}
-      evacuate_limit_size {{ fluentd_victorialogs_total_limit_size }}
-      retry_max_interval {{ fluentd_victorialogs_retry_max_interval }}
-    </buffer>
+    @type copy
+    <store ignore_error>
+      @type http
+      @id victorialogs_token
+      endpoint https://10.0.0.10:8427{{ fluentd_victorialogs_uri }}
+      headers {"Authorization":"Bearer {{ vault_ingest_token }}"}
+      content_type application/stream+json
+      json_array false
+      compress {{ fluentd_victorialogs_compress }}
+      open_timeout 10
+      read_timeout {{ fluentd_victorialogs_read_timeout }}
+      retryable_response_codes [429, 500, 502, 503, 504]
+      <format>
+        @type json
+      </format>
+      <buffer>
+        @type file
+        path /fluentd/buffer/victorialogs-token
+        # Drop the logs that vmauth rejects, as with an old token, instead of copying them to the disk without a limit.
+        disable_chunk_backup true
+        flush_interval {{ fluentd_victorialogs_flush_interval }}
+        total_limit_size {{ fluentd_victorialogs_total_limit_size }}
+        retry_forever {{ fluentd_victorialogs_retry_forever | bool | lower }}
+        retry_max_times {{ fluentd_victorialogs_retry_max_times }}
+        evacuate_limit_size {{ fluentd_victorialogs_total_limit_size }}
+        retry_max_interval {{ fluentd_victorialogs_retry_max_interval }}
+      </buffer>
+    </store>
   </match>
 ```
 
