@@ -33,6 +33,9 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Removed
 
+- Content packs. `graylog_configuration` no longer installs the "Sources by Service" and "Kubernetes Events"
+  dashboards or the archive from `content_pack_paths`; `content_pack_paths` and `graylog_dashboard_id` have no
+  effect. Existing dashboards stay in Graylog. See `docs/migration.md`.
 - The `common`, `prepare_environment`, and `keepalived` roles. `playbooks/graylog.yml` stopped using them in 0.30.0;
   the `keepalived_*`, `observability_vip`, and `observability_vip_interface` settings have no effect.
 

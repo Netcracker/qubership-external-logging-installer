@@ -150,6 +150,18 @@ sets it when `graylog_volume` is not set. What changes on an upgrade:
   directory is set to another path. It does not look anywhere else. If your data is in another directory, keep
   `graylog_volume` set to it. Otherwise the stack can start with empty data.
 
+The `graylog_configuration` role no longer manages content packs. What you lose on an upgrade:
+
+- The "Sources by Service" and "Kubernetes Events" dashboards of the "Qubership dashboard" content pack. A run no
+  longer installs, reinstalls, or removes them, also with `content_deploy_policy: force-update`. An existing
+  installation keeps the dashboards and the content pack in Graylog; a new one gets no dashboards. Build dashboards in
+  Graylog, or upload a content pack through **System > Content Packs**. The `operator` and `auditViewer` roles still
+  get read access to a dashboard titled "Sources" or "Kubernetes Events" when Graylog has one.
+- `content_pack_paths`. The playbook no longer downloads that archive into `/tmp/downloaded-logging-packs` and
+  `/tmp/logging-packs` on the controller, and no longer installs the content packs, saved searches, and OpenSearch
+  requests that it held. The saved searches that the collection ships still install.
+- `graylog_dashboard_id`, which named the content pack to install. It has no effect.
+
 ## Exporters
 
 `playbooks/exporters.yml` replaces the exporter roles of the monitoring installer, and `playbooks/graylog.yml` keeps

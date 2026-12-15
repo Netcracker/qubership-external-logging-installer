@@ -30,7 +30,7 @@ graylog_default_volume: /var/lib
 ssl_data_host_path: /etc/logging/ssl
 # ssl_module_files_path: /path/on/the/controller
 
-## Raw artifact registry, for the plugins, the content packs, and the certificates archive.
+## Raw artifact registry, for the plugins and the certificates archive.
 raw_artifacts_registry_validate_certs: false
 raw_artifacts_registry_ca_cert_file: ~
 

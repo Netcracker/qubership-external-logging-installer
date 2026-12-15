@@ -58,9 +58,6 @@
     - name: Pipelines management tasks
       ansible.builtin.include_tasks: content_manage_tasks/manage_pipelines.yaml
 
-    - name: Content packs management tasks
-      ansible.builtin.include_tasks: content_manage_tasks/manage_content_packs.yaml
-
     - name: Saved searches management tasks
       ansible.builtin.include_tasks: content_manage_tasks/manage_saved_searches.yaml
 

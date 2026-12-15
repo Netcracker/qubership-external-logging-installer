@@ -14,9 +14,6 @@ roles/graylog/tasks/uninstall.yml var-naming[no-role-prefix]
 roles/graylog_auth_proxy/defaults/main.yml var-naming[no-role-prefix]
 roles/graylog_auth_proxy/tasks/main.yaml name[missing]
 roles/graylog_configuration/defaults/main.yaml var-naming[no-role-prefix]
-roles/graylog_configuration/tasks/content_manage_tasks/manage_content_packs.yaml key-order[task]
-roles/graylog_configuration/tasks/content_manage_tasks/manage_content_packs.yaml name[missing]
-roles/graylog_configuration/tasks/content_manage_tasks/manage_content_packs.yaml var-naming[no-role-prefix]
 roles/graylog_configuration/tasks/content_manage_tasks/manage_elasticsearch_configs.yaml ignore-errors
 roles/graylog_configuration/tasks/content_manage_tasks/manage_elasticsearch_configs.yaml no-changed-when
 roles/graylog_configuration/tasks/content_manage_tasks/manage_elasticsearch_configs.yaml risky-file-permissions
@@ -38,9 +35,6 @@ roles/graylog_configuration/tasks/content_manage_tasks/manage_streams.yaml var-n
 roles/graylog_configuration/tasks/content_manage_tasks/manage_user_accounts.yaml var-naming[no-role-prefix]
 roles/graylog_configuration/tasks/content_manage_tasks/manage_user_accounts.yaml var-naming[pattern]
 roles/graylog_configuration/tasks/content_tasks_aggregator.yaml var-naming[no-role-prefix]
-roles/graylog_configuration/tasks/main.yaml name[missing]
-roles/graylog_configuration/tasks/manage_content_packs.yaml risky-file-permissions
-roles/graylog_configuration/tasks/manage_content_packs.yaml var-naming[no-role-prefix]
 roles/graylog_output_duplicator/defaults/main.yaml var-naming[no-role-prefix]
 roles/graylog_output_duplicator/tasks/deploy_duplicator.yaml var-naming[no-reserved]
 roles/graylog_output_duplicator/tasks/deploy_duplicator.yaml var-naming[no-role-prefix]
