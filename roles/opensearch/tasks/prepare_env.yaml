@@ -52,7 +52,7 @@
   vars:
     opensearch_existing_salt: >-
       {{ (opensearch_existing_config.content | default('') | b64decode)
-         | regex_search('(?m)^plugins\\.security\\.compliance\\.salt:\\s*(\\S+)', '\\1') }}
+         | regex_findall('(?m)^plugins\\.security\\.compliance\\.salt:\\s*(\\S+)') }}
 
 - name: Prepare Opensearch config files
   ansible.builtin.template:
