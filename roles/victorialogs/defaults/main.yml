@@ -6,7 +6,7 @@ victorialogs_image: >-
   {{ vlsingle_image | default(victorialogs_default_image | regex_replace(':[^:/]+$', '')
      | regex_replace('^docker[.]io/', '' if vl_registry | default('', true) | length > 0 else 'docker.io/')) }}
 # The pinned image, which Renovate updates. Set victorialogs_image instead.
-victorialogs_default_image: "docker.io/victoriametrics/victoria-logs:v1.55.0"
+victorialogs_default_image: "docker.io/victoriametrics/victoria-logs:v1.56.0"
 
 victorialogs_container_name: "{{ vlsingle_container_name | default('victorialogs') }}"
 
