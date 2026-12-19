@@ -1,6 +1,6 @@
 ---
 # Container engine for this role's setup and its `network` and `run_container` entry points: docker or podman.
-# The Graylog roles still run Docker directly.
+# playbooks/graylog.yml sets docker for the Graylog roles, whatever this setting says.
 container_runtime_engine: "{{ observability_container_runtime | default(vl_container_runtime | default('docker')) }}"
 
 # Install the engine from the distribution packages. Off by default: the roles expect an engine on the host.

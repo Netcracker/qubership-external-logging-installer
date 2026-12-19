@@ -15,6 +15,7 @@
 - name: Collect plugins before installation
   ansible.builtin.include_tasks: collect_graylog_plugins.yml
 
+# A plugin file that the download below brings back stays, so a run without new plugin versions changes nothing.
 - name: Remove OOB old plugin versions
   ansible.builtin.file:
     path: "{{ item.file }}"
@@ -22,8 +23,10 @@
   with_items: "{{ internal_installed_graylog_plugins }}"
   loop_control:
     label: "{{ item.name }}"
+  register: graylog_plugins_removed
   when:
     - item.name in default_graylog_plugins
+    - item.file_name not in graylog_plugin_urls | map('basename')
 
 # User will use inventory fully filled manually
 - name: Prepare default plugins coordinates
@@ -47,98 +50,21 @@
     - raw_artifacts_registry is not none
     - raw_artifacts_registry | trim | length > 0
 
-- name: Download plugins with credentials
-  when:
-    - raw_artifacts_registry_username is defined
-    - raw_artifacts_registry_password is defined
-  block:
-    - name: Copy custom plugins
-      ansible.builtin.get_url:
-        url: "{{ item | trim }}"
-        dest: "{{ graylog_volume }}/graylog/plugins/"
-        validate_certs: no
-        url_username: "{{ raw_artifacts_registry_username }}"
-        url_password: "{{ raw_artifacts_registry_password }}"
-      when:
-        - not raw_artifacts_registry_validate_certs | bool
-        - plugins is defined
-        - plugins is not none
-        - plugins | trim | length > 0
-      with_items:
-        - "{{ plugins.split(',') }}"
-
-    - name: Copy custom plugins with SSL-certificate
-      ansible.builtin.get_url:
-        url: "{{ item | trim }}"
-        dest: "{{ graylog_volume }}/graylog/plugins/"
-        url_username: "{{ raw_artifacts_registry_username }}"
-        url_password: "{{ raw_artifacts_registry_password }}"
-      environment:
-        SSL_CERT_FILE: "{{ ssl_data_host_path }}/{{ raw_artifacts_registry_ca_cert_file }}"
-      when:
-        - raw_artifacts_registry_validate_certs | bool
-        - raw_artifacts_registry_ca_cert_file is defined
-        - plugins is defined
-        - plugins is not none
-        - plugins | trim | length > 0
-      with_items:
-        - "{{ plugins.split(',') }}"
-
-    - name: Copy custom plugins without SSL-certificate
-      ansible.builtin.get_url:
-        url: "{{ item | trim }}"
-        dest: "{{ graylog_volume }}/graylog/plugins/"
-        url_username: "{{ raw_artifacts_registry_username }}"
-        url_password: "{{ raw_artifacts_registry_password }}"
-      when:
-        - raw_artifacts_registry_validate_certs | bool
-        - raw_artifacts_registry_ca_cert_file is not defined
-        - plugins is defined
-        - plugins is not none
-        - plugins | trim | length > 0
-      with_items:
-        - "{{ plugins.split(',') }}"
-
-- name: Download plugins without credentials
-  when: (raw_artifacts_registry_username is not defined) or (raw_artifacts_registry_password is not defined)
-  block:
-    - name: Copy custom plugins
-      ansible.builtin.get_url:
-        url: "{{ item | trim }}"
-        dest: "{{ graylog_volume }}/graylog/plugins/"
-        validate_certs: no
-      when:
-        - not raw_artifacts_registry_validate_certs | bool
-        - plugins is defined
-        - plugins is not none
-        - plugins | trim | length > 0
-      with_items:
-        - "{{ plugins.split(',') }}"
-
-    - name: Copy custom plugins with SSL-certificate
-      ansible.builtin.get_url:
-        url: "{{ item | trim }}"
-        dest: "{{ graylog_volume }}/graylog/plugins/"
-      environment:
-        SSL_CERT_FILE: "{{ ssl_data_host_path }}/{{ raw_artifacts_registry_ca_cert_file }}"
-      when:
-        - raw_artifacts_registry_validate_certs | bool
-        - raw_artifacts_registry_ca_cert_file is defined
-        - plugins is defined
-        - plugins is not none
-        - plugins | trim | length > 0
-      with_items:
-        - "{{ plugins.split(',') }}"
-
-    - name: Copy custom plugins without SSL-certificate
-      ansible.builtin.get_url:
-        url: "{{ item | trim }}"
-        dest: "{{ graylog_volume }}/graylog/plugins/"
-      when:
-        - raw_artifacts_registry_validate_certs | bool
-        - raw_artifacts_registry_ca_cert_file is not defined
-        - plugins is defined
-        - plugins is not none
-        - plugins | trim | length > 0
-      with_items:
-        - "{{ plugins.split(',') }}"
+# The registry credentials and CA apply as in the earlier installer. A null CA filename counts as unset.
+- name: Download the plugins
+  ansible.builtin.get_url:
+    url: "{{ item }}"
+    dest: "{{ graylog_volume }}/graylog/plugins/"
+    url_username: "{{ raw_artifacts_registry_username if graylog_plugins_auth | bool else omit }}"
+    url_password: "{{ raw_artifacts_registry_password if graylog_plugins_auth | bool else omit }}"
+    validate_certs: "{{ raw_artifacts_registry_validate_certs | bool }}"
+  environment: >-
+    {{ {'SSL_CERT_FILE': ssl_data_host_path ~ '/' ~ raw_artifacts_registry_ca_cert_file}
+       if raw_artifacts_registry_validate_certs | bool
+          and raw_artifacts_registry_ca_cert_file | default('', true) | length > 0
+       else {} }}
+  vars:
+    graylog_plugins_auth: >-
+      {{ raw_artifacts_registry_username is defined and raw_artifacts_registry_password is defined }}
+  loop: "{{ graylog_plugin_urls }}"
+  register: graylog_plugins_downloaded

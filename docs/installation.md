@@ -251,7 +251,7 @@ all:
 | `raw_artifacts_registry_ca_cert_file`   | string  | no        | `-`           | Name of CA certificate                                |
 | `raw_artifacts_registry_username`       | string  | no        | `-`           | The username for authorization on the raw registry    |
 | `raw_artifacts_registry_password`       | string  | no        | `-`           | The password for authorization on the raw registry    |
-| `docker_registry`                       | string  | no        | `-`           | Default Docker registry                               |
+| `docker_registry`                       | string  | no        | `-`           | Registry in front of every image of the stack         |
 | `docker_registry_username`              | string  | no        | `-`           | The username for authorization on the Docker registry |
 | `docker_registry_password`              | string  | no        | `-`           | The password for authorization on the Docker registry |
 | `docker_registry_validate_certs`        | boolean | no        | `false`       | Enable Docker registry certificate validation         |
@@ -332,6 +332,12 @@ The playbook configures Docker with the [`container_runtime` role](../roles/cont
 `/etc/docker/daemon.json` with log rotation, `icc: false`, and `live-restore: true`, adds `docker_registry` to
 `insecure-registries` when `docker_registry_validate_certs` is `false`, and restarts Docker only when the file changes.
 It creates the `logging` network. Docker must be installed and running on the host.
+
+The playbook logs in to `docker_registry` when `docker_registry_username` and `docker_registry_password` are set, and
+installs the registry CA from `docker_registry_ca_cert_file`. MongoDB, OpenSearch, Graylog, nginx, and
+graylog-auth-proxy run through the `run_container` entry point of that role. A run leaves a container with an unchanged
+definition alone and restarts it when a config file, certificate, or plugin that it reads changes, so a second run
+reports no changes.
 
 <!-- markdownlint-disable line-length -->
 | Parameter                                 | Type    | Mandatory | Default value | Description                                                                 |
@@ -738,11 +744,16 @@ all:
 | `tls_cert_file`         | string | yes       | `-`                | Graylog TLS certificate file (`.crt`) that is presented on Deploy VM from the `certificates.zip` ZIP archive or stored in repository by `ssl_module_files_path` path                                                                                    |
 | `tls_key_file`          | string | yes       | `-`                | Graylog TLS certificate key file (`.pem` or `.key`) that is presented on Deploy VM from the `certificates.zip` ZIP archive or stored in repository by `ssl_module_files_path` path                                                                      |
 | `tls_key_password`      | string | no        | `-`                | Graylog password for the TLS certificate key file for Graylog input                                                                                                                                                                                     |
-| `ssl_certificate`       | string | yes       | `-`                | Nginx TLS certificate file (`.crt`) which is presented on the Deploy VM (relative to the directory `/tmp/`) or the certificate filename (`.crt`) from the `certificates.zip` ZIP archive or stored in repository by `ssl_module_files_path` path        |
-| `ssl_certificate_key`   | string | yes       | `-`                | Nginx TLS certificate key file (`.pem`) that is presented on the Deploy VM (relative to the directory `/tmp/`) or the certificate key filename (`.pem`) from the `certificates.zip` ZIP archive or stored in repository by `ssl_module_files_path` path |
+| `ssl_certificate`       | string | yes       | `-`                | Nginx TLS certificate file (`.crt`): a filename in the `certificates` archive, in `ssl_module_files_path`, or in `/tmp` on the Deploy VM when neither is set                                                                                            |
+| `ssl_certificate_key`   | string | yes       | `-`                | Nginx TLS certificate key file (`.pem`): a filename in the `certificates` archive, in `ssl_module_files_path`, or in `/tmp` on the Deploy VM when neither is set                                                                                        |
 | `ssl_data_host_path`    | string | no        | `/etc/logging/ssl` | Path to store SSL certificates for registries                                                                                                                                                                                                           |
 | `ssl_module_files_path` | string | no        | `-`                | Path in operations portal repository(configuration or pipeline), were are stored certificates. All files and folders which are stored in pipeline or configuration repository will be automatically mounted to module container filesystem.             |
 <!-- markdownlint-enable line-length -->
+
+Each run downloads the `certificates` archive into a new private directory on the Deploy VM, unpacks it there, and
+removes the directory at the end of the play. The TLS files of Graylog, nginx, and graylog-auth-proxy come from that
+archive when `certificates` is set, from `ssl_module_files_path` otherwise, and from `/tmp` on the Deploy VM when
+neither is set.
 
 [Back to TOC](#table-of-content)
 

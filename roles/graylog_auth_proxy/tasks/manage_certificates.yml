@@ -1,108 +1,19 @@
 ---
-- name: Prepare custom certificates
-  when:
-    - certificates is defined
-    - certificates is not none
-    - certificates | trim | length > 0
-  delegate_to: 127.0.0.1
-  block:
-    - name: Prepare CA cert file for LDAP or OAuth server
-      ansible.builtin.copy:
-        src: "/tmp/{{ graylog_auth_proxy_ca_file }}"
-        dest: "{{ role_path }}/files/CA.crt"
-      delegate_to: 127.0.0.1
-      when:
-        - graylog_auth_proxy_ca_file is defined
-        - graylog_auth_proxy_ca_file is not none
-        - graylog_auth_proxy_ca_file | trim | length > 0
-
-    - name: Prepare cert file for LDAP or OAuth server
-      ansible.builtin.copy:
-        src: "/tmp/{{ graylog_auth_proxy_cert_file }}"
-        dest: "{{ role_path }}/files/Certificate.crt"
-      delegate_to: 127.0.0.1
-      when:
-        - graylog_auth_proxy_cert_file is defined
-        - graylog_auth_proxy_cert_file is not none
-        - graylog_auth_proxy_cert_file | trim | length > 0
-
-    - name: Prepare key file for LDAP or OAuth server
-      ansible.builtin.copy:
-        src: "/tmp/{{ graylog_auth_proxy_key_file }}"
-        dest: "{{ role_path }}/files/Key.key"
-      delegate_to: 127.0.0.1
-      when:
-        - graylog_auth_proxy_key_file is defined
-        - graylog_auth_proxy_key_file is not none
-        - graylog_auth_proxy_key_file | trim | length > 0
-
-- name: Prepare custom certificates from local path
-  when:
-    - certificates is not defined
-    - ssl_module_files_path is defined
-  delegate_to: 127.0.0.1
-  block:
-    - name: Prepare CA cert file for LDAP or OAuth server
-      ansible.builtin.copy:
-        src: "{{ ssl_module_files_path }}/{{ graylog_auth_proxy_ca_file }}"
-        dest: "{{ role_path }}/files/CA.crt"
-      delegate_to: 127.0.0.1
-      when:
-        - graylog_auth_proxy_ca_file is defined
-        - graylog_auth_proxy_ca_file is not none
-        - graylog_auth_proxy_ca_file | trim | length > 0
-
-    - name: Prepare cert file for LDAP or OAuth server
-      ansible.builtin.copy:
-        src: "{{ ssl_module_files_path }}/{{ graylog_auth_proxy_cert_file }}"
-        dest: "{{ role_path }}/files/Certificate.crt"
-      delegate_to: 127.0.0.1
-      when:
-        - graylog_auth_proxy_cert_file is defined
-        - graylog_auth_proxy_cert_file is not none
-        - graylog_auth_proxy_cert_file | trim | length > 0
-
-    - name: Prepare key file for LDAP or OAuth server
-      ansible.builtin.copy:
-        src: "{{ ssl_module_files_path }}/{{ graylog_auth_proxy_key_file }}"
-        dest: "{{ role_path }}/files/Key.key"
-      delegate_to: 127.0.0.1
-      when:
-        - graylog_auth_proxy_key_file is defined
-        - graylog_auth_proxy_key_file is not none
-        - graylog_auth_proxy_key_file | trim | length > 0
-
-- name: Copy cert files
-  block:
-    - name: Copy CA certificate for LDAP or OAuth server
-      ansible.builtin.copy:
-        src: "{{ role_path }}/files/CA.crt"
-        dest: "{{ graylog_volume }}/graylog-auth-proxy/ssl/CA.crt"
-        force: true
-        backup: true
-      when:
-        - graylog_auth_proxy_ca_file is defined
-        - graylog_auth_proxy_ca_file is not none
-        - graylog_auth_proxy_ca_file | trim | length > 0
-
-    - name: Copy client certificate for LDAP or OAuth server
-      ansible.builtin.copy:
-        src: "{{ role_path }}/files/Certificate.crt"
-        dest: "{{ graylog_volume }}/graylog-auth-proxy/ssl/Certificate.crt"
-        force: true
-        backup: true
-      when:
-        - graylog_auth_proxy_cert_file is defined
-        - graylog_auth_proxy_cert_file is not none
-        - graylog_auth_proxy_cert_file | trim | length > 0
-
-    - name: Copy private key for LDAP or OAuth server
-      ansible.builtin.copy:
-        src: "{{ role_path }}/files/Key.key"
-        dest: "{{ graylog_volume }}/graylog-auth-proxy/ssl/Key.key"
-        force: true
-        backup: true
-      when:
-        - graylog_auth_proxy_key_file is defined
-        - graylog_auth_proxy_key_file is not none
-        - graylog_auth_proxy_key_file | trim | length > 0
+# graylog_tls_source_dir is the unpacked certificates archive, ssl_module_files_path, or /tmp on the controller, in
+# that order. The preflight tasks of the graylog role set it.
+- name: Copy the TLS files for the LDAP or OAuth server
+  ansible.builtin.copy:
+    src: "{{ graylog_tls_source_dir | default(ssl_module_files_path | default('/tmp')) }}/{{ item.src }}"
+    dest: "{{ graylog_volume }}/graylog-auth-proxy/ssl/{{ item.dest }}"
+    owner: "{{ proxy_uid }}"
+    group: "{{ proxy_gid }}"
+    mode: "0600"
+    backup: true
+  loop:
+    - { src: "{{ graylog_auth_proxy_ca_file | default('', true) | trim }}", dest: CA.crt }
+    - { src: "{{ graylog_auth_proxy_cert_file | default('', true) | trim }}", dest: Certificate.crt }
+    - { src: "{{ graylog_auth_proxy_key_file | default('', true) | trim }}", dest: Key.key }
+  loop_control:
+    label: "{{ item.dest }}"
+  register: graylog_auth_proxy_tls_files
+  when: item.src | length > 0
