@@ -8,6 +8,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Fixed
+
+- The `vmauth` role runs `vmauth -dryRun` before it replaces `auth.yml` or the container, so a mistake that vmauth finds
+  in its flags or in the new config no longer takes down a running vmauth and cuts off the log agents that send through
+  it. vmauth checks the settings of its listeners only when it starts.
 ### Added
 
 - `vmauth_sso_match_claims` limits the single sign-on of vmauth to users with given roles, groups, or other token
