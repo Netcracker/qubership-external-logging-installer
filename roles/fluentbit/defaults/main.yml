@@ -20,7 +20,7 @@ fluentbit_image: >-
      | regex_replace(':[^:/]*$',
                      ':' ~ fluentbit_version | default(fluentbit_default_image | regex_replace('^.*:', '')))) }}
 # The pinned image, which Renovate updates. Set fluentbit_image instead.
-fluentbit_default_image: "docker.io/fluent/fluent-bit:5.2.1"
+fluentbit_default_image: "docker.io/fluent/fluent-bit:5.2.2"
 
 fluentbit_container_name: "{{ 'graylog_fluentbit_1' if fluentbit_stack == 'graylog' else 'fluentbit' }}"
 
