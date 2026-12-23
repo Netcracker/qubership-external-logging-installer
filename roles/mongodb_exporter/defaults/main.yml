@@ -9,7 +9,7 @@ mongodb_exporter_uninstall: false
 mongodb_exporter_keep_custom_config: false
 
 # renovate: datasource=github-releases depName=percona/mongodb_exporter
-mongodb_exporter_version: 0.55.0
+mongodb_exporter_version: 0.56.0
 # A full http:// or https:// URL, or a path under observability_artifacts_url, of the release archive or the binary.
 mongodb_exporter_download_url: >-
   {{ mongodb_exporter_custom_tarball | default(mongodb_exporter_tarball | default(
