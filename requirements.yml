@@ -3,7 +3,7 @@ collections:
   - name: community.docker
     version: "5.4.2"
   - name: community.crypto
-    version: "3.6.1"
+    version: "3.7.0"
   - name: ansible.posix
     version: "2.2.2"
   - name: community.general
