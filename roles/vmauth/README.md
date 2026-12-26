@@ -57,6 +57,22 @@ In compose mode, `compose_stack` calls `tasks_from: compose_service` instead.
 The role writes `auth.yml` with mode `0640`. The container carries the file's checksum in a label, so a changed file
 recreates vmauth, also on a later run when the run that changed it failed earlier.
 
+Before the role replaces `auth.yml`, it runs `vmauth -dryRun` with the new config, the image, the flags, and the
+environment of the container. When vmauth does not accept them, the role stops and leaves the current `auth.yml` and the
+container as they were, so log agents keep sending. The rejected config stays in `vmauth_config_dir` as `auth.yml.new`,
+with the same passwords and mode. Read it before the next run: every check writes its own config to that path, and the
+role removes the file as soon as vmauth accepts a config.
+
+The role does not print the reason, because vmauth can quote passwords in it. The error message of the role has a
+command that checks `auth.yml.new` on the host with the default flags and environment and prints the reason. When that
+command succeeds, the mistake is in a flag that the role builds from its settings, such as `vmauth_max_queue_duration`,
+or in `vmauth_extra_args` or `vmauth_env`. When the container engine cannot start the check and exits with code 125 to
+127, the role reports an engine failure instead.
+
+The dry run finds the mistakes that vmauth reports while it reads its flags and `auth.yml`. vmauth checks the settings
+of its listeners, such as `-tlsMinVersion`, only when it starts. The dry run also does not check that backends, a
+`tls_ca_file`, or an OpenID Connect provider work. In check mode the role skips it.
+
 ## Certificate copies
 
 The role copies the certificate and key into `vmauth_config_dir` as `vmauth-tls.crt` and `vmauth-tls.key`, the key
