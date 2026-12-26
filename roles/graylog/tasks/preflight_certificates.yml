@@ -1,11 +1,19 @@
 ---
-# The archive named in `certificates` holds the TLS files that the graylog, graylog_auth_proxy, and nginx roles copy
-# from /tmp on the controller. Registry credentials and the CA apply as they did in the common role. The tasks keep
-# the become setting of the play, as the common role did, so files from earlier runs stay writable.
+# The archive named in `certificates` holds the TLS files that the graylog, graylog_auth_proxy, and nginx roles copy to
+# the host. Each run unpacks it into a new private directory on the controller, which the playbook removes at the end,
+# so files of another run or another user never mix in. Registry credentials and the CA apply as before.
+- name: Create a directory for the certificates archive on the controller
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: graylog-certificates.
+  register: graylog_certificates_dir
+  delegate_to: localhost
+  become: false
+
 - name: Download the certificates archive to the controller
   ansible.builtin.get_url:
     url: "{{ certificates }}"
-    dest: /tmp/certificates.tar.gz
+    dest: "{{ graylog_certificates_dir.path }}/certificates.tar.gz"
     mode: "0600"
     url_username: >-
       {{ raw_artifacts_registry_username if graylog_certificates_auth | bool else omit }}
@@ -26,10 +34,12 @@
   retries: 5
   delay: 2
   delegate_to: localhost
+  become: false
 
 - name: Unpack the certificates archive on the controller
   ansible.builtin.unarchive:
-    src: /tmp/certificates.tar.gz
-    dest: /tmp
+    src: "{{ graylog_certificates_dir.path }}/certificates.tar.gz"
+    dest: "{{ graylog_certificates_dir.path }}"
     remote_src: true
   delegate_to: localhost
+  become: false

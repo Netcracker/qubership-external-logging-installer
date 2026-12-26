@@ -106,13 +106,34 @@ Not in this release:
 
 ## Graylog playbook
 
-`playbooks/graylog.yml` no longer runs the `common` and `prepare_environment` roles. It checks the host with the
-`graylog` role's `preflight` tasks, then sets up the host with `host_prepare` and Docker with `container_runtime`. The
-data stays in `graylog_volume`, which still defaults to `/var/lib`; `observability_data_dir` sets it when
-`graylog_volume` is not set. What changes on an upgrade:
+`playbooks/graylog.yml` no longer runs the `common` and `prepare_environment` roles, and the collection no longer
+ships them or the `keepalived` role. A playbook of your own that names one of them fails. The Graylog playbook checks
+the host with the `graylog` role's `preflight` tasks, then sets up the host with `host_prepare` and Docker with
+`container_runtime`. The data stays in `graylog_volume`, which still defaults to `/var/lib`; `observability_data_dir`
+sets it when `graylog_volume` is not set. What changes on an upgrade:
 
 - The playbook no longer configures keepalived. A host that runs keepalived keeps its config and check script, and
-  keepalived keeps running. Manage or remove it outside the playbook; the `keepalived_*` settings have no effect.
+  keepalived keeps running. Manage or remove it outside the playbook; the `keepalived_*`, `observability_vip`, and
+  `observability_vip_interface` settings have no effect.
+- MongoDB, OpenSearch, Graylog, nginx, and graylog-auth-proxy run through `container_runtime`. A run no longer
+  recreates every container: it leaves a container with an unchanged definition alone, and restarts it when a config
+  file, certificate, or plugin that it reads changes. The first run after the upgrade can recreate each container once.
+  The containers keep their names, ports, volumes, and the `logging` network.
+- `docker_registry` still goes in front of every image of the stack. An empty value now means no registry, as `0` did;
+  before, it produced image names such as `/mongo:5.0.33`. Images are pulled when the container is created, after the
+  registry login, so a registry with both `docker_registry_validate_certs` and credentials works now.
+- MongoDB starts with authentication from the first run. On an empty data directory, the image creates the admin user
+  from `mongodb_root_username` and `mongodb_root_password`. The playbook no longer starts MongoDB without
+  authentication to create that user, so a database without an admin user stops the run: create the user in the
+  `admin` database first.
+- The `certificates` archive is unpacked into a new private directory on the controller for each run, which the
+  playbook removes at the end, instead of into `/tmp`. Every role takes its TLS files from that archive when
+  `certificates` is set, from `ssl_module_files_path` otherwise, and from `/tmp` on the controller when neither is
+  set. Before, nginx preferred `ssl_module_files_path` over the archive. The roles no longer copy the files into their
+  own `files` directory in the collection.
+- A run removes an installed default plugin only when the plugins it downloads do not bring back the same file, so
+  Graylog no longer restarts on every run that uses `plugins`. A null `raw_artifacts_registry_ca_cert_file` counts as
+  unset for the plugin downloads.
 - `daemon.json` is rewritten only when its content changes, and Docker restarts only then, instead of on every run.
   The first run after the upgrade restarts Docker once, because the file changes format. The playbook no longer keeps
   `daemon_json_<date>.tgz` backups. Settings of CentOS 7 are gone: `change_docker_network_allowed`,
@@ -146,12 +167,12 @@ exporter in place. The first run after the upgrade restarts every exporter, beca
   built-in defaults, which equal the role defaults.
 - node_exporter, mongodb_exporter, and the OpenSearch exporter can be removed with `<role>_uninstall`.
 - A download from `observability_artifacts_url`, or the old `raw_artifacts_registry`, checks the server certificate in
-  `playbooks/exporters.yml`. Only `playbooks/graylog.yml`, through the `common` role, still defaults
+  `playbooks/exporters.yml`. Only `playbooks/graylog.yml`, through the `graylog` role, still defaults
   `raw_artifacts_registry_validate_certs` to `false`. The
   [`artifact_fetch` reference](../roles/artifact_fetch/README.md) lists the settings for a private CA.
 
-`playbooks/exporters.yml` does not run the `common` role, which copied `raw_artifacts_registry_ca_cert_file` from the
-controller. Put the CA file on the host and set `observability_artifacts_ca_file` to its path.
+`playbooks/exporters.yml` does not copy `raw_artifacts_registry_ca_cert_file` from the controller, as the removed
+`common` role did. Put the CA file on the host and set `observability_artifacts_ca_file` to its path.
 
 ## Renamed variables
 
@@ -308,10 +329,8 @@ when `haproxy_exporter_scrape_uri` holds a user or password; use the stats socke
 
 ### keepalived
 
-| Old name | New name | Used by |
-| --- | --- | --- |
-| `keepalived_virtual_ip_address` | `observability_vip` | Q, L |
-| `keepalived_network_interface` | `observability_vip_interface` | Q, L |
+The collection has no keepalived role. `keepalived_virtual_ip_address`, `keepalived_network_interface`, and their
+replacements `observability_vip` and `observability_vip_interface` have no effect.
 
 ### mongodb_exporter
 

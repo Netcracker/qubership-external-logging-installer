@@ -21,11 +21,16 @@
   vars:
     additional_graylog_volumes_list: "{{ additional_graylog_volumes.split(',') | map('trim') | list }}"
 
-- name: Set ACL to archives directory
-  ansible.builtin.command: setfacl -d -m o::rwx "{{ graylog_volume }}/graylog/data/archives"
-
-- name: Set ACL to restore_archives directory
-  ansible.builtin.command: setfacl -d -m o::rwx "{{ graylog_volume }}/graylog/data/restore_archives"
+- name: Let everyone write to new files in the archive directories
+  ansible.posix.acl:
+    path: "{{ item }}"
+    default: true
+    etype: other
+    permissions: rwx
+    state: present
+  loop:
+    - "{{ graylog_volume }}/graylog/data/archives"
+    - "{{ graylog_volume }}/graylog/data/restore_archives"
 
 - name: Set default graylog_ports
   ansible.builtin.set_fact:

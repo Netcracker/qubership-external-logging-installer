@@ -1,3 +1,4 @@
+---
 - name: Ensure necessary directories exist and is available
   ansible.builtin.file:
     path: "{{ item.path }}"
@@ -5,7 +6,6 @@
     mode: "{{ item.mode }}"
     owner: "{{ item.owner }}"
     group: "{{ item.group }}"
-    recurse: true
   with_items:
     - { path: "{{ graylog_volume }}/graylog-auth-proxy/config/", mode: "0600", owner: "{{ proxy_uid }}", group: "{{ proxy_gid }}" }
     - { path: "{{ graylog_volume }}/graylog-auth-proxy/ssl/", mode: "0600", owner: "{{ proxy_uid }}", group: "{{ proxy_gid }}" }
@@ -16,3 +16,7 @@
   ansible.builtin.template:
     src: "{{ role_path }}/templates/config.yaml.j2"
     dest: "{{ graylog_volume }}/graylog-auth-proxy/config/config.yaml"
+    owner: "{{ proxy_uid }}"
+    group: "{{ proxy_gid }}"
+    mode: "0600"
+  register: graylog_auth_proxy_config

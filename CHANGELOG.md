@@ -18,6 +18,32 @@ All notable changes to this project are documented in this file. The format foll
 - `docs/victorialogs.md` describes how to combine authentication methods, such as Keycloak for the UI and a write-only
   user or token for log agents.
 
+### Changed
+
+- MongoDB, OpenSearch, Graylog, nginx, and graylog-auth-proxy run through `container_runtime`. A run restarts a
+  container only when its definition or a file that it reads changes, instead of recreating every container, so a
+  second run of `playbooks/graylog.yml` reports no changes.
+- MongoDB starts with authentication from the first run, and the image creates the admin user on an empty data
+  directory. A database without the admin user stops the run instead of getting one through a run without
+  authentication.
+- The `certificates` archive is unpacked into a new private directory on the controller for each run instead of
+  `/tmp`. nginx now takes its TLS files from the archive before `ssl_module_files_path`, as Graylog and
+  graylog-auth-proxy do.
+- The collection needs community.crypto 2.19.1, community.docker 5.0.6, and community.general 11.1.2 or later.
+
+### Removed
+
+- The `common`, `prepare_environment`, and `keepalived` roles. `playbooks/graylog.yml` stopped using them in 0.30.0;
+  the `keepalived_*`, `observability_vip`, and `observability_vip_interface` settings have no effect.
+
+### Fixed
+
+- An empty `docker_registry` no longer produces image names such as `/mongo:5.0.33`.
+- Images pull from a registry with both `docker_registry_validate_certs` and credentials set; before, no pull task ran.
+- A null `raw_artifacts_registry_ca_cert_file` no longer breaks the Graylog plugin downloads.
+- Graylog no longer restarts on every run that downloads plugins, and the OpenSearch security salt stays the same
+  between runs.
+
 ### Security
 
 - The `fluentbit` role no longer passes the custom configs to a cleanup task whose results could show them, with their

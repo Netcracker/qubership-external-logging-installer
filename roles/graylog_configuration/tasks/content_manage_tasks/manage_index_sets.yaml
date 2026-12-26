@@ -66,6 +66,7 @@
 - name: Get current date time
   ansible.builtin.shell: "date +%Y-%m-%dT%H:%M:%S.%3NZ"
   register: tstamp
+  changed_when: false
 
 - name: Define current date time
   ansible.builtin.set_fact:

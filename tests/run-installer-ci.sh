@@ -15,9 +15,7 @@ legacy_playbook="${root}/playbooks/playbook.yaml"
 expected_roles=(
     artifact_fetch
     binary_service
-    common
     container_runtime
-    prepare_environment
     mongodb
     opensearch
     graylog_auth_proxy
@@ -26,7 +24,6 @@ expected_roles=(
     graylog_configuration
     graylog_output_duplicator
     host_prepare
-    keepalived
     fluentd
     fluentbit
     node_exporter
