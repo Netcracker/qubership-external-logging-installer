@@ -1,4 +1,89 @@
 ---
+- name: Check that a config that vmauth does not accept changes nothing
+  hosts: victorialogs
+  gather_facts: true
+  become: true
+  vars:
+    vmauth_dir: /etc/observability/vmauth
+    engine: "{{ observability_container_runtime }}"
+  tasks:
+    - name: Read the vmauth config and certificate before the run
+      ansible.builtin.stat:
+        path: "{{ vmauth_dir }}/{{ item }}"
+      register: files_before
+      loop: [auth.yml, vmauth-tls.crt, vmauth-tls.key]
+
+    - name: Read the vmauth container before the run
+      ansible.builtin.command: "{{ engine }} inspect --format {{ '{{.Id}} {{.State.StartedAt}}' | quote }} vmauth"
+      register: container_before
+      changed_when: false
+
+    - name: Run the vmauth role with settings that vmauth does not accept
+      ansible.builtin.include_tasks: tasks/rejected_vmauth.yml
+      loop:
+        - name: an invalid regular expression
+          config:
+            users:
+              - username: admin
+                password: molecule-secret
+                url_map: [{ src_paths: ["("], url_prefix: "http://127.0.0.1:9428" }]
+        # vmauth reads the flag from the second variable, so this fails only when the whole environment reaches the check.
+        - name: an invalid flag in the environment
+          extra_args: [-envflag.enable]
+          env: { MOLECULE_FIRST: "a b", responseTimeout: invalid }
+        - name: an empty config path that overrides the one of the role
+          extra_args: [-auth.config=]
+        # The running vmauth keeps its certificate when the run that turns TLS off stops.
+        - name: an invalid flag and TLS turned off
+          extra_args: [-molecule.unknown]
+          tls: false
+      loop_control:
+        loop_var: rejected
+        label: "{{ rejected.name }}"
+
+    # Docker and Podman exit with 125 when they cannot pull the image, before vmauth reads the config.
+    - name: Run the vmauth role with an image that the engine cannot pull
+      block:
+        - name: Run the vmauth config tasks
+          ansible.builtin.include_role:
+            name: vmauth
+            tasks_from: config.yml
+          vars:
+            vmauth_image_ref: localhost:1/molecule/missing-vmauth:none
+            vmauth_tls: "{{ observability_tls_cert_source | default('none') != 'none' }}"
+
+        - name: Report that the role ran the check without the image
+          ansible.builtin.fail:
+            msg: The vmauth role did not report that the container engine could not run the config check.
+      rescue:
+        - name: Check that the role reported an engine failure
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Stop when the container engine cannot run the config check'
+              - ansible_failed_result.msg is search('exit code 125')
+            fail_msg: "Stopped at '{{ ansible_failed_task.name }}'"
+            quiet: true
+
+    - name: Read the vmauth config and certificate after the run
+      ansible.builtin.stat:
+        path: "{{ vmauth_dir }}/{{ item }}"
+      register: files_after
+      loop: [auth.yml, vmauth-tls.crt, vmauth-tls.key]
+
+    - name: Read the vmauth container after the run
+      ansible.builtin.command: "{{ engine }} inspect --format {{ '{{.Id}} {{.State.StartedAt}}' | quote }} vmauth"
+      register: container_after
+      changed_when: false
+
+    - name: Check that the config, the certificate, and the container are the same
+      ansible.builtin.assert:
+        that:
+          - files_before.results[0].stat.exists
+          - files_after.results | map(attribute='stat.checksum', default='none') | list
+            == files_before.results | map(attribute='stat.checksum', default='none') | list
+          - container_after.stdout == container_before.stdout
+        quiet: true
+
 # Simulates a run that wrote new vmauth, vmalert, and Fluent Bit config files and failed before the containers picked
 # them up. The next run finds the files unchanged, so only the checksum labels can make it recreate the containers.
 - name: Write new config files without touching the containers
@@ -36,10 +121,23 @@
         content: done
         mode: "0644"
 
+    # The trailing `--` guards the flag order of the check: vmauth reads no flags after it, so -dryRun must come first.
     - name: Write the vmauth config only
       ansible.builtin.include_role:
         name: vmauth
         tasks_from: config.yml
+      vars:
+        vmauth_extra_args: ['-responseTimeout=15s', '--']
+
+    - name: Read the staged vmauth config after the accepted run
+      ansible.builtin.stat:
+        path: /etc/observability/vmauth/auth.yml.new
+      register: staged_config_after
+
+    - name: Check that the accepted run removed the staged vmauth config
+      ansible.builtin.assert:
+        that: not staged_config_after.stat.exists
+        quiet: true
 
     - name: Write the vmalert rules only
       ansible.builtin.include_role:

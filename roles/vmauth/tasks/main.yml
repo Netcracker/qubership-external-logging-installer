@@ -1,5 +1,17 @@
 ---
 # Runs vmauth as a container. For a compose deployment, compose_stack calls tasks_from: compose_service.
+
+# The config check runs the image with `docker run`, which has no timeout for a Docker daemon that stops responding. The
+# module has the one of the module that runs the container.
+- name: Pull the vmauth image with Docker
+  community.docker.docker_image_pull:
+    name: "{{ vmauth_image_ref }}"
+    pull: not_present
+    timeout: "{{ container_runtime_container_timeout | default(docker_container_timeout | default(300)) | int }}"
+  when:
+    - vmauth_engine == 'docker'
+    - not ansible_check_mode
+
 - name: Prepare vmauth
   ansible.builtin.import_tasks: config.yml
 

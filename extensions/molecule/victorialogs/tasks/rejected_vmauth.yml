@@ -1,0 +1,53 @@
+---
+# A file from an earlier case would pass the checks of the staged config below.
+- name: Remove the staged vmauth config of the earlier case
+  ansible.builtin.file:
+    path: "{{ vmauth_dir }}/auth.yml.new"
+    state: absent
+
+- name: Run the vmauth role with {{ rejected.name }}
+  block:
+    - name: Run the vmauth config tasks
+      ansible.builtin.include_role:
+        name: vmauth
+        tasks_from: config.yml
+      vars:
+        vmauth_config: >-
+          {{ rejected.config | default({'users': [{'username': 'admin', 'password': 'molecule-secret',
+                                                   'url_prefix': 'http://127.0.0.1:9428'}]}) }}
+        vmauth_extra_args: "{{ rejected.extra_args | default([]) }}"
+        vmauth_env: "{{ rejected.env | default({}) }}"
+        vmauth_tls: "{{ rejected.tls | default(observability_tls_cert_source | default('none') != 'none') }}"
+
+    - name: Report that the role accepted the settings
+      ansible.builtin.fail:
+        msg: The vmauth role accepted settings that vmauth does not start with.
+  rescue:
+    - name: Check where the role stopped
+      ansible.builtin.assert:
+        that:
+          - ansible_failed_task.name == 'Stop when vmauth does not accept the new config'
+          - "'molecule-secret' not in ansible_failed_result.msg"
+        fail_msg: "Stopped at '{{ ansible_failed_task.name }}'"
+        quiet: true
+
+# The command in the error message checks this file.
+- name: Read the staged vmauth config
+  ansible.builtin.slurp:
+    path: "{{ vmauth_dir }}/auth.yml.new"
+  register: staged_config
+  no_log: true
+
+- name: Read the mode of the staged vmauth config
+  ansible.builtin.stat:
+    path: "{{ vmauth_dir }}/auth.yml.new"
+  register: staged_config_stat
+
+- name: Check that the role left the rejected config for the troubleshooting command
+  ansible.builtin.assert:
+    that:
+      - staged_config_stat.stat.mode == '0640'
+      - (staged_config.content | b64decode | from_yaml).users[0].password == 'molecule-secret'
+      - rejected.config is not defined
+        or (staged_config.content | b64decode | from_yaml) == rejected.config
+    quiet: true
