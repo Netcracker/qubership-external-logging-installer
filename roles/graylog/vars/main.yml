@@ -10,6 +10,15 @@ graylog_ca_files: >-
         if docker_registry_validate_certs | bool and docker_registry_ca_cert_file | default('', true) | length > 0
         else []) }}
 
+# Plugin URLs from the comma-separated plugins setting.
+graylog_plugin_urls: "{{ plugins | default('', true) | split(',') | map('trim') | select | list }}"
+
+# The earlier installer put docker_registry in front of every image of the Graylog stack, and 0 meant no registry. An
+# empty value means none too.
+graylog_image_ref: >-
+  {{ docker_registry | string | regex_replace('/+$', '') ~ '/' ~ graylog_image
+     if docker_registry | default('', true) | string not in ['', '0'] else graylog_image }}
+
 # Docker containers of the stack, whose published ports the port check leaves out.
 graylog_stack_containers:
   - graylog_graylog_1

@@ -1,0 +1,6 @@
+---
+# The earlier installer put docker_registry in front of every image of the Graylog stack, and 0 meant no registry. An
+# empty value means none too.
+nginx_image_ref: >-
+  {{ docker_registry | string | regex_replace('/+$', '') ~ '/' ~ nginx_image
+     if docker_registry | default('', true) | string not in ['', '0'] else nginx_image }}

@@ -37,6 +37,14 @@
   ansible.builtin.include_tasks: preflight_certificates.yml
   when: certificates | default('', true) | trim | length > 0
 
+# The roles of the stack copy their TLS files from here. Without the archive and ssl_module_files_path, they read /tmp
+# on the controller, as before.
+- name: Choose the controller directory of the TLS files
+  ansible.builtin.set_fact:
+    graylog_tls_source_dir: >-
+      {{ graylog_certificates_dir.path if (graylog_certificates_dir | default({})).path is defined
+         else ssl_module_files_path | default('/tmp', true) }}
+
 # One host that fails a check stops the run on every host, as in the prepare_environment role.
 - name: Check that the host can run the stack
   when: check_prerequisites_enabled | default(true) | string | lower | trim != 'false'

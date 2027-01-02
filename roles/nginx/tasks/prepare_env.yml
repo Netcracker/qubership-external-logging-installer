@@ -6,7 +6,6 @@
     mode: "{{ item.mode }}"
     owner: "{{ item.owner }}"
     group: "{{ item.group }}"
-    recurse: true
   with_items:
     - { path: "{{ graylog_volume }}/nginx/ssl/", mode: "0600", owner: "{{ nginx_uid }}", group: "{{ nginx_gid }}" }
     - { path: "{{ graylog_volume }}/nginx/conf.d/", mode: "0600", owner: "{{ nginx_uid }}", group: "{{ nginx_gid }}" }
@@ -17,6 +16,10 @@
   ansible.builtin.template:
     src: "{{ role_path }}/files/configs/nginx/conf.d/graylog.conf.j2"
     dest: "{{ graylog_volume }}/nginx/conf.d/graylog.conf"
+    owner: "{{ nginx_uid }}"
+    group: "{{ nginx_gid }}"
+    mode: "0600"
+  register: nginx_config
 
 - name: Generate OpenSSL private key and certificate for NGINX
   when:
@@ -29,6 +32,10 @@
     - name: Generate an OpenSSL private key for NGINX
       community.crypto.openssl_privatekey:
         path: "{{ graylog_volume }}/nginx/ssl/{{ ansible_host }}.pem"
+        owner: "{{ nginx_uid }}"
+        group: "{{ nginx_gid }}"
+        mode: "0600"
+      register: nginx_selfsigned_key
 
     # Generate an OpenSSL Certificate Signing Request
     - name: Generate an OpenSSL Certificate for NGINX
@@ -36,6 +43,9 @@
         path: "{{ graylog_volume }}/nginx/ssl/{{ ansible_host }}.csr"
         privatekey_path: "{{ graylog_volume }}/nginx/ssl/{{ ansible_host }}.pem"
         common_name: "{{ ansible_host }}"
+        owner: "{{ nginx_uid }}"
+        group: "{{ nginx_gid }}"
+        mode: "0600"
 
     - name: Generate a Self Signed OpenSSL certificate for NGINX
       community.crypto.x509_certificate:
@@ -43,3 +53,7 @@
         privatekey_path: "{{ graylog_volume }}/nginx/ssl/{{ ansible_host }}.pem"
         csr_path: "{{ graylog_volume }}/nginx/ssl/{{ ansible_host }}.csr"
         provider: selfsigned
+        owner: "{{ nginx_uid }}"
+        group: "{{ nginx_gid }}"
+        mode: "0600"
+      register: nginx_selfsigned_cert

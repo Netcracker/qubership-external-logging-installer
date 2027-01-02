@@ -169,7 +169,7 @@ Each stage ends with a tagged release and updated docs.
 - [x] Renovate rules for GitHub release URLs in exporter defaults. The version appears twice in each URL, so a plain
       regular expression manager would break the filename. Done in stage 4: each role builds its URL from a
       `<role>_version` that a `# renovate:` comment marks.
-- [ ] Idempotence in Molecule. Container tasks use `recreate: true`, so a second run always reports changes. Stage 2
+- [x] Idempotence in Molecule. Container tasks use `recreate: true`, so a second run always reports changes. Stage 2
       replaces this with restarts on config change in `container_runtime`.
 - [ ] Rocky 9 platform for the scenario, and shared Molecule config once a second scenario exists.
 
@@ -186,18 +186,19 @@ Each stage ends with a tagged release and updated docs.
       settings arrive with their first users in stages 5 and 7.
 - [x] Extract keepalived from `prepare_environment` into a shared `keepalived` role. Keep the Graylog health-check
       script as the Graylog stack's check.
-- [ ] Move the remaining Graylog-only parts of `prepare_environment` (duplicator ports, container checks) into the
-      `graylog` role, then remove `prepare_environment` and `common`. The move is done: `graylog.yml` runs
-      `graylog` `tasks_from: preflight`, `host_prepare`, and `container_runtime`, and no longer configures keepalived.
-      The removal of the two roles and of `keepalived` is next.
+- [x] Move the remaining Graylog-only parts of `prepare_environment` (duplicator ports, container checks) into the
+      `graylog` role, then remove `prepare_environment` and `common`. `graylog.yml` runs `graylog`
+      `tasks_from: preflight`, `host_prepare`, and `container_runtime`. The two roles and `keepalived` are removed, and
+      the Graylog component roles run their containers through `container_runtime` `tasks_from: run_container`.
 - [x] Add Molecule scenarios for the foundation roles and `keepalived`.
-- [ ] Fix the bugs that the stage 2 survey found in the code being merged:
+- [x] Fix the bugs that the stage 2 survey found in the code being merged:
   - an empty `docker_registry` yields `/image`, because the check compares it with `0`;
   - with `validate_certs` and credentials both set, no pull task runs;
   - `raw_artifacts_registry_ca_cert_file: ~` counts as defined;
-  - downloads reuse fixed `/tmp` paths. The exporters no longer do since stage 4; `common` still does for certificates.
-- [ ] Raise the `galaxy.yml` dependency floors to the versions the code needs, and add containers.podman.
-- [ ] Update `tests/run-installer-ci.sh`, which lists `common` and `prepare_environment` by name.
+  - downloads reuse fixed `/tmp` paths. The exporters no longer do since stage 4; the certificates archive goes to a new
+    private directory per run.
+- [x] Raise the `galaxy.yml` dependency floors to the versions the code needs, and add containers.podman.
+- [x] Update `tests/run-installer-ci.sh`, which lists `common` and `prepare_environment` by name.
 - [x] When the Graylog roles move to the shared roles, keep copying the registry and artifact CA files from
       `ssl_module_files_path` on the controller to the managed host: `container_runtime` and `artifact_fetch` read
       them on the host.
@@ -207,8 +208,7 @@ Each stage ends with a tagged release and updated docs.
     cleared;
   - the `content`, `local_file`, and `existing` TLS sources: file contents, key mode `0600`, and the missing-file
     message for `existing`;
-  - the Graylog keepalived check script against a stub `lbstatus` endpoint: exit status for `ALIVE`, `DEAD`, and a
-    failed request.
+  - dropped: the Graylog keepalived check script against a stub `lbstatus` endpoint. keepalived left the collection.
 
 ### Stage 3: Graylog fixes from L
 

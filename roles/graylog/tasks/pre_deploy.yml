@@ -12,7 +12,6 @@
     owner: "{{ item.owner }}"
     group: "{{ item.group }}"
     mode: "{{ item.mode }}"
-    recurse: true
   with_items:
     - { path: "{{ project_src }}", mode: "0655", owner: "root", group: "root" }
     - { path: "{{ graylog_volume }}/graylog/config/", mode: "0700", owner: "{{ graylog_uid }}", group: "{{ graylog_gid }}" }
@@ -56,15 +55,10 @@
 - name: Write the Graylog config
   ansible.builtin.import_tasks: config.yml
 
-- name: Create directories.json
-  ansible.builtin.file:
-    path: "{{ graylog_volume }}/graylog/config/directories.json"
-    state: touch
-    owner: "{{ graylog_uid }}"
-    group: "{{ graylog_gid }}"
-    mode: "0766"
-
 - name: Initialize directories.json
   ansible.builtin.copy:
     dest: "{{ graylog_volume }}/graylog/config/directories.json"
     content: "{}"
+    owner: "{{ graylog_uid }}"
+    group: "{{ graylog_gid }}"
+    mode: "0766"

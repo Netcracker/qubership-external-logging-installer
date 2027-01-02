@@ -131,12 +131,10 @@ jobs:
       matrix:
         scenario:
           - artifact_fetch
-          - common
           - container_runtime
           - exporters
           - graylog_stack
           - host_prepare
-          - keepalived
           - log_agents
           - victorialogs
           - victorialogs_cluster

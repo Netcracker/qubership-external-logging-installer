@@ -8,6 +8,7 @@
     group: "{{ graylog_uid }}"
     mode: "0766"
   diff: false
+  register: graylog_config_files
 
 - name: Prepare Graylog logging config
   ansible.builtin.template:
@@ -16,6 +17,7 @@
     owner: "{{ graylog_uid }}"
     group: "{{ graylog_uid }}"
     mode: "0766"
+  register: graylog_log_config
 
 # password_secret.yml already chose password_secret, so this task skips it. The label shows only the option name in
 # normal output. Verbose output and failures can still show values, such as a MongoDB URI with a password.
@@ -32,3 +34,4 @@
     value: "{{ item.value }}"
     section: null
   diff: false
+  register: graylog_custom_params_result
